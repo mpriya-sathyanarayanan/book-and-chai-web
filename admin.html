@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Book & Chai — Organizer Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Noto+Sans+JP:wght@400;500;600&display=swap" rel="stylesheet" />
+</head>
+<body class="min-h-screen antialiased">
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm rounded-xl bg-[#1d352d] text-[#fffdf8] px-4 py-3 text-xs shadow-xl"></div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-40 border-b border-[#d2cbbc]/80 bg-[#f7f4ec]/90 backdrop-blur-md">
+    <div class="max-w-[1160px] mx-auto px-5 sm:px-8 h-[78px] flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <span class="font-editorial text-3xl sm:text-4xl font-medium tracking-tight text-[#1d352d]">Book & Chai</span>
+        <span class="text-[11px] uppercase tracking-[0.16em] font-semibold px-2.5 py-1 rounded-full bg-[#a85d43]/10 text-[#a85d43] border border-[#a85d43]/25">
+          Organizer View
+        </span>
+      </div>
+
+      <div id="auth-controls" class="hidden flex items-center gap-2.5">
+        <span id="admin-email-badge" class="hidden sm:inline-block text-xs text-[#77766b]"></span>
+        <a href="./index.html" class="bc-btn-outline px-3.5 py-1.5 text-xs font-medium">Public Shelf ↗</a>
+        <button id="signout-btn" class="bc-btn-outline px-3.5 py-1.5 text-xs font-medium cursor-pointer">Sign Out</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Gate Screen -->
+  <main id="gate-screen" class="max-w-lg mx-auto px-5 py-20">
+    <div class="bc-card p-8 sm:p-10 text-center">
+      <p class="text-[11px] uppercase tracking-[0.16em] font-semibold text-[#a85d43]">Closed-Circle Administration</p>
+      <h1 class="font-editorial text-3xl sm:text-4xl text-[#1d352d] mt-2">Organizer Sign-In</h1>
+      <p class="text-xs sm:text-sm text-[#77766b] mt-3 leading-relaxed">
+        Restricted to <strong class="text-[#202b27]">bookandchai.circle@gmail.com</strong>. Sign in with your circle Google account to view joined members, listed books, borrow requests, email dispatch logs, and handoff confirmations.
+      </p>
+
+      <div id="gate-error" class="hidden mt-5 p-3.5 rounded-xl bg-[#a85d43]/10 border border-[#a85d43]/30 text-xs text-[#a85d43] text-left"></div>
+
+      <button id="signin-btn" class="bc-btn-primary mt-6 w-full py-3 px-5 text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-2.5 cursor-pointer">
+        <span>Sign in with Google</span>
+      </button>
+    </div>
+  </main>
+
+  <!-- Admin Dashboard -->
+  <section id="dashboard" class="hidden max-w-[1160px] mx-auto px-5 sm:px-8 py-10 space-y-8">
+
+    <!-- KPI Summary Cards -->
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+      <div class="bc-card p-4">
+        <p class="text-[11px] uppercase tracking-wider text-[#77766b]">Members Joined</p>
+        <p id="kpi-members" class="font-editorial text-3xl text-[#1d352d] mt-1">0</p>
+      </div>
+      <div class="bc-card p-4">
+        <p class="text-[11px] uppercase tracking-wider text-[#77766b]">Books Listed</p>
+        <p id="kpi-books" class="font-editorial text-3xl text-[#1d352d] mt-1">0</p>
+      </div>
+      <div class="bc-card p-4">
+        <p class="text-[11px] uppercase tracking-wider text-[#77766b]">Available / Active</p>
+        <p id="kpi-available" class="font-editorial text-3xl text-[#29483d] mt-1">0</p>
+      </div>
+      <div class="bc-card p-4">
+        <p class="text-[11px] uppercase tracking-wider text-[#77766b]">Requests & Waitlist</p>
+        <p id="kpi-requests" class="font-editorial text-3xl text-[#a85d43] mt-1">0</p>
+      </div>
+      <div class="bc-card p-4 col-span-2 lg:col-span-1">
+        <p class="text-[11px] uppercase tracking-wider text-[#77766b]">Status Confirmations</p>
+        <p id="kpi-confirmations" class="font-editorial text-3xl text-[#1d352d] mt-1">0</p>
+      </div>
+    </div>
+
+    <!-- Quick External Console Links -->
+    <div class="bc-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+      <div class="text-xs text-[#77766b]">
+        <strong class="text-[#202b27]">Connected Services:</strong> Firebase Firestore (<code class="text-[11px]">book-and-chai</code>) · Formspree (<code class="text-[11px]">moedglpb</code>) · EmailJS (<code class="text-[11px]">service_5s2hfti</code>)
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <a href="https://console.firebase.google.com/project/book-and-chai/firestore" target="_blank" rel="noopener noreferrer" class="bc-btn-outline px-3 py-1.5">Firebase ↗</a>
+        <a href="https://formspree.io/forms/moedglpb/submissions" target="_blank" rel="noopener noreferrer" class="bc-btn-outline px-3 py-1.5">Formspree ↗</a>
+        <a href="https://dashboard.emailjs.com/admin/history" target="_blank" rel="noopener noreferrer" class="bc-btn-outline px-3 py-1.5">EmailJS History ↗</a>
+      </div>
+    </div>
+
+    <!-- Tabs + Search + CSV Export -->
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <button class="tab-btn active" data-tab="members">Members (<span id="count-members">0</span>)</button>
+        <button class="tab-btn" data-tab="books">Books (<span id="count-books">0</span>)</button>
+        <button class="tab-btn" data-tab="requests">Requests (<span id="count-requests">0</span>)</button>
+        <button class="tab-btn" data-tab="confirmations">Confirmations (<span id="count-confirmations">0</span>)</button>
+        <button class="tab-btn" data-tab="deletions">Deleted Books (<span id="count-deletions">0</span>)</button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <input id="admin-search" type="text" placeholder="Search name, email, book, ID, city..." class="w-full md:w-64 px-3.5 py-2 rounded-xl border border-[#ded8ca] bg-[#fffdf8] text-xs focus:outline-none focus:border-[#29483d]" />
+        <button id="export-csv-btn" class="bc-btn-outline px-3.5 py-2 text-xs font-medium shrink-0 cursor-pointer">Export CSV</button>
+      </div>
+    </div>
+
+    <!-- Data Table Container -->
+    <div class="bc-card overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead id="table-head" class="bg-[#eee9de]/70 border-b border-[#ded8ca] text-[11px] uppercase tracking-wider text-[#77766b]"></thead>
+          <tbody id="table-body" class="divide-y divide-[#ded8ca]"></tbody>
+        </table>
+      </div>
+      <div id="table-empty" class="hidden py-12 text-center text-xs text-[#77766b]">
+        No matching records found in this view.
+      </div>
+    </div>
+
+  </section>
+
+  <script type="module" src="/src/admin.ts"></script>
+</body>
+</html>

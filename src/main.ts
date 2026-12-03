@@ -1,0 +1,1459 @@
+// @ts-nocheck  -- migrated from the single-file site; remove this line and add types gradually
+import "./style.css";
+import emailjs from "@emailjs/browser";
+import { initializeApp } from "firebase/app";
+import { getAuth, signInAnonymously, signInWithCustomToken } from "firebase/auth";
+import {
+  getFirestore,
+  collection,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  runTransaction,
+  onSnapshot
+} from "firebase/firestore";
+
+const FORMSPREE_ENDPOINT = import.meta.env.VITE_FORMSPREE_ENDPOINT || "";
+// Trigger to turn Formspree ON/OFF for non-contact forms (Join Circle, Add Book, Request Book, Confirm Status).
+// Contact modal always uses Formspree when FORMSPREE_ENDPOINT is set.
+const ENABLE_FORMSPREE_OTHER_FORMS = import.meta.env.VITE_ENABLE_FORMSPREE_OTHER_FORMS === "true";
+
+const CIRCLE_EMAIL = import.meta.env.VITE_CIRCLE_EMAIL;
+const STORAGE_LANG_KEY = "book_and_chai_lang_v1";
+const EMAILJS_PUBLIC_KEY = import.meta.env.VITE_EMAILJS_PUBLIC_KEY;
+const EMAILJS_SERVICE_ID = import.meta.env.VITE_EMAILJS_SERVICE_ID;
+const EMAILJS_TEMPLATE_ID = import.meta.env.VITE_EMAILJS_TEMPLATE_ID;
+const EMAILJS_REQUEST_TEMPLATE_ID = import.meta.env.VITE_EMAILJS_REQUEST_TEMPLATE_ID;
+
+const MANUAL_FIREBASE_CONFIG = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID
+};
+
+if (emailjs && EMAILJS_PUBLIC_KEY) {
+  emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
+}
+
+let currentLang = localStorage.getItem(STORAGE_LANG_KEY) || "en";
+let activeTierFilter = "all";
+let lastIssuedMemberId = "";
+
+const appId = typeof __app_id !== "undefined" ? __app_id : (import.meta.env.VITE_APP_ID || "book-and-chai-japan");
+const hasEnvConfig = typeof __firebase_config !== "undefined" && __firebase_config;
+const hasManualConfig = Boolean(MANUAL_FIREBASE_CONFIG.apiKey && MANUAL_FIREBASE_CONFIG.projectId);
+let db = null;
+let auth = null;
+let currentUser = null;
+
+if (hasEnvConfig || hasManualConfig) {
+  try {
+    const firebaseConfig = hasEnvConfig ? JSON.parse(__firebase_config) : MANUAL_FIREBASE_CONFIG;
+    const app = initializeApp(firebaseConfig);
+    db = getFirestore(app);
+    auth = getAuth(app);
+  } catch (err) {
+    console.error("Cloud config init error:", err);
+  }
+}
+
+let books = [];
+
+async function initCloudSync() {
+  if (!db || !auth) return;
+
+  try {
+    if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+      const cred = await signInWithCustomToken(auth, __initial_auth_token);
+      currentUser = cred.user;
+    } else {
+      const cred = await signInAnonymously(auth);
+      currentUser = cred.user;
+    }
+  } catch (err) {
+    console.error("Auth error:", err);
+    return;
+  }
+
+  if (!currentUser) return;
+
+  const booksCol = collection(db, "artifacts", appId, "public", "data", "books");
+
+  onSnapshot(
+    booksCol,
+    (snapshot) => {
+      const liveBooks = [];
+      snapshot.forEach((docSnap) => {
+        liveBooks.push({ id: docSnap.id, ...docSnap.data() });
+      });
+      liveBooks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      books = liveBooks;
+      renderBooks();
+    },
+    (err) => {
+      console.error("Books listener error:", err);
+    }
+  );
+}
+
+function showInlineError(containerId, textId, message, showJoinLink = false) {
+  const container = document.getElementById(containerId);
+  const textEl = document.getElementById(textId);
+  if (!container || !textEl) return;
+  textEl.textContent = message;
+  const joinBtn = container.querySelector("[data-i18n='inline_join_link']");
+  if (joinBtn) {
+    joinBtn.classList.toggle("hidden", !showJoinLink);
+  }
+  container.classList.remove("hidden");
+}
+
+function hideInlineError(containerId) {
+  const container = document.getElementById(containerId);
+  if (container) container.classList.add("hidden");
+}
+
+async function verifyExistingMember(memberIdInput, emailInput = "") {
+  const normalizedId = (memberIdInput || "").trim().toUpperCase();
+  const normalizedEmail = (emailInput || "").trim().toLowerCase();
+
+  if (!/^BC-[A-Z0-9]{4}-\d{3}$/.test(normalizedId)) {
+    return { valid: false, reason: "not_member" };
+  }
+
+  if (!db || !currentUser) {
+    return { valid: false, reason: "offline" };
+  }
+
+  try {
+    const dirRef = doc(db, "artifacts", appId, "public", "data", "member_directory", normalizedId);
+    const dirSnap = await getDoc(dirRef);
+    if (!dirSnap.exists()) {
+      return { valid: false, reason: "not_member" };
+    }
+    const memberData = dirSnap.data() || {};
+    const storedEmail = (memberData.email || "").trim().toLowerCase();
+    if (normalizedEmail && storedEmail && storedEmail !== normalizedEmail) {
+      return { valid: false, reason: "email_mismatch" };
+    }
+    return { valid: true, member: memberData };
+  } catch (err) {
+    console.error("Member verification error:", err);
+    return { valid: false, reason: "not_member" };
+  }
+}
+
+const I18N = {
+  en: {
+    nav_menu: "Menu",
+    nav_two_tier: "Two-Tier Shelf",
+    nav_bookshelf: "Bookshelf",
+    nav_book_care: "Book Care",
+    nav_mail: "Mail & Handoff",
+    nav_contact: "Contact",
+    nav_invite: "Join Circle →",
+    hero_badge: "Closed-Circle Library · Across Japan",
+    hero_title: "An English reading circle across Japan.",
+    hero_subtitle: "English books in Japan are precious and often carried across oceans. We are a small, vouched circle of open-minded readers.",
+    hero_cta_browse: "Browse the Shelf",
+    hero_cta_add: "Add Book",
+    hero_cta_join: "Join Circle",
+    tier_eyebrow: "How Sharing Works",
+    tier_title: "The Two-Tier Shelf",
+    tier_intro: "Owners choose one of two stamps when listing so casual paperbacks circulate freely while cherished editions return home intact.",
+    tier_pass_badge: "Pass Along",
+    tier_pass_heading: "Keep or re-list freely",
+    tier_pass_desc: "A permanent handoff for finished paperbacks. No return deadline—keep it on your shelf or pass it along to the next reader in Japan.",
+    tier_lend_badge: "Lend · 30 Days",
+    tier_lend_heading: "Return in original condition",
+    tier_lend_desc: "A 30-day loan for hardcovers, tech books, and personal favorites. Strict bookmarks-only care; renewable if nobody is waiting.",
+    shelf_eyebrow: "Live Catalog",
+    shelf_title: "Community Bookshelf",
+    shelf_add_btn: "+ Add Book",
+    filter_all: "All",
+    filter_pass: "Pass Along",
+    filter_lend: "Lend · 30d",
+    search_placeholder: "Search title, author, city...",
+    status_all: "All Status",
+    status_available: "Available",
+    status_requested: "Requested",
+    status_borrowed: "Borrowed",
+    empty_title: "No books on the shelf yet — click + Add Book to share the first one.",
+    empty_reset: "Reset filters",
+    pledge_eyebrow: "Book Care & Etiquette",
+    pledge_title: "The Book Lovers’ Pledge",
+    pledge_1_title: "1. Bookmarks Only",
+    pledge_1_desc: "Never fold page corners or crack spines flat. Use a bookmark for every session.",
+    pledge_2_title: "2. Dry & Chai-Safe",
+    pledge_2_desc: "Carry and mail books in a protective sleeve, and keep drinks safely aside while reading.",
+    pledge_3_title: "3. 30-Day Return Check-In",
+    pledge_3_desc: "Return Lend books within 30 days, or check in early with the owner if you need extra time.",
+    pledge_4_title: "4. Quick Handoff Photo",
+    pledge_4_desc: "Share a cover snapshot at handoff so condition stays clear and effortless for everyone.",
+    mail_summary_eyebrow: "Postage Paid by Receiver",
+    mail_summary_title: "Mail & Handoff Across Japan",
+    mail_summary_desc: "Free same-city station handoffs, or nationwide flat-rate Japan Post envelopes (Click Post ¥185, Smart Letter ¥210, Letter Pack Light ¥430).",
+    mail_summary_btn: "View Postage & Mail Guide ↗",
+    footer_tagline: "An invite-only English reading circle across Japan—rooted in the Indian expat community and warm to all open-minded book lovers—sharing books via local station handoffs or flat-rate Japan Post mail.",
+    footer_contact_heading: "Contact",
+    footer_contact_link: "Contact Us",
+    footer_copy: "© Book & Chai — Reading Circle Across Japan",
+    footer_note: "Invite-only community · Handle every page with care.",
+    status_available_label: "Available",
+    status_requested_label: "Requested · Pending Handoff",
+    status_borrowed_label: "Borrowed",
+    action_request: "Request →",
+    action_waitlist: "Waitlist →",
+    action_confirm: "Confirm Status",
+    req_eyebrow_request: "Request Book",
+    req_eyebrow_waitlist: "Join Waitlist",
+    req_label_id: "Member Invite ID *",
+    req_label_name: "Your Name *",
+    req_ph_name: "Your full name",
+    req_label_contact: "Registered Email ID *",
+    req_ph_contact: "you@example.com",
+    req_label_handoff: "Handoff Preference *",
+    req_opt_station: "Local Station Handoff (Free)",
+    req_opt_clickpost: "Japan Post Mail: Click Post (¥185 · Receiver Pays)",
+    req_opt_smartletter: "Japan Post Mail: Smart Letter (¥210 · Receiver Pays)",
+    req_opt_letterpack: "Japan Post Mail: Letter Pack Light (¥430 · Receiver Pays)",
+    req_postal_note: "Flat-rate Japan Post envelopes are sender-prepaid—receiver reimburses postage via PayPay or sends a Click Post PDF label.",
+    req_label_station: "City / Nearest Station *",
+    req_ph_station: "e.g., Yokohama Station, Shibuya, Umeda",
+    req_pledge_check: "I agree to the Book Lovers’ Pledge (bookmarks only, dry & chai-safe, and timely return/handoff).",
+    req_btn_request: "Submit Book Request",
+    req_btn_waitlist: "Join Waitlist",
+    req_sent_badge: "Request Logged · Check Your Inbox",
+    req_sent_hint: "We’ve sent a copy of your request details to your email—please check your inbox (and spam folder just in case) and communicate further to arrange the handover of the book.",
+    req_btn_done: "Done",
+    add_eyebrow: "Share With Circle",
+    add_title: "Add a Book to the Shelf",
+    add_label_id: "Member Invite ID *",
+    add_get_id_link: "Need an ID? Join Circle →",
+    inline_join_link: "Join Circle →",
+    add_ph_id: "BC-XXXX-000",
+    add_label_title: "Book Title *",
+    add_ph_title: "Enter book title",
+    add_label_author: "Author *",
+    add_ph_author: "Enter author name",
+    add_label_tier: "Shelf Tier *",
+    add_opt_pass: "Pass Along",
+    add_opt_lend: "Lend · 30 Days",
+    add_label_city: "Your City / Hub *",
+    add_ph_city: "e.g., Yokohama / Nationwide",
+    add_label_owner: "Your Name *",
+    add_ph_owner: "Your display name",
+    add_label_email: "Registered Email ID *",
+    add_ph_email: "you@example.com",
+    add_label_note: "Short Note & Condition",
+    add_ph_note: "e.g., Paperback, clean copy — happy to ship nationwide.",
+    add_btn_submit: "Publish to Bookshelf",
+    err_member_not_found: "Member not found. Please join the circle first:",
+    err_member_email_mismatch: "This email does not match the registered Member Invite ID.",
+    inv_eyebrow: "Closed-Circle Entry",
+    inv_title: "Join the Circle",
+    inv_subtitle: "Receive your Member Invite ID immediately so you can list and borrow books across Japan.",
+    inv_issued_label: "Your Member Invite ID",
+    inv_btn_copy: "Copy ID",
+    inv_issued_note: "We’ve sent a copy of your Member Invite ID to your email—please check your inbox (and spam folder just in case).",
+    inv_btn_add_now: "List Your First Book Now →",
+    inv_label_name: "Full Name *",
+    inv_ph_name: "Your full name",
+    inv_label_email: "Email ID *",
+    inv_ph_email: "you@example.com",
+    inv_label_phone: "Phone Number *",
+    inv_ph_phone: "090-0000-0000",
+    inv_label_city: "City / Prefecture in Japan *",
+    inv_ph_city: "e.g., Yokohama, Tokyo, Osaka, Fukuoka...",
+    inv_label_vouch: "Vouched By or Short Intro *",
+    inv_ph_vouch: "Friend who referred you, or a short note about what you enjoy reading",
+    inv_label_book: "1–2 English Books You’d Love to Share (Optional)",
+    inv_ph_book: "List 1–2 English book titles you can share",
+    inv_btn_submit: "Generate Member ID & Join",
+    conf_eyebrow: "Owner & Member Verification",
+    conf_title: "Confirm Book Status",
+    conf_action_label: "Status Update *",
+    conf_opt_borrowed: "Confirm Handoff / Mark as Borrowed",
+    conf_opt_available: "Mark as Available Again (Returned / Ready to Pass Along)",
+    conf_email_label: "Registered Member Email ID *",
+    conf_email_ph: "you@example.com",
+    conf_id_label: "Member Invite ID *",
+    conf_id_ph: "BC-XXXX-000",
+    conf_rec_label: "Recipient / Borrower Email (Optional)",
+    conf_rec_ph: "borrower@example.com",
+    conf_rec_hint: "For Pass Along books, any verified circle member with a Member Invite ID can mark the book Available again after reading.",
+    conf_btn_submit: "Verify & Update Status",
+    conf_err_lend_owner_only: "Only the original book owner (matching owner Member ID & Email) can update status for Lend books.",
+    conf_opt_checkin: "Status Looks Outdated? Request a Circle Check-In",
+    conf_role_lend: "Lender / Owner role: Confirm handoff when giving the book, and confirm return when it comes back.",
+    conf_role_pass: "Pass Along recipient / holder role: Confirm handoff when received, and mark Available again when finished or ready to pass on.",
+    conf_fallback_note: "If someone forgets to update status, any verified member can flag a Check-In for circle follow-up.",
+    conf_checkin_logged: "Check-in logged for this book so the circle can follow up on its status.",
+    conf_rule_lend: "Lend · 30d rule: Only the original owner's Member ID & Email can confirm handoff or return.",
+    conf_rule_pass: "Pass Along rule: Any verified circle member with a Member Invite ID can confirm handoff or mark Available again.",
+    mail_eyebrow: "Postage Paid by Receiver",
+    mail_title: "Mail & Handoff Across Japan",
+    mail_intro: "Same-city station handoffs are free. For readers in other cities, flat-rate domestic mail envelopes drop straight into any red street postbox (no counter wait) and are always paid by the receiver (borrower):",
+    mail_cp_desc: "Up to 3 cm thick / 1 kg · Tracked · Print label at home or konbini",
+    mail_sl_desc: "A5 size, up to 2 cm thick / 1 kg · Pre-paid envelope (no printer needed)",
+    mail_lp_desc: "A4 size, up to 3 cm thick / 4 kg · Tracked · Thick hardcovers or 2 books",
+    mail_official: "Official Info ↗",
+    mail_how_title: "How receiver-paid postage works:",
+    mail_how_intro: "Click Post, Smart Letter, and Letter Pack Light are sender-prepaid (domestic flat-rate mail does not offer Atobarai or Chakubarai cash-on-delivery). Receivers cover postage in either of two ways:",
+    mail_paypay_label: "PayPay / Bank Reimbursement:",
+    mail_paypay_desc: "Sender pays ¥185–¥430 upfront and shares a photo of the label; receiver sends the exact amount via PayPay or bank transfer.",
+    mail_pdf_label: "Receiver Sends the Click Post PDF:",
+    mail_pdf_desc: "Receiver pays ¥185 directly on clickpost.jp with both addresses and sends the PDF label to the sender to print and attach.",
+    contact_eyebrow: "Get in Touch",
+    contact_title: "Contact Book & Chai",
+    contact_subtitle: "Have a question about book sharing, postage, or joining the circle? Send us a note directly.",
+    contact_name_label: "Your Name *",
+    contact_name_ph: "Your full name",
+    contact_email_label: "Your Email *",
+    contact_email_ph: "you@example.com",
+    contact_topic_label: "Topic",
+    contact_topic_general: "General Question",
+    contact_topic_handoff: "Book Handoff or Postage Help",
+    contact_topic_collab: "Local Reading Meetup / Collaboration",
+    contact_topic_other: "Other",
+    contact_msg_label: "Message *",
+    contact_msg_ph: "How can we help?",
+    contact_btn_submit: "Send Message"
+  },
+  ja: {
+    nav_menu: "メニュー",
+    nav_two_tier: "2つの棚の仕組み",
+    nav_bookshelf: "本棚を見る",
+    nav_book_care: "本の扱い方",
+    nav_mail: "郵送・手渡し",
+    nav_contact: "お問い合わせ",
+    nav_invite: "サークル参加 →",
+    hero_badge: "招待制サークル · 日本全国対応",
+    hero_title: "日本全国の英語読書サークル",
+    hero_subtitle: "海を越えて日本へ運ばれた英語の本は、とても貴重な存在です。私たちは、紹介でつながる小さなオープンマインドな読書サークルです。",
+    hero_cta_browse: "本棚を見る",
+    hero_cta_add: "本を登録する",
+    hero_cta_join: "サークル参加",
+    tier_eyebrow: "シェアの仕組み",
+    tier_title: "2つの棚のスタイル",
+    tier_intro: "出品時に2つのスタンプから選べるため、気軽に読めるペーパーバックは自由に循環し、大切な愛蔵版はきれいなまま持ち主へ戻ります。",
+    tier_pass_badge: "Pass Along",
+    tier_pass_heading: "手元に残すか、自由に再出品",
+    tier_pass_desc: "読み終えたペーパーバックを次の読者へつなぐ永久譲渡です。返却期限はなく、本棚に残すことも、日本全国の次の読者へ回すこともできます。",
+    tier_lend_badge: "Lend · 30 Days",
+    tier_lend_heading: "受け取った時の状態で返却",
+    tier_lend_desc: "ハードカバーや技術書、お気に入りの一冊のための30日間貸出です。しおり使用必須（折り目禁止）で、次の予約がなければ延長も可能です。",
+    shelf_eyebrow: "シェア中の蔵書",
+    shelf_title: "コミュニティ本棚",
+    shelf_add_btn: "+ 本を登録する",
+    filter_all: "すべて",
+    filter_pass: "Pass Along",
+    filter_lend: "Lend · 30日",
+    search_placeholder: "書名・著者・持ち主・都市で検索...",
+    status_all: "すべての状態",
+    status_available: "貸出可能",
+    status_requested: "リクエスト中 · 調整中",
+    status_borrowed: "貸出中",
+    empty_title: "本棚にはまだ本がありません。「+ 本を登録する」から最初の1冊をシェアしましょう。",
+    empty_reset: "フィルターをリセット",
+    pledge_eyebrow: "本のケアとエチケット",
+    pledge_title: "本を愛する人の約束",
+    pledge_1_title: "1. しおりを使う",
+    pledge_1_desc: "ページの角を折ったり（ドッグイヤー）、背表紙を強く開いたりしないでください。",
+    pledge_2_title: "2. 水濡れ・チャイ厳禁",
+    pledge_2_desc: "持ち運びや郵送時は防水スリーブに入れ、飲み物から離して大切に扱います。",
+    pledge_3_title: "3. 30日以内の返却連絡",
+    pledge_3_desc: "Lend（貸出）の本は30日以内に返却するか、事前に持ち主へ延長を相談します。",
+    pledge_4_title: "4. 手渡し時の確認",
+    pledge_4_desc: "受け渡し時に表紙の状態を確認し、次に読む人へ気持ちよくつなぎます。",
+    mail_summary_eyebrow: "送料は受取人（借り手）負担",
+    mail_summary_title: "日本全国の郵送・手渡しガイド",
+    mail_summary_desc: "同じ街なら駅で無料手渡し、遠方の場合はクリックポスト（¥185）・スマートレター（¥210）・レターパックライト（¥430）で全国発送できます。",
+    mail_summary_btn: "料金と支払い方法を見る ↗",
+    footer_tagline: "在日インド人コミュニティをルーツに、すべての本好きに開かれた日本全国の招待制英語読書サークル。駅での手渡しや全国一律メール便で本をつなぎます。",
+    footer_contact_heading: "お問い合わせ",
+    footer_contact_link: "お問い合わせフォーム",
+    footer_copy: "© Book & Chai — 日本全国の読書サークル",
+    footer_note: "紹介制コミュニティ · 一冊ずつ大切に。",
+    status_available_label: "貸出可能",
+    status_requested_label: "リクエスト中 · 受け渡し調整中",
+    status_borrowed_label: "貸出中",
+    action_request: "リクエスト →",
+    action_waitlist: "順番待ち →",
+    action_confirm: "ステータス確認",
+    req_eyebrow_request: "本をリクエスト",
+    req_eyebrow_waitlist: "順番待ちに登録",
+    req_label_id: "メンバー招待ID *",
+    req_label_name: "お名前 *",
+    req_ph_name: "お名前を入力",
+    req_label_contact: "登録済みのメールアドレス *",
+    req_ph_contact: "you@example.com",
+    req_label_handoff: "受け取り方法 *",
+    req_opt_station: "最寄り駅での手渡し（無料）",
+    req_opt_clickpost: "日本郵便：クリックポスト（¥185 · 受取人払い）",
+    req_opt_smartletter: "日本郵便：スマートレター（¥210 · 受取人払い）",
+    req_opt_letterpack: "日本郵便：レターパックライト（¥430 · 受取人払い）",
+    req_postal_note: "日本郵便の定額サービスは発払いのため、受取人（借り手）がPayPay等で送料を精算するか、クリックポストのPDFラベルを送信します。",
+    req_label_station: "希望の都市・最寄り駅 *",
+    req_ph_station: "例：横浜駅、渋谷駅、梅田駅",
+    req_pledge_check: "本を愛する人の約束（しおり使用・水濡れ厳禁・返却ルール）に同意します。",
+    req_btn_request: "リクエストを送信",
+    req_btn_waitlist: "順番待ちに登録",
+    req_sent_badge: "リクエスト受付完了 · 受信トレイを確認",
+    req_sent_hint: "ご登録のメールアドレス宛にリクエスト内容をお送りしました。受信トレイ（念のため迷惑メールフォルダも）をご確認のうえ、今後のやり取りで本の受け渡しを進めてください。",
+    req_btn_done: "閉じる",
+    add_eyebrow: "本棚に追加",
+    add_title: "本をシェアする",
+    add_label_id: "メンバー招待ID *",
+    add_get_id_link: "IDをお持ちでない方はこちら →",
+    inline_join_link: "サークル参加 →",
+    add_ph_id: "BC-XXXX-000",
+    add_label_title: "本のタイトル *",
+    add_ph_title: "本のタイトルを入力",
+    add_label_author: "著者名 *",
+    add_ph_author: "著者名を入力",
+    add_label_tier: "シェア方法 *",
+    add_opt_pass: "Pass Along（譲り渡し）",
+    add_opt_lend: "Lend（30日間貸出）",
+    add_label_city: "お住まいの都市・駅 *",
+    add_ph_city: "例：横浜 / 関東",
+    add_label_owner: "お名前 *",
+    add_ph_owner: "表示名を入力",
+    add_label_email: "登録済みのメールアドレス *",
+    add_ph_email: "you@example.com",
+    add_label_note: "本の状態・メモ",
+    add_ph_note: "例：ハードカバー・状態良好。全国郵送対応可能です。",
+    add_btn_submit: "本棚に公開する",
+    err_member_not_found: "メンバーが見つかりません。先にこちらから参加してください：",
+    err_member_email_mismatch: "入力されたメールアドレスがメンバー招待IDの登録情報と一致しません。",
+    inv_eyebrow: "招待制サークル参加",
+    inv_title: "サークルに参加する",
+    inv_subtitle: "登録後すぐにメンバー招待IDが発行され、日本全国で本の登録・リクエストが可能になります。",
+    inv_issued_label: "あなたのメンバー招待ID",
+    inv_btn_copy: "IDをコピー",
+    inv_issued_note: "ご登録のメールアドレス宛にメンバー招待IDをお送りしました。受信トレイ（念のため迷惑メールフォルダも）をご確認ください。",
+    inv_btn_add_now: "今すぐ本を登録する →",
+    inv_label_name: "お名前 *",
+    inv_ph_name: "お名前を入力",
+    inv_label_email: "メールアドレス *",
+    inv_ph_email: "you@example.com",
+    inv_label_phone: "電話番号 *",
+    inv_ph_phone: "090-0000-0000",
+    inv_label_city: "お住まいの都市・都道府県 *",
+    inv_ph_city: "例：神奈川県横浜市、東京都、大阪府...",
+    inv_label_vouch: "紹介者 または 自己紹介 *",
+    inv_ph_vouch: "紹介してくれたメンバー名、または好きな本のジャンルなど",
+    inv_label_book: "シェアしたい英語本（1〜2冊・任意）",
+    inv_ph_book: "シェアしたい英語本のタイトルを入力",
+    inv_btn_submit: "メンバーIDを発行して参加",
+    conf_eyebrow: "持ち主・メンバー確認",
+    conf_title: "本のステータスを更新",
+    conf_action_label: "更新内容 *",
+    conf_opt_borrowed: "受け渡し完了 / 貸出中（Borrowed）にする",
+    conf_opt_available: "返却完了・再シェア可能（Available）にする",
+    conf_email_label: "登録済みのメールアドレス *",
+    conf_email_ph: "you@example.com",
+    conf_id_label: "メンバー招待ID *",
+    conf_id_ph: "BC-XXXX-000",
+    conf_rec_label: "受取人（借り手）のメールアドレス（任意）",
+    conf_rec_ph: "borrower@example.com",
+    conf_rec_hint: "Pass Alongの本は、メンバー招待IDを持つサークルメンバーであれば誰でも読了後に「貸出可能」へ戻せます。",
+    conf_btn_submit: "認証してステータスを更新",
+    conf_err_lend_owner_only: "Lend（貸出）の本は、登録した持ち主本人のメンバー招待IDとメールアドレスでのみステータスを更新できます。",
+    conf_opt_checkin: "ステータスが古いままの場合：確認リクエストを送る",
+    conf_role_lend: "出品オーナーの役割：受け渡し時に「貸出中」、返却確認後に「貸出可能」へ更新してください。",
+    conf_role_pass: "Pass Along受取人・現在の所持者の役割：受け取り時に「貸出中」、読み終えて次へ回す際に「貸出可能」へ戻してください。",
+    conf_fallback_note: "ステータスが更新されない場合でも、登録メンバーから確認リクエスト（Check-In）を送れます。",
+    conf_checkin_logged: "この本のステータス確認リクエストを記録しました。",
+    conf_rule_lend: "Lend · 30日ルール：出品した持ち主本人のメンバーIDとメールのみ更新できます。",
+    conf_rule_pass: "Pass Alongルール：メンバー招待IDを持つサークルメンバーであれば誰でも受け渡し完了・再シェア可能に更新できます。",
+    mail_eyebrow: "送料は受取人払い",
+    mail_title: "日本全国の郵送・手渡しガイド",
+    mail_intro: "同じ街なら駅の改札で無料手渡し、遠方の場合は郵便ポストへ投函できる全国一律郵便（受取人払い）を利用します：",
+    mail_cp_desc: "厚さ3cm・1kgまで · 追跡あり · 自宅やコンビニでラベル印刷",
+    mail_sl_desc: "A5サイズ・厚さ2cm・1kgまで · 専用封筒（プリンター不要）",
+    mail_lp_desc: "A4サイズ・厚さ3cm・4kgまで · 追跡あり · 厚めの本や2冊まとめ送りに最適",
+    mail_official: "公式サイト ↗",
+    mail_how_title: "受取人払い（送料精算）の方法：",
+    mail_how_intro: "クリックポスト・スマートレター・レターパックライトは発払い専用（着払い不可）のため、以下のどちらかで受取人が送料を負担します：",
+    mail_paypay_label: "PayPay・銀行振込での精算：",
+    mail_paypay_desc: "送り主が¥185〜¥430を立て替えて発送写真を共有し、受取人がPayPay等で同額を送金します。",
+    mail_pdf_label: "受取人がクリックポストPDFを作成：",
+    mail_pdf_desc: "受取人が clickpost.jp で¥185を決済してPDFラベルを作成し、送り主へ送って印刷・貼付してもらいます。",
+    contact_eyebrow: "お問い合わせ",
+    contact_title: "Book & Chai へのお問い合わせ",
+    contact_subtitle: "本のシェア方法や郵送、サークル参加についてのご質問はこちらからお気軽にどうぞ。",
+    contact_name_label: "お名前 *",
+    contact_name_ph: "お名前を入力",
+    contact_email_label: "メールアドレス *",
+    contact_email_ph: "you@example.com",
+    contact_topic_label: "お問い合わせ項目",
+    contact_topic_general: "一般的なご質問",
+    contact_topic_handoff: "本の受け渡し・郵送について",
+    contact_topic_collab: "読書会・コラボレーションについて",
+    contact_topic_other: "その他",
+    contact_msg_label: "メッセージ *",
+    contact_msg_ph: "お問い合わせ内容をご記入ください",
+    contact_btn_submit: "メッセージを送信"
+  }
+};
+
+function t(key) {
+  return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
+}
+
+function setLanguage(lang) {
+  currentLang = lang === "ja" ? "ja" : "en";
+  localStorage.setItem(STORAGE_LANG_KEY, currentLang);
+  document.documentElement.lang = currentLang;
+
+  const btnEn = document.getElementById("lang-btn-en");
+  const btnJa = document.getElementById("lang-btn-ja");
+  if (btnEn && btnJa) {
+    if (currentLang === "en") {
+      btnEn.className = "px-2.5 py-1 text-[11px] font-medium bg-ink text-cream transition-colors cursor-pointer";
+      btnJa.className = "px-2.5 py-1 text-[11px] font-medium text-sepia hover:text-ink transition-colors cursor-pointer";
+    } else {
+      btnJa.className = "px-2.5 py-1 text-[11px] font-medium bg-ink text-cream transition-colors cursor-pointer";
+      btnEn.className = "px-2.5 py-1 text-[11px] font-medium text-sepia hover:text-ink transition-colors cursor-pointer";
+    }
+  }
+
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const key = el.getAttribute("data-i18n");
+    if (key && I18N[currentLang][key]) {
+      el.textContent = I18N[currentLang][key];
+    }
+  });
+
+  document.querySelectorAll("[data-i18n-html]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-html");
+    if (key && I18N[currentLang][key]) {
+      el.innerHTML = I18N[currentLang][key];
+    }
+  });
+
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-placeholder");
+    if (key && I18N[currentLang][key]) {
+      el.setAttribute("placeholder", I18N[currentLang][key]);
+    }
+  });
+
+  renderBooks();
+}
+
+function toggleNavMenu() {
+  const drawer = document.getElementById("nav-menu-drawer");
+  if (!drawer) return;
+  drawer.classList.toggle("hidden");
+}
+
+function closeNavMenu() {
+  const drawer = document.getElementById("nav-menu-drawer");
+  if (!drawer) return;
+  drawer.classList.add("hidden");
+}
+
+function openModal(id) {
+  closeNavMenu();
+  const modal = document.getElementById(id);
+  if (!modal) return;
+  modal.classList.remove("hidden");
+  modal.classList.add("flex");
+}
+
+function closeModal(id) {
+  const modal = document.getElementById(id);
+  if (!modal) return;
+  modal.classList.add("hidden");
+  modal.classList.remove("flex");
+}
+
+function switchToInviteModal() {
+  closeModal("add-book-modal");
+  openModal("invite-modal");
+}
+
+function switchFromRequestToInviteModal() {
+  closeModal("request-modal");
+  openModal("invite-modal");
+}
+
+function switchFromConfirmToInviteModal() {
+  closeModal("confirm-status-modal");
+  openModal("invite-modal");
+}
+
+function setTierFilter(tier) {
+  activeTierFilter = tier;
+  document.querySelectorAll(".tier-btn").forEach((btn) => {
+    if (btn.dataset.tier === tier) {
+      btn.className = "tier-btn px-3 py-1.5 rounded-sm text-xs font-medium bg-ink text-cream transition-colors cursor-pointer";
+    } else {
+      btn.className = "tier-btn px-3 py-1.5 rounded-sm text-xs font-medium border border-hairline text-sepia hover:text-ink transition-colors cursor-pointer";
+    }
+  });
+  renderBooks();
+}
+
+function resetFilters() {
+  setTierFilter("all");
+  const searchEl = document.getElementById("search-input");
+  const statusEl = document.getElementById("status-filter");
+  if (searchEl) searchEl.value = "";
+  if (statusEl) statusEl.value = "all";
+  renderBooks();
+}
+
+function renderBooks() {
+  const listEl = document.getElementById("books-list");
+  const emptyEl = document.getElementById("empty-state");
+  if (!listEl || !emptyEl) return;
+
+  const searchQuery = (document.getElementById("search-input")?.value || "").trim().toLowerCase();
+  const statusFilter = document.getElementById("status-filter")?.value || "all";
+
+  const filtered = books.filter((book) => {
+    const matchesTier = activeTierFilter === "all" || book.tier === activeTierFilter;
+    const matchesStatus = statusFilter === "all" || book.status === statusFilter;
+    const matchesSearch =
+      !searchQuery ||
+      (book.title || "").toLowerCase().includes(searchQuery) ||
+      (book.author || "").toLowerCase().includes(searchQuery) ||
+      (book.owner || "").toLowerCase().includes(searchQuery) ||
+      (book.city || "").toLowerCase().includes(searchQuery);
+    return matchesTier && matchesStatus && matchesSearch;
+  });
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = "";
+    emptyEl.classList.remove("hidden");
+    return;
+  }
+
+  emptyEl.classList.add("hidden");
+
+  listEl.innerHTML = filtered
+    .map((book) => {
+      const isPassAlong = book.tier === "pass-along";
+      const isAvailable = book.status === "Available";
+      const isRequested = book.status === "Requested";
+
+      const stampHtml = isPassAlong
+        ? `<span class="stamp-pass text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-xs">Pass Along</span>`
+        : `<span class="stamp-lend text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-xs">Lend · 30d</span>`;
+
+      const statusColor = isAvailable
+        ? "text-forest"
+        : isRequested
+        ? "text-terracotta"
+        : "text-sepia";
+
+      const statusText = isAvailable
+        ? t("status_available_label")
+        : isRequested
+        ? t("status_requested_label")
+        : t("status_borrowed_label");
+
+      const primaryAction = isAvailable
+        ? `<button onclick="openRequestModal('${book.id}')" class="text-xs font-medium text-ink underline underline-offset-4 hover:text-terracotta transition-colors cursor-pointer">${t("action_request")}</button>`
+        : `<button onclick="openRequestModal('${book.id}')" class="text-xs font-medium text-sepia underline underline-offset-4 hover:text-ink transition-colors cursor-pointer">${t("action_waitlist")}</button>`;
+
+      const coverClass = book.coverBg || (isPassAlong
+        ? "bg-gradient-to-br from-[#233934] via-[#2F5241] to-[#16241F]"
+        : "bg-gradient-to-br from-[#8C3F27] via-[#B55D3D] to-[#4A2013]");
+
+      return `
+        <article class="py-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div class="flex items-start gap-4 min-w-0 flex-1">
+            <div class="w-14 h-20 sm:w-16 sm:h-24 shrink-0 rounded-r-sm rounded-l-xs ${coverClass} book-cover-mini p-2 flex flex-col justify-between text-cream select-none mt-0.5">
+              <span class="text-[7px] uppercase tracking-wider opacity-75 line-clamp-1">${book.genre || "Circle"}</span>
+              <span class="font-editorial text-[10px] sm:text-[11px] font-medium leading-tight line-clamp-3">${book.title}</span>
+            </div>
+
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2.5 mb-1.5">
+                ${stampHtml}
+                <span class="text-[11px] font-medium ${statusColor}">${statusText}</span>
+                <span class="text-[11px] text-sepia">· ${book.city}</span>
+              </div>
+
+              <h3 class="font-editorial text-xl text-ink leading-snug">
+                ${book.title}
+              </h3>
+              <p class="text-xs text-sepia mt-0.5">
+                by ${book.author} · Shared by <span class="text-ink">${book.owner}</span>
+              </p>
+              <p class="text-xs text-sepia/90 mt-2 leading-relaxed">
+                “${book.note}”
+              </p>
+            </div>
+          </div>
+
+          <div class="flex sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-3 shrink-0 pt-1">
+            ${primaryAction}
+            <button onclick="openConfirmStatusModal('${book.id}')" class="text-[11px] text-sepia hover:text-ink transition-colors cursor-pointer">
+              ${t("action_confirm")}
+            </button>
+          </div>
+        </article>
+      `;
+    })
+    .join("");
+}
+
+function openRequestModal(bookId) {
+  const book = books.find((b) => String(b.id) === String(bookId));
+  if (!book) return;
+
+  const reqForm = document.getElementById("req-form");
+  const reqSentBox = document.getElementById("req-sent-box");
+  if (reqForm) reqForm.classList.remove("hidden");
+  if (reqSentBox) reqSentBox.classList.add("hidden");
+  hideInlineError("req-id-error");
+
+  document.getElementById("req-book-id").value = String(book.id);
+  document.getElementById("req-modal-title").textContent = book.title;
+  document.getElementById("req-modal-meta").textContent = `by ${book.author} · Shared by ${book.owner} (${book.city})`;
+
+  const isAvailable = book.status === "Available";
+  const eyebrowEl = document.getElementById("req-modal-eyebrow");
+  const btnTextEl = document.getElementById("req-submit-btn-text");
+  if (eyebrowEl) {
+    eyebrowEl.textContent = isAvailable ? t("req_eyebrow_request") : t("req_eyebrow_waitlist");
+  }
+  if (btnTextEl) {
+    btnTextEl.textContent = isAvailable ? t("req_btn_request") : t("req_btn_waitlist");
+  }
+
+  const handoffEl = document.getElementById("req-handoff");
+  if (handoffEl) {
+    handoffEl.value =
+      book.city === "Nationwide Mail"
+        ? "Japan Post Mail (Click Post ¥185 - Receiver Pays)"
+        : "Local Station Handoff (Free)";
+  }
+  toggleRequestPostalNote();
+  openModal("request-modal");
+}
+
+function toggleRequestPostalNote() {
+  const handoffEl = document.getElementById("req-handoff");
+  const postalNoteEl = document.getElementById("req-postal-note");
+  const stationInputEl = document.getElementById("req-station");
+  if (!handoffEl || !stationInputEl) return;
+
+  const isJapanPost = handoffEl.value.includes("Japan Post Mail");
+  if (postalNoteEl) {
+    postalNoteEl.classList.toggle("hidden", !isJapanPost);
+  }
+
+  if (isJapanPost) {
+    stationInputEl.value = "";
+    stationInputEl.disabled = true;
+    stationInputEl.required = false;
+    stationInputEl.classList.add("opacity-50", "bg-stone-100", "cursor-not-allowed");
+  } else {
+    stationInputEl.disabled = false;
+    stationInputEl.required = true;
+    stationInputEl.classList.remove("opacity-50", "bg-stone-100", "cursor-not-allowed");
+  }
+}
+
+async function submitBookRequest(event) {
+  event.preventDefault();
+  const bookId = String(document.getElementById("req-book-id").value);
+  const requesterMemberId = document.getElementById("req-member-id").value.trim().toUpperCase();
+  const memberName = document.getElementById("req-member-name").value.trim();
+  const contact = document.getElementById("req-contact").value.trim().toLowerCase();
+  const handoff = document.getElementById("req-handoff").value;
+  const station = document.getElementById("req-station").value.trim() || "Japan Post Mail";
+
+  const memberCheck = await verifyExistingMember(requesterMemberId, contact);
+  if (!memberCheck.valid) {
+    if (memberCheck.reason === "email_mismatch") {
+      showInlineError("req-id-error", "req-id-error-text", t("err_member_email_mismatch"), false);
+    } else {
+      showInlineError("req-id-error", "req-id-error-text", t("err_member_not_found"), true);
+    }
+    return;
+  }
+  hideInlineError("req-id-error");
+
+  const book = books.find((b) => String(b.id) === bookId);
+  if (!book) return;
+
+  const ownerEmail = (book.ownerEmail || CIRCLE_EMAIL).trim();
+  const wasAvailable = book.status === "Available";
+  const nowTs = Date.now();
+
+  if (wasAvailable) {
+    book.status = "Requested";
+    renderBooks();
+
+    if (db && currentUser) {
+      try {
+        const bookRef = doc(db, "artifacts", appId, "public", "data", "books", String(book.id));
+        await updateDoc(bookRef, { status: "Requested" });
+      } catch (err) {
+        console.error("Cloud status update error:", err);
+      }
+    }
+  }
+
+  let directEmailSent = false;
+  let emailErrorReason = "";
+  const requestTemplateId = EMAILJS_REQUEST_TEMPLATE_ID || EMAILJS_TEMPLATE_ID;
+  if (emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && requestTemplateId && ownerEmail) {
+    try {
+      await emailjs.send(
+        EMAILJS_SERVICE_ID,
+        requestTemplateId,
+        {
+          to_name: book.owner,
+          to_email: ownerEmail,
+          email_intro: `${memberName} (${requesterMemberId}) just requested your book "${book.title}" on Book & Chai!`,
+          book_title: book.title,
+          owner_name: book.owner,
+          owner_email: ownerEmail,
+          requester_name: `${memberName} (${requesterMemberId})`,
+          requester_contact: contact,
+          handoff_method: handoff,
+          station_or_city: station,
+          reply_to: contact.includes("@") ? contact : CIRCLE_EMAIL
+        },
+        { publicKey: EMAILJS_PUBLIC_KEY }
+      );
+      directEmailSent = true;
+    } catch (err) {
+      console.error("EmailJS direct owner send error:", err);
+      emailErrorReason = err?.text || err?.message || "EmailJS delivery blocked";
+    }
+
+    if (contact.includes("@") && contact.toLowerCase() !== ownerEmail.toLowerCase()) {
+      try {
+        await emailjs.send(
+          EMAILJS_SERVICE_ID,
+          requestTemplateId,
+          {
+            to_name: memberName,
+            to_email: contact,
+            email_intro: `Your request for "${book.title}" has been sent to ${book.owner}. Here are your handoff details:`,
+            book_title: book.title,
+            owner_name: book.owner,
+            owner_email: ownerEmail,
+            requester_name: `${memberName} (${requesterMemberId})`,
+            requester_contact: contact,
+            handoff_method: handoff,
+            station_or_city: station,
+            reply_to: ownerEmail
+          },
+          { publicKey: EMAILJS_PUBLIC_KEY }
+        );
+      } catch (err) {
+        console.error("EmailJS requester confirmation error:", err);
+      }
+    }
+  }
+
+  let formspreeLogged = false;
+  if (ENABLE_FORMSPREE_OTHER_FORMS && FORMSPREE_ENDPOINT) {
+    try {
+      const res = await fetch(FORMSPREE_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          _subject: `[Book & Chai] ${wasAvailable ? "Book Request" : "Waitlist"}: ${book.title} → Owner: ${book.owner}`,
+          type: wasAvailable ? "Book Request" : "Waitlist",
+          bookTitle: book.title,
+          bookAuthor: book.author,
+          owner: book.owner,
+          ownerEmail,
+          requesterMemberId,
+          requesterName: memberName,
+          requesterContact: contact,
+          handoffMethod: handoff,
+          stationOrCity: station
+        })
+      });
+      formspreeLogged = res.ok;
+    } catch (err) {
+      console.error("Formspree request log error:", err);
+    }
+  }
+
+  if (db && currentUser) {
+    try {
+      const reqId = `${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
+      const reqRef = doc(db, "artifacts", appId, "public", "data", "requests", reqId);
+      await setDoc(reqRef, {
+        bookId: String(book.id),
+        bookTitle: book.title,
+        tier: book.tier || "lend",
+        owner: book.owner || "",
+        ownerEmail,
+        requesterMemberId,
+        requesterName: memberName,
+        requesterContact: contact,
+        handoff,
+        station,
+        type: wasAvailable ? "Request" : "Waitlist",
+        requestEmailSent: directEmailSent,
+        requestEmailError: emailErrorReason,
+        formspreeLogged,
+        createdAt: nowTs
+      });
+    } catch (err) {
+      console.error("Cloud request log error:", err);
+    }
+  }
+
+  const reqForm = document.getElementById("req-form");
+  const reqSentBox = document.getElementById("req-sent-box");
+  const reqSentStatus = document.getElementById("req-sent-status");
+
+  if (reqForm) {
+    reqForm.reset();
+    toggleRequestPostalNote();
+    reqForm.classList.add("hidden");
+  }
+
+  if (reqSentStatus) {
+    if (directEmailSent) {
+      reqSentStatus.className = "text-xs text-forest font-medium mt-1.5 leading-relaxed";
+      reqSentStatus.textContent =
+        currentLang === "ja"
+          ? `✓ 「${book.title}」のリクエストメールを送信しました。`
+          : `✓ Email sent for "${book.title}".`;
+    } else if (emailErrorReason) {
+      reqSentStatus.className = "text-xs text-terracotta font-medium mt-1.5 leading-relaxed";
+      reqSentStatus.textContent = `Note: Auto-email could not be delivered (${emailErrorReason}). Your request is logged.`;
+    } else {
+      reqSentStatus.className = "text-xs text-ink mt-1.5 leading-relaxed";
+      reqSentStatus.textContent =
+        currentLang === "ja"
+          ? `✓ 「${book.title}」のリクエストを受け付けました。`
+          : `✓ Request submitted for "${book.title}".`;
+    }
+  }
+
+  if (reqSentBox) {
+    reqSentBox.classList.remove("hidden");
+  }
+
+  showToast(
+    wasAvailable ? "Request Submitted" : "Added to Waitlist",
+    "Email sent — check your inbox to communicate further for book handover."
+  );
+}
+
+async function getNextSequentialMemberNumber() {
+  if (db && currentUser) {
+    try {
+      const statsRef = doc(db, "artifacts", appId, "public", "data", "meta", "circle_stats");
+      const nextNum = await runTransaction(db, async (tx) => {
+        const snap = await tx.get(statsRef);
+        const currentCount = snap.exists() ? Number(snap.data().memberCount || 0) : 0;
+        const updated = currentCount + 1;
+        tx.set(statsRef, { memberCount: updated, updatedAt: Date.now() }, { merge: true });
+        return updated;
+      });
+      return nextNum;
+    } catch (err) {
+      console.warn("Atomic counter fallback (check meta/circle_stats rule):", err);
+    }
+  }
+  return Math.floor(100 + Math.random() * 900);
+}
+
+async function submitInviteRequest(event) {
+  event.preventDefault();
+  const name = document.getElementById("inv-name").value.trim();
+  const email = document.getElementById("inv-email").value.trim().toLowerCase();
+  const phone = document.getElementById("inv-phone").value.trim();
+  const city = document.getElementById("inv-city").value.trim();
+  const vouch = document.getElementById("inv-vouch").value.trim();
+  const bookIdea = document.getElementById("inv-book").value.trim();
+
+  const prefix = (name.replace(/[^A-Za-z]/g, "").toUpperCase() + "READ").slice(0, 4);
+  const nextMemberNumber = await getNextSequentialMemberNumber();
+  const paddedNumber = String(nextMemberNumber).padStart(3, "0");
+  const memberId = `BC-${prefix}-${paddedNumber}`;
+  lastIssuedMemberId = memberId;
+
+  let autoEmailSent = false;
+  let autoEmailErr = "";
+  if (emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && EMAILJS_TEMPLATE_ID) {
+    try {
+      await emailjs.send(
+        EMAILJS_SERVICE_ID,
+        EMAILJS_TEMPLATE_ID,
+        {
+          to_name: name,
+          to_email: email,
+          member_id: memberId,
+          city
+        },
+        { publicKey: EMAILJS_PUBLIC_KEY }
+      );
+      autoEmailSent = true;
+    } catch (err) {
+      console.error("EmailJS send error:", err);
+      autoEmailErr = err?.text || err?.message || "EmailJS delivery failed";
+    }
+  }
+
+  let formspreeLogged = false;
+  if (ENABLE_FORMSPREE_OTHER_FORMS && FORMSPREE_ENDPOINT) {
+    try {
+      const res = await fetch(FORMSPREE_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          _subject: `[Book & Chai] New Member Joined: ${name} (${memberId})`,
+          memberId,
+          name,
+          email,
+          phone,
+          city,
+          vouch,
+          bookIdea: bookIdea || "Not specified"
+        })
+      });
+      formspreeLogged = res.ok;
+    } catch (err) {
+      console.error("Formspree invite log error:", err);
+    }
+  }
+
+  if (db && currentUser) {
+    try {
+      const memberRef = doc(db, "artifacts", appId, "public", "data", "members", memberId);
+      await setDoc(memberRef, {
+        memberId,
+        name,
+        email,
+        phone,
+        city,
+        vouch,
+        bookIdea,
+        welcomeEmailSent: autoEmailSent,
+        welcomeEmailError: autoEmailErr,
+        formspreeLogged,
+        createdAt: Date.now()
+      });
+
+      const dirRef = doc(db, "artifacts", appId, "public", "data", "member_directory", memberId);
+      await setDoc(dirRef, {
+        memberId,
+        email,
+        name,
+        createdAt: Date.now()
+      });
+    } catch (err) {
+      console.error("Cloud member save error:", err);
+    }
+  }
+
+  const issuedBox = document.getElementById("inv-issued-box");
+  const issuedIdEl = document.getElementById("inv-issued-id");
+  const autoStatusEl = document.getElementById("inv-auto-email-status");
+  const invForm = document.getElementById("inv-form");
+
+  if (issuedIdEl) issuedIdEl.textContent = memberId;
+  if (autoStatusEl) {
+    if (autoEmailSent) {
+      autoStatusEl.className = "text-[11px] text-forest font-medium mt-2";
+      autoStatusEl.textContent =
+        currentLang === "ja"
+          ? `✓ ${email} 宛にメールを送信しました。`
+          : `✓ Email sent to ${email}.`;
+    } else if (autoEmailErr) {
+      autoStatusEl.className = "text-[11px] text-terracotta font-medium mt-2";
+      autoStatusEl.textContent = `Note: Auto-email could not be delivered (${autoEmailErr}). Please copy your ID above.`;
+    } else {
+      autoStatusEl.textContent = "";
+    }
+  }
+  if (issuedBox) issuedBox.classList.remove("hidden");
+  if (invForm) {
+    invForm.reset();
+    invForm.classList.add("hidden");
+  }
+
+  showToast("Member ID Issued", `Your ID is ${memberId}. Keep it handy to list books!`);
+}
+
+function copyIssuedId() {
+  const idText = document.getElementById("inv-issued-id")?.textContent || lastIssuedMemberId;
+  if (!idText) return;
+  const tempInput = document.createElement("input");
+  tempInput.value = idText;
+  document.body.appendChild(tempInput);
+  tempInput.select();
+  document.execCommand("copy");
+  document.body.removeChild(tempInput);
+  showToast("Copied", `${idText} copied to clipboard.`);
+}
+
+function useIssuedIdToAddBook() {
+  const idText = document.getElementById("inv-issued-id")?.textContent || lastIssuedMemberId;
+  closeModal("invite-modal");
+  openModal("add-book-modal");
+  const idField = document.getElementById("new-member-id");
+  if (idField && idText) {
+    idField.value = idText;
+  }
+}
+
+async function submitNewBook(event) {
+  event.preventDefault();
+  const memberId = document.getElementById("new-member-id").value.trim().toUpperCase();
+  const ownerEmail = document.getElementById("new-owner-email").value.trim().toLowerCase();
+
+  const memberCheck = await verifyExistingMember(memberId, ownerEmail);
+  if (!memberCheck.valid) {
+    if (memberCheck.reason === "email_mismatch") {
+      showInlineError("add-id-error", "add-id-error-text", t("err_member_email_mismatch"), false);
+    } else {
+      showInlineError("add-id-error", "add-id-error-text", t("err_member_not_found"), true);
+    }
+    return;
+  }
+
+  hideInlineError("add-id-error");
+
+  const title = document.getElementById("new-title").value.trim();
+  const author = document.getElementById("new-author").value.trim();
+  const tier = document.getElementById("new-tier").value;
+  const city = document.getElementById("new-city").value.trim();
+  const owner = document.getElementById("new-owner").value.trim();
+  const note =
+    document.getElementById("new-note").value.trim() ||
+    "Clean copy — happy to share with fellow readers in the circle.";
+
+  const coverPalettes = [
+    "bg-gradient-to-br from-[#233934] via-[#2F5241] to-[#16241F]",
+    "bg-gradient-to-br from-[#8C3F27] via-[#B55D3D] to-[#4A2013]",
+    "bg-gradient-to-br from-[#243247] via-[#344966] to-[#151D29]",
+    "bg-gradient-to-br from-[#6E3B3B] via-[#8F4F4A] to-[#3D1F1F]"
+  ];
+  const coverBg = coverPalettes[books.length % coverPalettes.length];
+
+  const bookId = String(Date.now());
+  const newBook = {
+    id: bookId,
+    title,
+    author,
+    tier,
+    genre: tier === "pass-along" ? "Pass Along" : "Lend · 30d",
+    city,
+    owner,
+    ownerEmail,
+    ownerMemberId: memberId,
+    borrowerEmail: "",
+    status: "Available",
+    coverBg,
+    note,
+    createdAt: Date.now()
+  };
+
+  books.unshift(newBook);
+  renderBooks();
+
+  if (db && currentUser) {
+    try {
+      const bookRef = doc(db, "artifacts", appId, "public", "data", "books", bookId);
+      await setDoc(bookRef, newBook);
+    } catch (err) {
+      console.error("Cloud new book error:", err);
+    }
+  }
+
+  if (ENABLE_FORMSPREE_OTHER_FORMS && FORMSPREE_ENDPOINT) {
+    try {
+      await fetch(FORMSPREE_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          _subject: `[Book & Chai] New Book Added: ${title}`,
+          memberId,
+          title,
+          author,
+          tier,
+          city,
+          owner,
+          ownerEmail,
+          note
+        })
+      });
+    } catch (err) {
+      console.error("Formspree new book error:", err);
+    }
+  }
+
+  showToast("Book Published", `"${title}" has been added to the bookshelf.`);
+  event.target.reset();
+  closeModal("add-book-modal");
+}
+
+function openConfirmStatusModal(bookId) {
+  const book = books.find((b) => String(b.id) === String(bookId));
+  if (!book) return;
+
+  document.getElementById("confirm-book-id").value = String(book.id);
+  document.getElementById("confirm-modal-title").textContent = book.title;
+  document.getElementById("confirm-modal-meta").textContent = `Shared by ${book.owner} · Current status: ${book.status}`;
+
+  const roleGuideEl = document.getElementById("confirm-role-guide");
+  if (roleGuideEl) {
+    roleGuideEl.textContent =
+      book.tier === "pass-along" ? t("conf_role_pass") : t("conf_role_lend");
+  }
+
+  const ruleNoteEl = document.getElementById("confirm-tier-rule-note");
+  if (ruleNoteEl) {
+    ruleNoteEl.textContent =
+      book.tier === "pass-along" ? t("conf_rule_pass") : t("conf_rule_lend");
+  }
+
+  hideInlineError("confirm-error");
+
+  const actionSelect = document.getElementById("confirm-action");
+  if (actionSelect) {
+    actionSelect.value = book.status === "Borrowed" ? "mark-available" : "mark-borrowed";
+  }
+  toggleRecipientEmailField();
+  openModal("confirm-status-modal");
+}
+
+function toggleRecipientEmailField() {
+  const actionVal = document.getElementById("confirm-action")?.value;
+  const wrap = document.getElementById("confirm-recipient-wrap");
+  if (wrap) {
+    wrap.classList.toggle("hidden", actionVal !== "mark-borrowed");
+  }
+}
+
+async function submitConfirmStatus(event) {
+  event.preventDefault();
+  const bookId = String(document.getElementById("confirm-book-id").value);
+  const action = document.getElementById("confirm-action").value;
+  const emailInput = document.getElementById("confirm-email").value.trim().toLowerCase();
+  const memberIdInput = document.getElementById("confirm-member-id").value.trim().toUpperCase();
+  const recipientEmailInput = document.getElementById("confirm-recipient-email").value.trim().toLowerCase();
+
+  const book = books.find((b) => String(b.id) === bookId);
+  if (!book) return;
+
+  const memberCheck = await verifyExistingMember(memberIdInput, emailInput);
+  if (!memberCheck.valid) {
+    if (memberCheck.reason === "email_mismatch") {
+      showInlineError("confirm-error", "confirm-error-text", t("err_member_email_mismatch"), false);
+    } else {
+      showInlineError("confirm-error", "confirm-error-text", t("err_member_not_found"), true);
+    }
+    return;
+  }
+
+  const isCheckInFlag = action === "flag-checkin";
+  const isLendBook = book.tier !== "pass-along";
+  const ownerEmailMatch = (book.ownerEmail || "").trim().toLowerCase() === emailInput;
+  const ownerIdMatch = (book.ownerMemberId || "").trim().toUpperCase() === memberIdInput;
+
+  if (!isCheckInFlag && isLendBook && !(ownerEmailMatch && ownerIdMatch)) {
+    showInlineError("confirm-error", "confirm-error-text", t("conf_err_lend_owner_only"), false);
+    return;
+  }
+
+  hideInlineError("confirm-error");
+
+  if (action === "mark-borrowed") {
+    book.status = "Borrowed";
+    if (recipientEmailInput) {
+      book.borrowerEmail = recipientEmailInput;
+    }
+  } else if (action === "mark-available") {
+    book.status = "Available";
+    if (!isLendBook && !(ownerEmailMatch && ownerIdMatch)) {
+      book.owner = memberCheck.member?.name || book.owner;
+      book.ownerEmail = emailInput;
+      book.ownerMemberId = memberIdInput;
+    }
+    book.borrowerEmail = "";
+  }
+
+  renderBooks();
+
+  const nowTs = Date.now();
+
+  if (db && currentUser) {
+    if (!isCheckInFlag) {
+      try {
+        const bookRef = doc(db, "artifacts", appId, "public", "data", "books", String(book.id));
+        await updateDoc(bookRef, {
+          status: book.status,
+          owner: book.owner,
+          ownerEmail: book.ownerEmail,
+          ownerMemberId: book.ownerMemberId,
+          borrowerEmail: book.borrowerEmail || ""
+        });
+      } catch (err) {
+        console.error("Cloud status sync error:", err);
+      }
+    }
+
+    try {
+      const confId = `${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
+      const confRef = doc(db, "artifacts", appId, "public", "data", "confirmations", confId);
+      await setDoc(confRef, {
+        bookId: String(book.id),
+        bookTitle: book.title,
+        tier: book.tier || "lend",
+        actionType: isCheckInFlag ? "checkin_flag" : action,
+        followUpRequired: isCheckInFlag,
+        followUpNote: isCheckInFlag ? "Admin needs to follow up" : "",
+        newStatus: book.status,
+        verifiedByEmail: emailInput,
+        memberId: memberIdInput,
+        recipientEmail: book.borrowerEmail || "",
+        confirmedAt: nowTs
+      });
+    } catch (err) {
+      console.error("Cloud confirmation log error:", err);
+    }
+  }
+
+  if (ENABLE_FORMSPREE_OTHER_FORMS && FORMSPREE_ENDPOINT) {
+    try {
+      await fetch(FORMSPREE_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          _subject: `[Book & Chai] Status Updated (${book.status}): ${book.title}`,
+          bookTitle: book.title,
+          newStatus: book.status,
+          verifiedByEmail: emailInput,
+          memberId: memberIdInput,
+          recipientEmail: book.borrowerEmail || "Not specified"
+        })
+      });
+    } catch (err) {
+      console.error("Formspree status log error:", err);
+    }
+  }
+
+  showToast(
+    isCheckInFlag ? "Check-In Logged" : "Status Updated",
+    isCheckInFlag
+      ? t("conf_checkin_logged")
+      : `"${book.title}" is now marked as ${book.status}.`
+  );
+
+  event.target.reset();
+  closeModal("confirm-status-modal");
+}
+
+async function submitContactForm(event) {
+  event.preventDefault();
+  const name = document.getElementById("contact-name").value.trim();
+  const email = document.getElementById("contact-email").value.trim();
+  const topic = document.getElementById("contact-topic").value;
+  const message = document.getElementById("contact-message").value.trim();
+
+  if (FORMSPREE_ENDPOINT) {
+    try {
+      await fetch(FORMSPREE_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          _subject: `[Book & Chai Contact] ${topic} — from ${name}`,
+          name,
+          email,
+          topic,
+          message
+        })
+      });
+    } catch (err) {
+      console.error("Formspree contact error:", err);
+    }
+  }
+
+  showToast("Message Sent", "Thank you! We will reply to your email shortly.");
+  event.target.reset();
+  closeModal("contact-modal");
+}
+
+function showToast(title, message) {
+  const container = document.getElementById("toast-container");
+  if (!container) return;
+  const toast = document.createElement("div");
+  toast.className =
+    "pointer-events-auto bg-ink text-cream p-4 rounded-sm shadow-lg border border-hairline transition-all duration-300 transform translate-y-2 opacity-0";
+  toast.innerHTML = `
+    <div class="flex items-start justify-between gap-3">
+      <div>
+        <p class="font-medium text-xs uppercase tracking-wider text-cream">${title}</p>
+        <p class="text-xs text-cream/85 mt-1 leading-relaxed">${message}</p>
+      </div>
+      <button onclick="this.parentElement.parentElement.remove()" class="text-cream/70 hover:text-cream text-xs cursor-pointer">✕</button>
+    </div>
+  `;
+  container.appendChild(toast);
+
+  requestAnimationFrame(() => {
+    toast.classList.remove("translate-y-2", "opacity-0");
+  });
+
+  setTimeout(() => {
+    toast.classList.add("opacity-0", "translate-y-2");
+    setTimeout(() => toast.remove(), 300);
+  }, 4500);
+}
+
+window.setLanguage = setLanguage;
+window.toggleNavMenu = toggleNavMenu;
+window.closeNavMenu = closeNavMenu;
+window.openModal = openModal;
+window.closeModal = closeModal;
+window.switchToInviteModal = switchToInviteModal;
+window.switchFromRequestToInviteModal = switchFromRequestToInviteModal;
+window.switchFromConfirmToInviteModal = switchFromConfirmToInviteModal;
+window.setTierFilter = setTierFilter;
+window.resetFilters = resetFilters;
+window.renderBooks = renderBooks;
+window.openRequestModal = openRequestModal;
+window.toggleRequestPostalNote = toggleRequestPostalNote;
+window.submitBookRequest = submitBookRequest;
+window.submitInviteRequest = submitInviteRequest;
+window.copyIssuedId = copyIssuedId;
+window.useIssuedIdToAddBook = useIssuedIdToAddBook;
+window.submitNewBook = submitNewBook;
+window.openConfirmStatusModal = openConfirmStatusModal;
+window.toggleRecipientEmailField = toggleRecipientEmailField;
+window.submitConfirmStatus = submitConfirmStatus;
+window.submitContactForm = submitContactForm;
+
+window.addEventListener("click", (e) => {
+  ["request-modal", "add-book-modal", "invite-modal", "confirm-status-modal", "contact-modal", "mail-modal"].forEach((id) => {
+    const modal = document.getElementById(id);
+    if (modal && e.target === modal) closeModal(id);
+  });
+
+  const drawer = document.getElementById("nav-menu-drawer");
+  const menuBtn = document.getElementById("nav-menu-btn");
+  if (drawer && menuBtn && !drawer.classList.contains("hidden") && !drawer.contains(e.target) && !menuBtn.contains(e.target)) {
+    closeNavMenu();
+  }
+});
+
+window.addEventListener("DOMContentLoaded", () => {
+  setLanguage(currentLang);
+  initCloudSync();
+});

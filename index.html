@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Book & Chai — Reading Circle Across Japan</title>
+
+  <!-- Google Fonts: Newsreader (Editorial Serif) & Inter (Clean Sans) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Noto+Sans+JP:wght@400;500;600&display=swap" rel="stylesheet" />
+</head>
+<body class="antialiased selection:bg-terracotta/15 selection:text-ink">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
+
+  <!-- Minimalist Top Header -->
+  <header class="sticky top-0 z-40 bg-cream/95 backdrop-blur-xs border-b border-hairline">
+    <div class="max-w-5xl mx-auto px-5 sm:px-8 h-20 flex items-center justify-between gap-4 relative">
+      <a href="#" class="font-editorial text-3xl sm:text-4xl font-medium tracking-tight text-ink whitespace-nowrap">
+        Book & Chai
+      </a>
+
+      <div class="flex items-center gap-2.5">
+        <!-- Bilingual Toggle -->
+        <div class="inline-flex items-center border border-hairline rounded-sm overflow-hidden bg-white shrink-0">
+          <button id="lang-btn-en" onclick="setLanguage('en')" class="px-2.5 py-1 text-[11px] font-medium bg-ink text-cream transition-colors cursor-pointer">
+            EN
+          </button>
+          <button id="lang-btn-ja" onclick="setLanguage('ja')" class="px-2.5 py-1 text-[11px] font-medium text-sepia hover:text-ink transition-colors cursor-pointer">
+            日本語
+          </button>
+        </div>
+
+        <!-- Clean Menu Trigger -->
+        <button
+          id="nav-menu-btn"
+          onclick="toggleNavMenu()"
+          aria-label="Toggle Menu"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 border border-hairline rounded-sm bg-white text-xs font-medium text-ink hover:border-ink transition-colors cursor-pointer shrink-0"
+        >
+          <span data-i18n="nav_menu">Menu</span>
+          <span aria-hidden="true">☰</span>
+        </button>
+      </div>
+
+      <!-- Dropdown Menu Drawer -->
+      <div id="nav-menu-drawer" class="hidden absolute right-5 sm:right-8 top-16 w-56 bg-cream border border-hairline rounded-sm shadow-lg py-2 z-50">
+        <a href="#two-tier" onclick="closeNavMenu()" data-i18n="nav_two_tier" class="block px-4 py-2 text-xs text-sepia hover:text-ink hover:bg-creamAlt transition-colors">
+          Two-Tier Shelf
+        </a>
+        <a href="#catalog" onclick="closeNavMenu()" data-i18n="nav_bookshelf" class="block px-4 py-2 text-xs text-sepia hover:text-ink hover:bg-creamAlt transition-colors">
+          Bookshelf
+        </a>
+        <a href="#pledge" onclick="closeNavMenu()" data-i18n="nav_book_care" class="block px-4 py-2 text-xs text-sepia hover:text-ink hover:bg-creamAlt transition-colors">
+          Book Care
+        </a>
+        <button onclick="openModal('mail-modal')" data-i18n="nav_mail" class="w-full text-left px-4 py-2 text-xs text-sepia hover:text-ink hover:bg-creamAlt transition-colors cursor-pointer">
+          Mail & Handoff
+        </button>
+        <button onclick="openModal('contact-modal')" data-i18n="nav_contact" class="w-full text-left px-4 py-2 text-xs text-sepia hover:text-ink hover:bg-creamAlt transition-colors cursor-pointer">
+          Contact
+        </button>
+        <div class="my-1.5 border-t border-hairline"></div>
+        <button onclick="openModal('invite-modal')" data-i18n="nav_invite" class="w-full text-left px-4 py-2 text-xs font-medium text-terracotta hover:bg-creamAlt transition-colors cursor-pointer">
+          Join Circle →
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <section class="pt-14 pb-16 sm:pt-20 sm:pb-20 border-b border-hairline">
+    <div class="max-w-5xl mx-auto px-5 sm:px-8">
+      <div class="flex flex-wrap items-center gap-2 text-xs tracking-widest text-sepia mb-5">
+        <span data-i18n="hero_badge" class="uppercase">Closed-Circle Library · Across Japan</span>
+        <span>·</span>
+        <a href="https://www.instagram.com/bookandchai.circle/" target="_blank" rel="noopener noreferrer" class="normal-case text-ink hover:text-terracotta transition-colors">
+          @bookandchai.circle
+        </a>
+      </div>
+
+      <h1 data-i18n="hero_title" class="font-editorial text-3xl sm:text-5xl text-ink tracking-tight leading-[1.14]">
+        An English reading circle across Japan.
+      </h1>
+
+      <p data-i18n="hero_subtitle" class="mt-5 text-base text-sepia max-w-xl leading-relaxed">
+        English books in Japan are precious and often carried across oceans. We are a small, vouched circle of open-minded readers.
+      </p>
+
+      <div class="mt-8 flex flex-wrap items-center gap-3">
+        <a href="#catalog" data-i18n="hero_cta_browse" class="px-5 py-2.5 rounded-sm bg-ink text-cream text-xs sm:text-sm font-medium hover:bg-ink/90 transition-colors">
+          Browse the Shelf
+        </a>
+        <button onclick="openModal('add-book-modal')" data-i18n="hero_cta_add" class="px-5 py-2.5 rounded-sm border border-hairline bg-white text-ink text-xs sm:text-sm font-medium hover:border-ink transition-colors cursor-pointer">
+          Add Book
+        </button>
+        <button onclick="openModal('invite-modal')" data-i18n="hero_cta_join" class="px-5 py-2.5 rounded-sm border border-terracotta/40 text-terracotta text-xs sm:text-sm font-medium hover:bg-terracotta hover:text-cream transition-colors cursor-pointer">
+          Join Circle
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Two-Tier Shelf Section -->
+  <section id="two-tier" class="py-14 sm:py-16 border-b border-hairline">
+    <div class="max-w-5xl mx-auto px-5 sm:px-8">
+      <div class="mb-8">
+        <p data-i18n="tier_eyebrow" class="text-[11px] uppercase tracking-widest text-sepia">How Sharing Works</p>
+        <h2 data-i18n="tier_title" class="font-editorial text-2xl sm:text-3xl text-ink mt-1">The Two-Tier Shelf</h2>
+        <p data-i18n="tier_intro" class="text-sm text-sepia mt-2 max-w-xl leading-relaxed">
+          Owners choose one of two stamps when listing so casual paperbacks circulate freely while cherished editions return home intact.
+        </p>
+      </div>
+
+      <div class="grid sm:grid-cols-2 border border-hairline bg-creamAlt/35 divide-y sm:divide-y-0 sm:divide-x divide-hairline">
+        <div class="p-6 sm:p-8">
+          <span data-i18n="tier_pass_badge" class="stamp-pass inline-block text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-xs">
+            Pass Along
+          </span>
+          <h3 data-i18n="tier_pass_heading" class="font-editorial text-xl text-ink mt-4">
+            Keep or re-list freely
+          </h3>
+          <p data-i18n="tier_pass_desc" class="text-xs sm:text-sm text-sepia mt-2 leading-relaxed">
+            A permanent handoff for finished paperbacks. No return deadline—keep it on your shelf or pass it along to the next reader in Japan.
+          </p>
+        </div>
+
+        <div class="p-6 sm:p-8">
+          <span data-i18n="tier_lend_badge" class="stamp-lend inline-block text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-xs">
+            Lend · 30 Days
+          </span>
+          <h3 data-i18n="tier_lend_heading" class="font-editorial text-xl text-ink mt-4">
+            Return in original condition
+          </h3>
+          <p data-i18n="tier_lend_desc" class="text-xs sm:text-sm text-sepia mt-2 leading-relaxed">
+            A 30-day loan for hardcovers, tech books, and personal favorites. Strict bookmarks-only care; renewable if nobody is waiting.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Community Bookshelf Section -->
+  <section id="catalog" class="py-14 sm:py-16 border-b border-hairline">
+    <div class="max-w-5xl mx-auto px-5 sm:px-8">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-7">
+        <div>
+          <p data-i18n="shelf_eyebrow" class="text-[11px] uppercase tracking-widest text-sepia">Live Catalog</p>
+          <h2 data-i18n="shelf_title" class="font-editorial text-2xl sm:text-3xl text-ink mt-1">Community Bookshelf</h2>
+        </div>
+
+        <button onclick="openModal('add-book-modal')" data-i18n="shelf_add_btn" class="self-start sm:self-auto px-4 py-2 rounded-sm border border-ink text-xs font-medium text-ink hover:bg-ink hover:text-cream transition-colors cursor-pointer">
+          + Add Book
+        </button>
+      </div>
+
+      <!-- Filter Controls -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-6 border-b border-hairline">
+        <div class="flex flex-wrap items-center gap-2">
+          <button data-tier="all" onclick="setTierFilter('all')" data-i18n="filter_all" class="tier-btn px-3 py-1.5 rounded-sm text-xs font-medium bg-ink text-cream transition-colors cursor-pointer">
+            All
+          </button>
+          <button data-tier="pass-along" onclick="setTierFilter('pass-along')" data-i18n="filter_pass" class="tier-btn px-3 py-1.5 rounded-sm text-xs font-medium border border-hairline text-sepia hover:text-ink transition-colors cursor-pointer">
+            Pass Along
+          </button>
+          <button data-tier="lend" onclick="setTierFilter('lend')" data-i18n="filter_lend" class="tier-btn px-3 py-1.5 rounded-sm text-xs font-medium border border-hairline text-sepia hover:text-ink transition-colors cursor-pointer">
+            Lend · 30d
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <input
+            type="text"
+            id="search-input"
+            oninput="renderBooks()"
+            data-i18n-placeholder="search_placeholder"
+            placeholder="Search title, author, city..."
+            class="w-full sm:w-52 px-3 py-1.5 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink"
+          />
+          <select id="status-filter" onchange="renderBooks()" class="editorial-select pl-3 py-1.5 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink cursor-pointer">
+            <option value="all" data-i18n="status_all">All Status</option>
+            <option value="Available" data-i18n="status_available">Available</option>
+            <option value="Requested" data-i18n="status_requested">Requested</option>
+            <option value="Borrowed" data-i18n="status_borrowed">Borrowed</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Books List -->
+      <div id="books-list" class="divide-y divide-hairline"></div>
+
+      <!-- Empty State -->
+      <div id="empty-state" class="hidden py-12 text-center">
+        <p data-i18n="empty_title" class="font-editorial text-lg text-ink">No matching books found on the shelf.</p>
+        <button onclick="resetFilters()" data-i18n="empty_reset" class="mt-3 text-xs underline underline-offset-4 text-sepia hover:text-ink cursor-pointer">
+          Reset filters
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- The Book Lovers' Pledge -->
+  <section id="pledge" class="py-14 sm:py-16 border-b border-hairline">
+    <div class="max-w-5xl mx-auto px-5 sm:px-8">
+      <div class="mb-8">
+        <p data-i18n="pledge_eyebrow" class="text-[11px] uppercase tracking-widest text-sepia">Book Care & Etiquette</p>
+        <h2 data-i18n="pledge_title" class="font-editorial text-2xl sm:text-3xl text-ink mt-1">The Book Lovers’ Pledge</h2>
+      </div>
+
+      <div class="grid sm:grid-cols-2 gap-6 text-sm">
+        <div>
+          <h3 data-i18n="pledge_1_title" class="font-medium text-ink">1. Bookmarks Only</h3>
+          <p data-i18n="pledge_1_desc" class="text-xs text-sepia mt-1 leading-relaxed">
+            Never fold page corners or crack spines flat. Use a bookmark for every session.
+          </p>
+        </div>
+
+        <div>
+          <h3 data-i18n="pledge_2_title" class="font-medium text-ink">2. Dry & Chai-Safe</h3>
+          <p data-i18n="pledge_2_desc" class="text-xs text-sepia mt-1 leading-relaxed">
+            Carry and mail books in a protective sleeve, and keep drinks safely aside while reading.
+          </p>
+        </div>
+
+        <div>
+          <h3 data-i18n="pledge_3_title" class="font-medium text-ink">3. 30-Day Return Check-In</h3>
+          <p data-i18n="pledge_3_desc" class="text-xs text-sepia mt-1 leading-relaxed">
+            Return Lend books within 30 days, or check in early with the owner if you need extra time.
+          </p>
+        </div>
+
+        <div>
+          <h3 data-i18n="pledge_4_title" class="font-medium text-ink">4. Quick Handoff Photo</h3>
+          <p data-i18n="pledge_4_desc" class="text-xs text-sepia mt-1 leading-relaxed">
+            Share a cover snapshot at handoff so condition stays clear and effortless for everyone.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Compact Mail & Handoff Summary Card -->
+  <section id="handoff" class="py-12 sm:py-14 border-b border-hairline">
+    <div class="max-w-5xl mx-auto px-5 sm:px-8">
+      <div class="p-6 bg-white border border-hairline rounded-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <p data-i18n="mail_summary_eyebrow" class="text-[11px] uppercase tracking-widest text-terracotta">Postage Paid by Receiver</p>
+          <h3 data-i18n="mail_summary_title" class="font-editorial text-xl text-ink mt-1">Mail & Handoff Across Japan</h3>
+          <p data-i18n="mail_summary_desc" class="text-xs text-sepia mt-1.5 leading-relaxed max-w-lg">
+            Free same-city station handoffs, or nationwide flat-rate Japan Post envelopes (Click Post ¥185, Smart Letter ¥210, Letter Pack Light ¥430).
+          </p>
+        </div>
+
+        <button onclick="openModal('mail-modal')" data-i18n="mail_summary_btn" class="self-start sm:self-center shrink-0 px-4 py-2 rounded-sm border border-ink text-xs font-medium text-ink hover:bg-ink hover:text-cream transition-colors cursor-pointer">
+          View Postage & Mail Guide ↗
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Minimal Two-Column Footer -->
+  <footer class="py-12 bg-creamAlt/60 text-xs text-sepia">
+    <div class="max-w-5xl mx-auto px-5 sm:px-8">
+      <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-8 pb-8 border-b border-hairline">
+        <div class="max-w-sm">
+          <p class="font-editorial text-xl text-ink">Book & Chai</p>
+          <p data-i18n="footer_tagline" class="mt-2 leading-relaxed">
+            An invite-only English reading circle across Japan—rooted in the Indian expat community and warm to all open-minded book lovers—sharing books via local station handoffs or flat-rate Japan Post mail.
+          </p>
+        </div>
+
+        <div>
+          <p data-i18n="footer_contact_heading" class="text-[11px] uppercase tracking-widest text-ink font-medium mb-2.5">Contact</p>
+          <ul class="space-y-2">
+            <li>
+              <button onclick="openModal('contact-modal')" data-i18n="footer_contact_link" class="hover:text-ink transition-colors cursor-pointer">
+                Contact Us
+              </button>
+            </li>
+            <li>
+              <a href="mailto:bookandchai.circle@gmail.com" class="text-ink underline underline-offset-4 hover:text-terracotta transition-colors">
+                bookandchai.circle@gmail.com
+              </a>
+            </li>
+            <li>
+              <a href="https://www.instagram.com/bookandchai.circle/" target="_blank" rel="noopener noreferrer" class="hover:text-ink transition-colors">
+                @bookandchai.circle
+              </a>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px]">
+        <p data-i18n="footer_copy">© Book & Chai — Reading Circle Across Japan</p>
+        <p data-i18n="footer_note">Invite-only community · Handle every page with care.</p>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ========================================== -->
+  <!-- MODAL 1: REQUEST / WAITLIST A BOOK         -->
+  <!-- ========================================== -->
+  <div id="request-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/45 p-4 overflow-y-auto">
+    <div class="bg-cream rounded-sm max-w-md w-full p-6 sm:p-7 border border-hairline shadow-xl relative my-8">
+      <button onclick="closeModal('request-modal')" class="absolute top-4 right-4 text-sepia hover:text-ink text-sm cursor-pointer">✕</button>
+
+      <p id="req-modal-eyebrow" class="text-[11px] uppercase tracking-widest text-terracotta">Request Book</p>
+      <h3 id="req-modal-title" class="font-editorial text-2xl text-ink mt-1">Book Title</h3>
+      <p id="req-modal-meta" class="text-xs text-sepia mt-1"></p>
+
+      <div id="req-sent-box" class="hidden mt-5 p-4 bg-white border border-forest/30 rounded-sm">
+        <p data-i18n="req_sent_badge" class="text-[10px] uppercase tracking-wider text-forest font-semibold">Request Logged · Check Your Inbox</p>
+        <p id="req-sent-status" class="text-xs text-ink mt-1.5 leading-relaxed"></p>
+        <p data-i18n="req_sent_hint" class="text-[11px] text-sepia mt-1.5 leading-relaxed">
+          We’ve sent a copy of your request details to your email—please check your inbox (and spam folder just in case) and communicate further to arrange the handover of the book.
+        </p>
+        <div class="mt-3 pt-2.5 border-t border-hairline flex items-center justify-end">
+          <button type="button" onclick="closeModal('request-modal')" data-i18n="req_btn_done" class="text-xs text-sepia hover:text-ink underline underline-offset-4 cursor-pointer">
+            Done
+          </button>
+        </div>
+      </div>
+
+      <form id="req-form" onsubmit="submitBookRequest(event)" class="mt-5 space-y-3.5">
+        <input type="hidden" id="req-book-id" />
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label data-i18n="req_label_id" class="text-xs font-medium text-ink">Member Invite ID *</label>
+            <button type="button" onclick="switchFromRequestToInviteModal()" data-i18n="add_get_id_link" class="text-[11px] text-terracotta underline underline-offset-2 cursor-pointer">
+              Need an ID? Join Circle →
+            </button>
+          </div>
+          <input type="text" id="req-member-id" required data-i18n-placeholder="add_ph_id" placeholder="BC-XXXX-000" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs uppercase text-ink focus:outline-none focus:border-ink" />
+          <div id="req-id-error" class="hidden mt-1.5 text-[11px] text-terracotta leading-relaxed">
+            <span id="req-id-error-text"></span>
+            <button type="button" onclick="switchFromRequestToInviteModal()" data-i18n="inline_join_link" class="ml-1 font-semibold underline underline-offset-2 text-terracotta hover:text-ink cursor-pointer">
+              Join Circle →
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label data-i18n="req_label_name" class="block text-xs font-medium text-ink mb-1">Your Name *</label>
+          <input type="text" id="req-member-name" required data-i18n-placeholder="req_ph_name" placeholder="Your full name" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
+        </div>
+
+        <div>
+          <label data-i18n="req_label_contact" class="block text-xs font-medium text-ink mb-1">Registered Email ID *</label>
+          <input type="email" id="req-contact" required data-i18n-placeholder="req_ph_contact" placeholder="you@example.com" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
+        </div>
+
+        <div>
+          <label data-i18n="req_label_handoff" class="block text-xs font-medium text-ink mb-1">Handoff Preference *</label>
+          <select id="req-handoff" onchange="toggleRequestPostalNote()" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink">
+            <option value="Local Station Handoff (Free)" data-i18n="req_opt_station">Local Station Handoff (Free)</option>
+            <option value="Japan Post Mail (Click Post ¥185 - Receiver Pays)" data-i18n="req_opt_clickpost">Japan Post Mail: Click Post (¥185 · Receiver Pays)</option>
+            <option value="Japan Post Mail (Smart Letter ¥210 - Receiver Pays)" data-i18n="req_opt_smartletter">Japan Post Mail: Smart Letter (¥210 · Receiver Pays)</option>
+            <option value="Japan Post Mail (Letter Pack Light ¥430 - Receiver Pays)" data-i18n="req_opt_letterpack">Japan Post Mail: Letter Pack Light (¥430 · Receiver Pays)</option>
+          </select>
+          <p id="req-postal-note" data-i18n="req_postal_note" class="hidden mt-1.5 text-[11px] text-sepia leading-relaxed">
+            Flat-rate Japan Post envelopes are sender-prepaid—receiver reimburses postage via PayPay or sends a Click Post PDF label.
+          </p>
+        </div>
+
+        <div>
+          <label data-i18n="req_label_station" class="block text-xs font-medium text-ink mb-1">City / Nearest Station *</label>
+          <input type="text" id="req-station" required data-i18n-placeholder="req_ph_station" placeholder="e.g., Yokohama Station, Shibuya, Umeda" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
+        </div>
+
+        <label class="flex items-start gap-2 pt-1 cursor-pointer">
+          <input type="checkbox" required class="mt-0.5 accent-ink" />
+          <span data-i18n="req_pledge_check" class="text-[11px] text-sepia leading-relaxed">
+            I agree to the Book Lovers’ Pledge (bookmarks only, dry & chai-safe, and timely return/handoff).
+          </span>
+        </label>
+
+        <button type="submit" class="w-full py-2.5 rounded-sm bg-ink text-cream text-xs font-medium hover:bg-ink/90 transition-colors cursor-pointer">
+          <span id="req-submit-btn-text">Submit Book Request</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- MODAL 2: ADD A BOOK                        -->
+  <!-- ========================================== -->
+  <div id="add-book-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/45 p-4 overflow-y-auto">
+    <div class="bg-cream rounded-sm max-w-md w-full p-6 sm:p-7 border border-hairline shadow-xl relative my-8">
+      <button onclick="closeModal('add-book-modal')" class="absolute top-4 right-4 text-sepia hover:text-ink text-sm cursor-pointer">✕</button>
+
+      <p data-i18n="add_eyebrow" class="text-[11px] uppercase tracking-widest text-terracotta">Share With Circle</p>
+      <h3 data-i18n="add_title" class="font-editorial text-2xl text-ink mt-1">Add a Book to the Shelf</h3>
+
+      <form onsubmit="submitNewBook(event)" class="mt-5 space-y-3.5">
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label data-i18n="add_label_id" class="text-xs font-medium text-ink">Member Invite ID *</label>
+            <button type="button" onclick="switchToInviteModal()" data-i18n="add_get_id_link" class="text-[11px] text-terracotta underline underline-offset-2 cursor-pointer">
+              Need an ID? Join Circle →
+            </button>
+          </div>
+          <input type="text" id="new-member-id" required data-i18n-placeholder="add_ph_id" placeholder="BC-XXXX-000" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs uppercase text-ink focus:outline-none focus:border-ink" />
+          <div id="add-id-error" class="hidden mt-1.5 text-[11px] text-terracotta leading-relaxed">
+            <span id="add-id-error-text"></span>
+            <button type="button" onclick="switchToInviteModal()" data-i18n="inline_join_link" class="ml-1 font-semibold underline underline-offset-2 text-terracotta hover:text-ink cursor-pointer">
+              Join Circle →
+            </button>
+          </div>
+        </div>
+
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label data-i18n="add_label_title" class="block text-xs font-medium text-ink mb-1">Book Title *</label>
+            <input type="text" id="new-title" required data-i18n-placeholder="add_ph_title" placeholder="Enter book title" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
+          </div>
+          <div>
+            <label data-i18n="add_label_author" class="block text-xs font-medium text-ink mb-1">Author *</label>
+            <input type="text" id="new-author" required data-i18n-placeholder="add_ph_author" placeholder="Enter author name" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
+          </div>
+        </div>
+
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label data-i18n="add_label_tier" class="block text-xs font-medium text-ink mb-1">Shelf Tier *</label>
+            <select id="new-tier" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink">
+              <option value="pass-along" data-i18n="add_opt_pass">Pass Along</option>
+              <option value="lend" data-i18n="add_opt_lend">Lend · 30 Days</option>
+            </select>
+          </div>
+          <div>
+            <label data-i18n="add_label_city" class="block text-xs font-medium text-ink mb-1">Your City / Hub *</label>
+            <input type="text" id="new-city" required data-i18n-placeholder="add_ph_city" placeholder="e.g., Yokohama / Nationwide" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
+          </div>
+        </div>
+
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label data-i18n="add_label_owner" class="block text-xs font-medium text-ink mb-1">Your Name *</label>
+            <input type="text" id="new-owner" required data-i18n-placeholder="add_ph_owner" placeholder="Your display name" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
+          </div>
+          <div>
+            <label data-i18n="add_label_email" class="block text-xs font-medium text-ink mb-1">Registered Email ID *</label>
+            <input type="email" id="new-owner-email" required data-i18n-placeholder="add_ph_email" placeholder="you@example.com" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
+          </div>
+        </div>
+
+        <div>
+          <label data-i18n="add_label_note" class="block text-xs font-medium text-ink mb-1">Short Note & Condition</label>
+          <input type="text" id="new-note" data-i18n-placeholder="add_ph_note" placeholder="e.g., Paperback, clean copy — happy to ship nationwide." class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
+        </div>
+
+        <button type="submit" data-i18n="add_btn_submit" class="w-full py-2.5 rounded-sm bg-ink text-cream text-xs font-medium hover:bg-ink/90 transition-colors cursor-pointer">
+          Publish to Bookshelf
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- MODAL 3: JOIN CIRCLE / GENERATE MEMBER ID  -->
+  <!-- ========================================== -->
+  <div id="invite-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/45 p-4 overflow-y-auto">
+    <div class="bg-cream rounded-sm max-w-md w-full p-6 sm:p-7 border border-hairline shadow-xl relative my-8">
+      <button onclick="closeModal('invite-modal')" class="absolute top-4 right-4 text-sepia hover:text-ink text-sm cursor-pointer">✕</button>
+
+      <p data-i18n="inv_eyebrow" class="text-[11px] uppercase tracking-widest text-terracotta">Closed-Circle Entry</p>
+      <h3 data-i18n="inv_title" class="font-editorial text-2xl text-ink mt-1">Join the Circle</h3>
+      <p data-i18n="inv_subtitle" class="text-xs text-sepia mt-1 leading-relaxed">
+        Receive your Member Invite ID immediately so you can list and borrow books across Japan.
+      </p>
+
+      <div id="inv-issued-box" class="hidden mt-4 p-4 bg-white border border-forest/30 rounded-sm">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <p data-i18n="inv_issued_label" class="text-[10px] uppercase tracking-wider text-sepia">Your Member Invite ID</p>
+            <p id="inv-issued-id" class="font-editorial text-xl font-semibold text-forest mt-0.5">BC-XXXX-000</p>
+          </div>
+          <button type="button" onclick="copyIssuedId()" data-i18n="inv_btn_copy" class="px-3 py-1.5 rounded-sm border border-hairline text-xs font-medium text-ink hover:border-ink cursor-pointer">
+            Copy ID
+          </button>
+        </div>
+        <p id="inv-auto-email-status" class="text-[11px] text-forest font-medium mt-2"></p>
+        <p data-i18n="inv_issued_note" class="text-[11px] text-sepia mt-1.5 leading-relaxed">
+          We’ve sent a copy of your Member Invite ID to your email—please check your inbox (and spam folder just in case).
+        </p>
+        <div class="mt-3 flex items-center justify-end pt-2.5 border-t border-hairline">
+          <button type="button" onclick="useIssuedIdToAddBook()" data-i18n="inv_btn_add_now" class="text-xs font-medium text-terracotta underline underline-offset-4 cursor-pointer">
+            List Your First Book Now →
+          </button>
+        </div>
+      </div>
+
+      <form id="inv-form" onsubmit="submitInviteRequest(event)" class="mt-4 space-y-3">
+        <div>
+          <label data-i18n="inv_label_name" class="block text-xs font-medium text-ink mb-1">Full Name *</label>
+          <input type="text" id="inv-name" required data-i18n-placeholder="inv_ph_name" placeholder="Your full name" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
+        </div>
+
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label data-i18n="inv_label_email" class="block text-xs font-medium text-ink mb-1">Email ID *</label>
+            <input type="email" id="inv-email" required data-i18n-placeholder="inv_ph_email" placeholder="you@example.com" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
+          </div>
+          <div>
+            <label data-i18n="inv_label_phone" class="block text-xs font-medium text-ink mb-1">Phone Number *</label>
+            <input type="tel" id="inv-phone" required data-i18n-placeholder="inv_ph_phone" placeholder="090-0000-0000" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
+          </div>
+        </div>
+
+        <div>
+          <label data-i18n="inv_label_city" class="block text-xs font-medium text-ink mb-1">City / Prefecture in Japan *</label>
+          <input type="text" id="inv-city" required data-i18n-placeholder="inv_ph_city" placeholder="e.g., Yokohama, Tokyo, Osaka, Fukuoka..." class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
+        </div>
+
+        <div>
+          <label data-i18n="inv_label_vouch" class="block text-xs font-medium text-ink mb-1">Vouched By or Short Intro *</label>
+          <input type="text" id="inv-vouch" required data-i18n-placeholder="inv_ph_vouch" placeholder="Friend who referred you, or what you enjoy reading" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
+        </div>
+
+        <div>
+          <label data-i18n="inv_label_book" class="block text-xs font-medium text-ink mb-1">1–2 English Books You’d Love to Share (Optional)</label>
+          <input type="text" id="inv-book" data-i18n-placeholder="inv_ph_book" placeholder="List 1–2 English book titles you can share" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
+        </div>
+
+        <button type="submit" data-i18n="inv_btn_submit" class="w-full py-2.5 rounded-sm bg-ink text-cream text-xs font-medium hover:bg-ink/90 transition-colors cursor-pointer">
+          Generate Member ID & Join
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- MODAL 4: CONFIRM STATUS / HANDOFF          -->
+  <!-- ========================================== -->
+  <div id="confirm-status-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/45 p-4 overflow-y-auto">
+    <div class="bg-cream rounded-sm max-w-md w-full p-6 sm:p-7 border border-hairline shadow-xl relative my-8">
+      <button onclick="closeModal('confirm-status-modal')" class="absolute top-4 right-4 text-sepia hover:text-ink text-sm cursor-pointer">✕</button>
+
+      <p data-i18n="conf_eyebrow" class="text-[11px] uppercase tracking-widest text-terracotta">Owner & Member Verification</p>
+      <h3 id="confirm-modal-title" class="font-editorial text-2xl text-ink mt-1">Confirm Book Status</h3>
+      <p id="confirm-modal-meta" class="text-xs text-sepia mt-1"></p>
+      <div class="mt-2 p-2.5 bg-white border border-hairline rounded-sm space-y-1">
+        <p id="confirm-role-guide" class="text-[11px] font-medium text-ink leading-relaxed"></p>
+        <p id="confirm-tier-rule-note" class="text-[11px] text-sepia leading-relaxed"></p>
+        <p id="confirm-fallback-note" data-i18n="conf_fallback_note" class="text-[11px] text-sepia leading-relaxed"></p>
+      </div>
+
+      <form onsubmit="submitConfirmStatus(event)" class="mt-4 space-y-3.5">
+        <input type="hidden" id="confirm-book-id" />
+
+        <div>
+          <label data-i18n="conf_action_label" class="block text-xs font-medium text-ink mb-1">Status Update *</label>
+          <select id="confirm-action" onchange="toggleRecipientEmailField()" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink">
+            <option value="mark-borrowed" data-i18n="conf_opt_borrowed">Confirm Handoff / Mark as Borrowed</option>
+            <option value="mark-available" data-i18n="conf_opt_available">Mark as Available Again (Returned / Ready to Pass Along)</option>
+            <option value="flag-checkin" data-i18n="conf_opt_checkin">Flag Status Check-In (If Status Wasn't Updated)</option>
+          </select>
+        </div>
+
+        <div>
+          <label data-i18n="conf_email_label" class="block text-xs font-medium text-ink mb-1">Registered Member Email ID *</label>
+          <input type="email" id="confirm-email" required data-i18n-placeholder="conf_email_ph" placeholder="you@example.com" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label data-i18n="conf_id_label" class="text-xs font-medium text-ink">Member Invite ID *</label>
+            <button type="button" onclick="switchFromConfirmToInviteModal()" data-i18n="add_get_id_link" class="text-[11px] text-terracotta underline underline-offset-2 cursor-pointer">
+              Need an ID? Join Circle →
+            </button>
+          </div>
+          <input type="text" id="confirm-member-id" required data-i18n-placeholder="conf_id_ph" placeholder="BC-XXXX-000" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs uppercase text-ink focus:outline-none focus:border-ink" />
+        </div>
+
+        <div id="confirm-recipient-wrap">
+          <label data-i18n="conf_rec_label" class="block text-xs font-medium text-ink mb-1">Recipient / Borrower Email (Optional)</label>
+          <input type="email" id="confirm-recipient-email" data-i18n-placeholder="conf_rec_ph" placeholder="borrower@example.com" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
+          <p data-i18n="conf_rec_hint" class="mt-1 text-[11px] text-sepia leading-relaxed">
+            For Pass Along books, any verified circle member with a Member Invite ID can mark the book Available again after reading.
+          </p>
+        </div>
+
+        <div id="confirm-error" class="hidden text-[11px] text-terracotta leading-relaxed">
+          <span id="confirm-error-text"></span>
+          <button type="button" onclick="switchFromConfirmToInviteModal()" data-i18n="inline_join_link" class="ml-1 font-semibold underline underline-offset-2 text-terracotta hover:text-ink cursor-pointer">
+            Join Circle →
+          </button>
+        </div>
+
+        <button type="submit" data-i18n="conf_btn_submit" class="w-full py-2.5 rounded-sm bg-ink text-cream text-xs font-medium hover:bg-ink/90 transition-colors cursor-pointer">
+          Verify & Update Status
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- MODAL 5: MAIL & HANDOFF GUIDE              -->
+  <!-- ========================================== -->
+  <div id="mail-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/45 p-4 overflow-y-auto">
+    <div class="bg-cream rounded-sm max-w-2xl w-full p-6 sm:p-8 border border-hairline shadow-xl relative my-8">
+      <button onclick="closeModal('mail-modal')" class="absolute top-4 right-4 text-sepia hover:text-ink text-sm cursor-pointer">✕</button>
+
+      <p data-i18n="mail_eyebrow" class="text-[11px] uppercase tracking-widest text-terracotta">Postage Paid by Receiver</p>
+      <h3 data-i18n="mail_title" class="font-editorial text-2xl sm:text-3xl text-ink mt-1">Mail & Handoff Across Japan</h3>
+      <p data-i18n="mail_intro" class="text-xs sm:text-sm text-sepia mt-2 leading-relaxed">
+        Same-city station handoffs are free. For readers in other cities, flat-rate domestic mail envelopes drop straight into any red street postbox (no counter wait) and are always paid by the receiver (borrower):
+      </p>
+
+      <div class="mt-5 divide-y divide-hairline border border-hairline bg-white rounded-sm">
+        <div class="p-4 flex items-center justify-between gap-4">
+          <div>
+            <p class="text-sm font-medium text-ink">Click Post（クリックポスト） <span class="text-forest font-semibold ml-1">¥185</span></p>
+            <p data-i18n="mail_cp_desc" class="text-xs text-sepia mt-0.5">Up to 3 cm thick / 1 kg · Tracked · Print label at home or konbini</p>
+          </div>
+          <a href="https://clickpost.jp/" target="_blank" rel="noopener noreferrer" class="shrink-0 px-3 py-1.5 border border-forest text-forest text-xs font-medium rounded-sm hover:bg-forest hover:text-cream transition-colors">
+            clickpost.jp ↗
+          </a>
+        </div>
+
+        <div class="p-4 flex items-center justify-between gap-4">
+          <div>
+            <p class="text-sm font-medium text-ink">Smart Letter（スマートレター） <span class="text-forest font-semibold ml-1">¥210</span></p>
+            <p data-i18n="mail_sl_desc" class="text-xs text-sepia mt-0.5">A5 size, up to 2 cm thick / 1 kg · Pre-paid envelope (no printer needed)</p>
+          </div>
+          <a href="https://www.post.japanpost.jp/service/send/domestic/mail/smartletter/" target="_blank" rel="noopener noreferrer" data-i18n="mail_official" class="shrink-0 px-3 py-1.5 border border-hairline text-ink text-xs font-medium rounded-sm hover:border-ink transition-colors">
+            Official Info ↗
+          </a>
+        </div>
+
+        <div class="p-4 flex items-center justify-between gap-4">
+          <div>
+            <p class="text-sm font-medium text-ink">Letter Pack Light（レターパックライト） <span class="text-forest font-semibold ml-1">¥430</span></p>
+            <p data-i18n="mail_lp_desc" class="text-xs text-sepia mt-0.5">A4 size, up to 3 cm thick / 4 kg · Tracked · Thick hardcovers or 2 books</p>
+          </div>
+          <a href="https://www.post.japanpost.jp/service/letterpack/index_en.html" target="_blank" rel="noopener noreferrer" data-i18n="mail_official" class="shrink-0 px-3 py-1.5 border border-hairline text-ink text-xs font-medium rounded-sm hover:border-ink transition-colors">
+            Official Info ↗
+          </a>
+        </div>
+      </div>
+
+      <div class="mt-4 p-4 bg-white border border-hairline rounded-sm text-xs text-sepia leading-relaxed space-y-2">
+        <p>
+          <strong data-i18n="mail_how_title" class="text-ink">How receiver-paid postage works:</strong>
+          <span data-i18n="mail_how_intro">Click Post, Smart Letter, and Letter Pack Light are sender-prepaid (domestic flat-rate mail does not offer Atobarai or Chakubarai cash-on-delivery). Receivers cover postage in either of two ways:</span>
+        </p>
+        <ul class="list-disc pl-4 space-y-1">
+          <li>
+            <strong data-i18n="mail_paypay_label" class="text-ink">PayPay / Bank Reimbursement:</strong>
+            <span data-i18n="mail_paypay_desc">Sender pays ¥185–¥430 upfront and shares a photo of the label; receiver sends the exact amount via PayPay or bank transfer.</span>
+          </li>
+          <li>
+            <strong data-i18n="mail_pdf_label" class="text-ink">Receiver Sends the Click Post PDF:</strong>
+            <span data-i18n="mail_pdf_desc">Receiver pays ¥185 directly on clickpost.jp with both addresses and sends the PDF label to the sender to print and attach.</span>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- MODAL 6: CONTACT US                        -->
+  <!-- ========================================== -->
+  <div id="contact-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/45 p-4 overflow-y-auto">
+    <div class="bg-cream rounded-sm max-w-md w-full p-6 sm:p-7 border border-hairline shadow-xl relative my-8">
+      <button onclick="closeModal('contact-modal')" class="absolute top-4 right-4 text-sepia hover:text-ink text-sm cursor-pointer">✕</button>
+
+      <p data-i18n="contact_eyebrow" class="text-[11px] uppercase tracking-widest text-terracotta">Get in Touch</p>
+      <h3 data-i18n="contact_title" class="font-editorial text-2xl text-ink mt-1">Contact Book & Chai</h3>
+      <p data-i18n="contact_subtitle" class="text-xs text-sepia mt-1 leading-relaxed">
+        Have a question about book sharing, postage, or joining the circle? Send us a note directly.
+      </p>
+
+      <form onsubmit="submitContactForm(event)" class="mt-5 space-y-3.5">
+        <div>
+          <label data-i18n="contact_name_label" class="block text-xs font-medium text-ink mb-1">Your Name *</label>
+          <input type="text" id="contact-name" required data-i18n-placeholder="contact_name_ph" placeholder="Your full name" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
+        </div>
+
+        <div>
+          <label data-i18n="contact_email_label" class="block text-xs font-medium text-ink mb-1">Your Email *</label>
+          <input type="email" id="contact-email" required data-i18n-placeholder="contact_email_ph" placeholder="you@example.com" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
+        </div>
+
+        <div>
+          <label data-i18n="contact_topic_label" class="block text-xs font-medium text-ink mb-1">Topic</label>
+          <select id="contact-topic" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink">
+            <option value="General Question" data-i18n="contact_topic_general">General Question</option>
+            <option value="Book Handoff or Postage Help" data-i18n="contact_topic_handoff">Book Handoff or Postage Help</option>
+            <option value="Local Reading Meetup / Collaboration" data-i18n="contact_topic_collab">Local Reading Meetup / Collaboration</option>
+            <option value="Other" data-i18n="contact_topic_other">Other</option>
+          </select>
+        </div>
+
+        <div>
+          <label data-i18n="contact_msg_label" class="block text-xs font-medium text-ink mb-1">Message *</label>
+          <textarea id="contact-message" rows="3" required data-i18n-placeholder="contact_msg_ph" placeholder="How can we help?" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink"></textarea>
+        </div>
+
+        <button type="submit" data-i18n="contact_btn_submit" class="w-full py-2.5 rounded-sm bg-ink text-cream text-xs font-medium hover:bg-ink/90 transition-colors cursor-pointer">
+          Send Message
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Application Script -->
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
