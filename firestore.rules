@@ -24,6 +24,22 @@ service cloud.firestore {
       return s in ['Available', 'Requested', 'Borrowed'];
     }
 
+    // True if 'email' belongs to member 'id': its SHA-256 must equal the
+    // emailHash stored in member_directory (same hash the site computes).
+    function emailMatches(id, email) {
+      return id is string && email is string
+        && hashing.sha256(email.trim().lower()).toHexString().lower()
+           == get(/databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/member_directory/$(id)).data.emailHash;
+    }
+
+    // Only real moves between statuses (or no change).
+    function validMove(from, to) {
+      return from == to
+        || (from == 'Available' && to in ['Requested', 'Borrowed'])
+        || (from == 'Requested' && to in ['Borrowed', 'Available'])
+        || (from == 'Borrowed' && to == 'Available');
+    }
+
     // Books are public, so they must never carry a borrower's email.
     function noBorrowerEmail(data) {
       return !('borrowerEmail' in data) || data.borrowerEmail == '';
@@ -59,15 +75,20 @@ service cloud.firestore {
         && noBorrowerEmail(request.resource.data)
         && isMember(request.resource.data.ownerMemberId);
 
-      // Visitors may only change status/ownership fields (request, borrow, return,
-      // pass-along handover). A new owner must be a real member.
+      // Visitors may only change status/ownership fields, only along real
+      // status moves. The owner can change only on a Pass Along handover
+      // (marking it Available again), and the new owner must be a real member.
       allow update: if isAdmin() || (isSignedIn()
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['status', 'owner', 'ownerEmail', 'ownerMemberId', 'borrowerEmail'])
         && validStatus(request.resource.data.status)
+        && validMove(resource.data.status, request.resource.data.status)
         && noBorrowerEmail(request.resource.data)
-        && (request.resource.data.ownerMemberId == resource.data.ownerMemberId
-            || isMember(request.resource.data.ownerMemberId)));
+        && (!request.resource.data.diff(resource.data).affectedKeys()
+               .hasAny(['owner', 'ownerEmail', 'ownerMemberId'])
+            || (resource.data.tier == 'pass-along'
+                && request.resource.data.status == 'Available'
+                && isMember(request.resource.data.ownerMemberId))));
 
       allow delete: if isAdmin();
     }
@@ -116,7 +137,8 @@ service cloud.firestore {
              'bookId', 'bookTitle', 'tier', 'owner', 'ownerEmail', 'requesterMemberId',
              'requesterName', 'requesterContact', 'handoff', 'station', 'type',
              'requestEmailSent', 'requestEmailError', 'formspreeLogged', 'createdAt'])
-        && isMember(request.resource.data.requesterMemberId);
+        && isMember(request.resource.data.requesterMemberId)
+        && emailMatches(request.resource.data.requesterMemberId, request.resource.data.requesterContact);
       allow read, update, delete: if isAdmin();
     }
 
@@ -126,7 +148,8 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
              'bookId', 'bookTitle', 'tier', 'actionType', 'followUpRequired', 'followUpNote',
              'newStatus', 'verifiedByEmail', 'memberId', 'recipientEmail', 'confirmedAt'])
-        && isMember(request.resource.data.memberId);
+        && isMember(request.resource.data.memberId)
+        && emailMatches(request.resource.data.memberId, request.resource.data.verifiedByEmail);
       allow read, update, delete: if isAdmin();
     }
 

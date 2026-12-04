@@ -182,16 +182,11 @@ async function verifyExistingMember(memberIdInput, emailInput = "") {
     }
     const memberData = dirSnap.data() || {};
     // The directory stores a SHA-256 of the email, never the address itself.
-    // (Older entries may still hold a plain email until the admin page converts them.)
-    if (normalizedEmail) {
-      const storedHash = memberData.emailHash || "";
-      const legacyEmail = (memberData.email || "").trim().toLowerCase();
-      if (storedHash && storedHash !== (await emailKey(normalizedEmail))) {
-        return { valid: false, reason: "email_mismatch" };
-      }
-      if (!storedHash && legacyEmail && legacyEmail !== normalizedEmail) {
-        return { valid: false, reason: "email_mismatch" };
-      }
+    // The email is always required and must match; the Firestore rules repeat
+    // this check for requests and status updates, so it can't be skipped.
+    const storedHash = memberData.emailHash || "";
+    if (!normalizedEmail || !storedHash || storedHash !== (await emailKey(normalizedEmail))) {
+      return { valid: false, reason: "email_mismatch" };
     }
     return { valid: true, member: memberData };
   } catch (err) {
