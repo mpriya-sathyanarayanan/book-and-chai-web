@@ -378,10 +378,8 @@ const I18N = {
     share_published: "“{title}” is now on the shelf.",
     share_invite: "Help the circle grow: share your book with friends who love English books. The link opens straight to it.",
     share_text: "I just shared “{title}” on Book & Chai, an English book-sharing circle across Japan. Take a look:",
-    share_email_subject: "A book for you on Book & Chai",
     share_copy: "Copy link",
     share_native: "Share…",
-    share_email: "Email",
     share_add_another: "Add another book",
     share_done: "Done",
     share_copied_title: "Link copied",
@@ -586,10 +584,8 @@ const I18N = {
     share_published: "「{title}」を本棚に追加しました。",
     share_invite: "サークルを広げましょう。英語の本が好きな友だちにシェアしてください。リンクからこの本を直接見られます。",
     share_text: "日本全国の英語本シェアサークル「Book & Chai」に「{title}」を登録しました。ぜひ見てみてください：",
-    share_email_subject: "Book & Chai でおすすめの本",
     share_copy: "リンクをコピー",
     share_native: "シェア…",
-    share_email: "メール",
     share_add_another: "別の本を追加",
     share_done: "閉じる",
     share_copied_title: "リンクをコピーしました",
@@ -1589,12 +1585,6 @@ function showSharePanel(bookId, title) {
   document.getElementById("add-shared-box").classList.remove("hidden");
   document.getElementById("add-shared-title").textContent = fillTemplate(t("share_published"), { title });
   document.getElementById("add-share-url").value = url;
-
-  const enc = encodeURIComponent;
-  document.getElementById("share-line").href = `https://line.me/R/share?text=${enc(`${text} ${url}`)}`;
-  document.getElementById("share-whatsapp").href = `https://wa.me/?text=${enc(`${text} ${url}`)}`;
-  document.getElementById("share-x").href = `https://twitter.com/intent/tweet?text=${enc(text)}&url=${enc(url)}`;
-  document.getElementById("share-email").href = `mailto:?subject=${enc(t("share_email_subject"))}&body=${enc(`${text}\n\n${url}`)}`;
 
   const nativeBtn = document.getElementById("share-native-btn");
   nativeBtn.classList.toggle("hidden", typeof navigator.share !== "function");
