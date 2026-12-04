@@ -964,13 +964,39 @@ const VIDEO_IDS = { en: "", ja: "" };
 // The channel link for the footer, e.g. "https://www.youtube.com/@bookandchai".
 const YOUTUBE_CHANNEL_URL = "";
 
+// Videos hosted with the site (in public/video/), used until a YouTube ID is set
+// for that language. Each language only shows its own video: no fallback.
+const LOCAL_VIDEOS = {
+  en: { src: "video/book-and-chai-en.mp4", poster: "video/book-and-chai-en-poster.jpg", captions: "video/book-and-chai-en.vtt" },
+  ja: null
+};
+
+function renderLocalVideo(slot, video) {
+  const base = import.meta.env.BASE_URL;
+  const key = `local:${video.src}`;
+  // Keep a playing video when nothing changed.
+  if (slot.dataset.videoId === key) return;
+  slot.dataset.videoId = key;
+  slot.innerHTML = `
+    <video class="video-local" controls playsinline preload="none" poster="${base}${video.poster}">
+      <source src="${base}${video.src}" type="video/mp4" />
+      <track kind="captions" src="${base}${video.captions}" srclang="en" label="English" />
+    </video>`;
+}
+
 function renderVideo() {
   const slot = document.getElementById("video-slot");
   const caption = document.getElementById("video-caption");
   if (!slot) return;
   const raw = VIDEO_IDS[currentLang] || VIDEO_IDS.en || "";
   const id = /^[\w-]{11}$/.test(raw) ? raw : "";
-  if (caption) caption.classList.toggle("hidden", !id);
+  const local = !id ? LOCAL_VIDEOS[currentLang] : null;
+  if (caption) caption.classList.toggle("hidden", !id && !local);
+
+  if (local) {
+    renderLocalVideo(slot, local);
+    return;
+  }
 
   if (!id) {
     slot.dataset.videoId = "";
