@@ -1032,7 +1032,11 @@ async function submitInviteRequest(event) {
     }
   }
 
-  if (db && currentUser) {
+  let cloudSaveErr = "";
+  if (!db || !currentUser) {
+    cloudSaveErr = !db ? "database not configured" : "not signed in to database";
+    console.error("Cloud member save skipped:", cloudSaveErr);
+  } else {
     try {
       const memberRef = doc(db, "artifacts", appId, "public", "data", "members", memberId);
       await setDoc(memberRef, {
@@ -1057,7 +1061,8 @@ async function submitInviteRequest(event) {
         createdAt: Date.now()
       });
     } catch (err) {
-      console.error("Cloud member save error:", err);
+      console.error("Cloud member save error:", err?.code, err?.message, err);
+      cloudSaveErr = err?.code || err?.message || "save failed";
     }
   }
 
@@ -1080,6 +1085,10 @@ async function submitInviteRequest(event) {
     } else {
       autoStatusEl.textContent = "";
     }
+  }
+  if (cloudSaveErr && autoStatusEl) {
+    autoStatusEl.className = "text-[11px] text-terracotta font-medium mt-2";
+    autoStatusEl.textContent = `Warning: your registration could not be saved (${cloudSaveErr}). Please contact the circle organizer with your ID above.`;
   }
   if (issuedBox) issuedBox.classList.remove("hidden");
   if (invForm) {
