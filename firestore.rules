@@ -1,0 +1,118 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email == 'bookandchai.circle@gmail.com';
+    }
+
+    // A member ID is real only if it is in member_directory.
+    function isMember(id) {
+      return id is string && exists(/databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/member_directory/$(id));
+    }
+
+    function str(v, max) {
+      return v is string && v.size() <= max;
+    }
+
+    function validStatus(s) {
+      return s in ['Available', 'Requested', 'Borrowed'];
+    }
+
+    // ---------- member counter ----------
+    // Anyone signed in may only bump the counter by exactly 1.
+    match /artifacts/book-and-chai-japan/public/data/meta/circle_stats {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['memberCount', 'updatedAt'])
+        && request.resource.data.memberCount == 1;
+      allow update: if isAdmin() || (isSignedIn()
+        && request.resource.data.keys().hasOnly(['memberCount', 'updatedAt'])
+        && request.resource.data.memberCount == resource.data.memberCount + 1);
+      allow delete: if isAdmin();
+    }
+
+    // ---------- books ----------
+    match /artifacts/book-and-chai-japan/public/data/books/{bookId} {
+      allow read: if true;
+
+      // Only a real member can list a book, and it must start as Available.
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly([
+             'id', 'title', 'author', 'tier', 'genre', 'city', 'owner', 'ownerEmail',
+             'ownerMemberId', 'borrowerEmail', 'status', 'coverBg', 'note', 'createdAt'])
+        && request.resource.data.status == 'Available'
+        && request.resource.data.tier in ['pass-along', 'lend']
+        && str(request.resource.data.title, 200)
+        && str(request.resource.data.author, 200)
+        && str(request.resource.data.note, 1000)
+        && isMember(request.resource.data.ownerMemberId);
+
+      // Visitors may only change status/ownership fields (request, borrow, return,
+      // pass-along handover). A new owner must be a real member.
+      allow update: if isAdmin() || (isSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'owner', 'ownerEmail', 'ownerMemberId', 'borrowerEmail'])
+        && validStatus(request.resource.data.status)
+        && (request.resource.data.ownerMemberId == resource.data.ownerMemberId
+            || isMember(request.resource.data.ownerMemberId)));
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- members (private, admin-only reads) ----------
+    match /artifacts/book-and-chai-japan/public/data/members/{memberId} {
+      allow create: if isSignedIn()
+        && request.resource.data.memberId == memberId
+        && request.resource.data.keys().hasOnly([
+             'memberId', 'name', 'email', 'phone', 'city', 'vouch', 'bookIdea',
+             'welcomeEmailSent', 'welcomeEmailError', 'formspreeLogged', 'createdAt'])
+        && str(request.resource.data.name, 100)
+        && str(request.resource.data.email, 200);
+      allow read, update, delete: if isAdmin();
+    }
+
+    // ---------- member directory (used to verify member IDs) ----------
+    // Create only: nobody but the admin can change an existing member's email.
+    match /artifacts/book-and-chai-japan/public/data/member_directory/{memberId} {
+      allow get: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.memberId == memberId
+        && request.resource.data.keys().hasOnly(['memberId', 'email', 'name', 'createdAt'])
+        && str(request.resource.data.name, 100)
+        && str(request.resource.data.email, 200);
+      allow list, update, delete: if isAdmin();
+    }
+
+    // ---------- requests ----------
+    match /artifacts/book-and-chai-japan/public/data/requests/{reqId} {
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly([
+             'bookId', 'bookTitle', 'tier', 'owner', 'ownerEmail', 'requesterMemberId',
+             'requesterName', 'requesterContact', 'handoff', 'station', 'type',
+             'requestEmailSent', 'requestEmailError', 'formspreeLogged', 'createdAt'])
+        && isMember(request.resource.data.requesterMemberId);
+      allow read, update, delete: if isAdmin();
+    }
+
+    // ---------- status confirmations ----------
+    match /artifacts/book-and-chai-japan/public/data/confirmations/{confId} {
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly([
+             'bookId', 'bookTitle', 'tier', 'actionType', 'followUpRequired', 'followUpNote',
+             'newStatus', 'verifiedByEmail', 'memberId', 'recipientEmail', 'confirmedAt'])
+        && isMember(request.resource.data.memberId);
+      allow read, update, delete: if isAdmin();
+    }
+
+    // ---------- deletion audit log ----------
+    match /artifacts/book-and-chai-japan/public/data/deletions/{delId} {
+      allow read, write: if isAdmin();
+    }
+  }
+}
