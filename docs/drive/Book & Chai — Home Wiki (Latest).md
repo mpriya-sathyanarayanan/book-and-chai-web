@@ -1,6 +1,6 @@
 # ☕ Book & Chai — Circle Home Wiki (Latest)
 
-> **Last synced with main:** `c89bf13` (2026-12-04, after PR #13 "Share a book")
+> **Last synced with main:** `5767754` (2026-12-05, after PR #15 "Admin: align the toolbar")
 > This is the current wiki. The older *Home Wiki (Notion/Confluence Template)* is kept
 > for history. For full technical detail, see **Book & Chai — Technical Guide (Latest)**
 > in *01 — Architecture & Tech Stack*.
@@ -75,7 +75,8 @@ Every book card shows recent activity, e.g. *"Added 3 days ago · Requested 2 ho
 - **Summary cards:** Members, Books, Requests & status updates, and **Needs follow-up** (red when something is open).
 - **Needs your attention:** open check-in flags, each with **Mark resolved**.
 - **Tabs:** Members · Books · Requests · Status Updates · Deleted Books · Deleted Members.
-- **Inactive books:** books with no activity for **60+ days** get an "Inactive N days" badge; filter with "Inactive 60+ days only".
+- **Inactive books:** books with no activity for **60+ days** get an "Inactive N days" badge; filter with "Inactive 60+ days only" on the Books tab.
+- **Filters and tools:** each tab's filter sits on the left under the tabs (Books: *Inactive 60+ days only*; Status Updates: *Follow-ups only*), with **Search**, **Refresh** and **Export CSV** on the right.
 - **Delete member:** frees their email so they can rejoin, and asks whether to remove their books. Kept books show **"Owner removed"**.
 - **Automatic housekeeping** each visit: repairs missing member IDs, hides old emails, frees unused email reservations. A toast says what it did.
 
