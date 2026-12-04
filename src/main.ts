@@ -2,7 +2,7 @@
 import "./style.css";
 import emailjs from "@emailjs/browser";
 import { initializeApp } from "firebase/app";
-import { getAuth, signInAnonymously, signInWithCustomToken } from "firebase/auth";
+import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "firebase/auth";
 import {
   getFirestore,
   collection,
@@ -81,6 +81,21 @@ async function initCloudSync() {
   }
 
   if (!currentUser) return;
+
+  // If the visitor gets signed out (e.g. by another tab), sign in again so
+  // saves don't fail with permission-denied.
+  onAuthStateChanged(auth, async (user) => {
+    if (user) {
+      currentUser = user;
+      return;
+    }
+    currentUser = null;
+    try {
+      currentUser = (await signInAnonymously(auth)).user;
+    } catch (err) {
+      console.error("Auth re-sign-in error:", err);
+    }
+  });
 
   const booksCol = collection(db, "artifacts", appId, "public", "data", "books");
 

@@ -31,7 +31,10 @@ import "./admin.css";
       measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID
     };
 
-    const app = initializeApp(firebaseConfig);
+    // Named app = separate sign-in storage. Without this, the admin page and the
+    // member site share one sign-in per browser, and signing out a non-admin here
+    // also signs out the member site's anonymous visitor in other tabs.
+    const app = initializeApp(firebaseConfig, "admin");
     const auth = getAuth(app);
     const db = getFirestore(app);
     const provider = new GoogleAuthProvider();
