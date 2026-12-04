@@ -15,6 +15,7 @@ import { emailKey } from "./emailKey";
       doc,
       setDoc,
       getDoc,
+      getDocs,
       updateDoc,
       deleteDoc,
       onSnapshot
@@ -136,7 +137,32 @@ import { emailKey } from "./emailKey";
           console.error("member_emails backfill error for", memberId, err);
         }
       }
-      if (repaired) showToast(`Restored ${repaired} member ID${repaired > 1 ? "s" : ""} so they can be verified again.`);
+      // Release email reservations that no active member owns (e.g. members
+      // deleted before emails were freed on delete, or a join that reserved the
+      // email but failed to save). Fresh reservations are skipped so a join in
+      // progress isn't interrupted.
+      let released = 0;
+      try {
+        const activeKeys = new Set(
+          await Promise.all(members.filter((m) => m.email).map((m) => emailKey(m.email)))
+        );
+        const tenMinutesAgo = Date.now() - 10 * 60 * 1000;
+        const snap = await getDocs(collection(db, "artifacts", APP_ID, "public", "data", "member_emails"));
+        for (const d of snap.docs) {
+          const createdAt = Number(d.data().createdAt || 0);
+          if (!activeKeys.has(d.id) && createdAt < tenMinutesAgo) {
+            await deleteDoc(d.ref);
+            released++;
+          }
+        }
+      } catch (err) {
+        console.error("member_emails cleanup error:", err);
+      }
+
+      const notes = [];
+      if (repaired) notes.push(`restored ${repaired} member ID${repaired > 1 ? "s" : ""}`);
+      if (released) notes.push(`freed ${released} unused email${released > 1 ? "s" : ""} so they can join again`);
+      if (notes.length) showToast(`Housekeeping: ${notes.join(" and ")}.`);
     }
 
     function startListeners() {
@@ -230,7 +256,6 @@ import { emailKey } from "./emailKey";
     function renderFollowUpPanel() {
       const items = openFollowUps();
       document.getElementById("followup-panel").classList.toggle("hidden", items.length === 0);
-      document.getElementById("followup-count").textContent = items.length;
       document.getElementById("followup-list").innerHTML = items.map((c) => `
         <li class="py-2.5 flex flex-wrap items-center justify-between gap-2">
           <div>
