@@ -4,13 +4,13 @@ export default {
   theme: {
     extend: {
       colors: {
-        cream: "#F8F6F1",
-        creamAlt: "#F2EFE8",
-        ink: "#1E1D1B",
-        sepia: "#686259",
-        terracotta: "#A84A2F",
-        forest: "#233934",
-        hairline: "#E3DDD2"
+        cream: "#FFFFFF",
+        creamAlt: "#F6F7FA",
+        ink: "#161B26",
+        sepia: "#5F6577",
+        terracotta: "#B4532F",
+        forest: "#1E2A4A",
+        hairline: "#E4E6EE"
       },
       fontFamily: {
         editorial: ["Newsreader", "Georgia", "serif"],

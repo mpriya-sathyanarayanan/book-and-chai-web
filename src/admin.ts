@@ -89,16 +89,16 @@ import { emailKey } from "./emailKey";
         const titleAttr = errText ? ` title="${esc(errText)}"` : "";
         emailBadge = `<span${titleAttr} class="badge-failed inline-block px-2 py-0.5 rounded-full text-[10px] font-medium">EmailJS Failed</span>`;
         if (errText) {
-          emailBadge += `<div class="text-[10px] text-[#a85d43] mt-0.5 max-w-[180px] truncate" title="${esc(errText)}">${esc(errText)}</div>`;
+          emailBadge += `<div class="text-[10px] text-[#b4532f] mt-0.5 max-w-[180px] truncate" title="${esc(errText)}">${esc(errText)}</div>`;
         }
       } else {
         emailBadge = `<span class="badge-unknown inline-block px-2 py-0.5 rounded-full text-[10px] font-medium">Pre-log entry</span>`;
       }
 
       const fsNote = formspreeLogged === true
-        ? `<div class="text-[10px] text-[#29483d] mt-0.5">Formspree ✓</div>`
+        ? `<div class="text-[10px] text-[#1e2a4a] mt-0.5">Formspree ✓</div>`
         : formspreeLogged === false
-        ? `<div class="text-[10px] text-[#a85d43] mt-0.5">Formspree ✕</div>`
+        ? `<div class="text-[10px] text-[#b4532f] mt-0.5">Formspree ✕</div>`
         : "";
 
       return emailBadge + fsNote;
@@ -220,9 +220,9 @@ import { emailKey } from "./emailKey";
       const ms = lastActivityMs(b);
       const label = b.lastEvent && b.lastEventAt ? ACTIVITY_LABELS[b.lastEvent] || b.lastEvent : "Added";
       const badge = isInactive(b)
-        ? `<span class="mt-1 inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#a85d43]/10 text-[#a85d43] border border-[#a85d43]/30" title="Nothing has happened with this book for ${INACTIVE_DAYS}+ days. Check with the owner that it's still available, then update or remove it.">Inactive ${daysSinceActivity(b)} days</span>`
+        ? `<span class="mt-1 inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#b4532f]/10 text-[#b4532f] border border-[#b4532f]/30" title="Nothing has happened with this book for ${INACTIVE_DAYS}+ days. Check with the owner that it's still available, then update or remove it.">Inactive ${daysSinceActivity(b)} days</span>`
         : "";
-      return `<div class="text-[#202b27]">${esc(label)}</div><div class="text-[11px]">${fmtDate(ms)}</div>${badge}`;
+      return `<div class="text-[#161b26]">${esc(label)}</div><div class="text-[11px]">${fmtDate(ms)}</div>${badge}`;
     }
 
     function startListeners() {
@@ -310,10 +310,10 @@ import { emailKey } from "./emailKey";
       set("kpi-followups", followUps);
       const fuBtn = document.getElementById("kpi-followups-btn");
       const open = followUps > 0;
-      fuBtn.style.borderColor = open ? "rgba(168,93,67,.55)" : "";
-      fuBtn.style.background = open ? "rgba(168,93,67,.06)" : "";
+      fuBtn.style.borderColor = open ? "rgba(180,83,47,.55)" : "";
+      fuBtn.style.background = open ? "rgba(180,83,47,.06)" : "";
       for (const id of ["kpi-followups-label", "kpi-followups", "kpi-followups-unit", "kpi-followups-hint"]) {
-        document.getElementById(id).style.color = open ? "#a85d43" : "#29483d";
+        document.getElementById(id).style.color = open ? "#b4532f" : "#1e2a4a";
       }
       set("kpi-followups-hint", open ? "Click to review →" : "All clear ✓");
 
@@ -333,8 +333,8 @@ import { emailKey } from "./emailKey";
       document.getElementById("followup-list").innerHTML = items.map((c) => `
         <li class="py-2.5 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p><span class="font-semibold text-[#1d352d]">${esc(c.bookTitle)}</span> <span class="text-[#77766b]">— shelf shows “${esc(c.newStatus || "—")}”</span></p>
-            <p class="text-[11px] text-[#77766b] mt-0.5">Flagged by ${esc(c.memberId || "—")} (${esc(c.verifiedByEmail || "no email")}) on ${fmtDate(c.confirmedAt)}</p>
+            <p><span class="font-semibold text-[#121a2e]">${esc(c.bookTitle)}</span> <span class="text-[#5f6577]">— shelf shows “${esc(c.newStatus || "—")}”</span></p>
+            <p class="text-[11px] text-[#5f6577] mt-0.5">Flagged by ${esc(c.memberId || "—")} (${esc(c.verifiedByEmail || "no email")}) on ${fmtDate(c.confirmedAt)}</p>
           </div>
           <button data-resolve-followup="${esc(c.id)}" class="bc-btn-outline px-2.5 py-1 text-[11px] font-medium cursor-pointer">Mark resolved</button>
         </li>`).join("");
@@ -366,22 +366,22 @@ import { emailKey } from "./emailKey";
         const rows = filterRows(store.members);
         empty.classList.toggle("hidden", rows.length > 0);
         body.innerHTML = rows.map((m) => `
-          <tr class="hover:bg-[#f7f4ec]/70">
-            <td class="py-3 px-4 font-semibold text-[#29483d] whitespace-nowrap">${esc(m.memberId || m.id)}</td>
+          <tr class="hover:bg-[#f6f7fa]/70">
+            <td class="py-3 px-4 font-semibold text-[#1e2a4a] whitespace-nowrap">${esc(m.memberId || m.id)}</td>
             <td class="py-3 px-4 font-medium">${esc(m.name)}</td>
             <td class="py-3 px-4">
               <div>${esc(m.email)}</div>
-              <div class="text-[11px] text-[#77766b]">${esc(m.phone || "")}</div>
+              <div class="text-[11px] text-[#5f6577]">${esc(m.phone || "")}</div>
             </td>
             <td class="py-3 px-4">${esc(m.city)}</td>
             <td class="py-3 px-4 max-w-xs">
               <div>${esc(m.vouch)}</div>
-              ${m.bookIdea ? `<div class="text-[11px] text-[#77766b] mt-0.5">Books: ${esc(m.bookIdea)}</div>` : ""}
+              ${m.bookIdea ? `<div class="text-[11px] text-[#5f6577] mt-0.5">Books: ${esc(m.bookIdea)}</div>` : ""}
             </td>
             <td class="py-3 px-4 whitespace-nowrap">${emailStatusBadge(m.welcomeEmailSent, m.welcomeEmailError, m.formspreeLogged)}</td>
-            <td class="py-3 px-4 text-[#77766b] whitespace-nowrap">${fmtDate(m.createdAt)}</td>
+            <td class="py-3 px-4 text-[#5f6577] whitespace-nowrap">${fmtDate(m.createdAt)}</td>
             <td class="py-3 px-4 text-right whitespace-nowrap">
-              <button data-delete-member="${esc(m.id)}" class="text-[#a85d43] hover:underline cursor-pointer">Delete</button>
+              <button data-delete-member="${esc(m.id)}" class="text-[#b4532f] hover:underline cursor-pointer">Delete</button>
             </td>
           </tr>
         `).join("");
@@ -400,29 +400,29 @@ import { emailKey } from "./emailKey";
         const rows = filterRows(store.books);
         empty.classList.toggle("hidden", rows.length > 0);
         body.innerHTML = rows.map((b) => `
-          <tr class="hover:bg-[#f7f4ec]/70">
+          <tr class="hover:bg-[#f6f7fa]/70">
             <td class="py-3 px-4">
-              <div class="font-medium text-[#1d352d]">${esc(b.title)}</div>
-              <div class="text-[11px] text-[#77766b]">by ${esc(b.author)}</div>
+              <div class="font-medium text-[#121a2e]">${esc(b.title)}</div>
+              <div class="text-[11px] text-[#5f6577]">by ${esc(b.author)}</div>
             </td>
             <td class="py-3 px-4 whitespace-nowrap">${b.tier === "pass-along" ? "Pass Along" : "Lend · 30d"}</td>
             <td class="py-3 px-4">
-              <div>${esc(b.owner)} <span class="text-[11px] text-[#77766b]">(${esc(b.ownerMemberId || "")})</span>
-                ${hasNoActiveOwner(b) ? `<span class="ml-1 inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#a85d43]/10 text-[#a85d43] border border-[#a85d43]/30" title="This owner is no longer a member, so nobody can update this book from the site. Change its status here or delete it.">Owner removed</span>` : ""}</div>
-              <div class="text-[11px] text-[#77766b]">${esc(b.ownerEmail)}</div>
+              <div>${esc(b.owner)} <span class="text-[11px] text-[#5f6577]">(${esc(b.ownerMemberId || "")})</span>
+                ${hasNoActiveOwner(b) ? `<span class="ml-1 inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#b4532f]/10 text-[#b4532f] border border-[#b4532f]/30" title="This owner is no longer a member, so nobody can update this book from the site. Change its status here or delete it.">Owner removed</span>` : ""}</div>
+              <div class="text-[11px] text-[#5f6577]">${esc(b.ownerEmail)}</div>
             </td>
             <td class="py-3 px-4">${esc(b.city)}</td>
             <td class="py-3 px-4 whitespace-nowrap">
-              <select data-book-id="${esc(b.id)}" class="book-status-select px-2.5 py-1 rounded-lg border border-[#ded8ca] bg-[#fffdf8] text-xs">
+              <select data-book-id="${esc(b.id)}" class="book-status-select px-2.5 py-1 rounded-lg border border-[#e4e6ee] bg-[#ffffff] text-xs">
                 <option value="Available" ${b.status === "Available" ? "selected" : ""}>Available</option>
                 <option value="Requested" ${b.status === "Requested" ? "selected" : ""}>Requested</option>
                 <option value="Borrowed" ${b.status === "Borrowed" ? "selected" : ""}>Borrowed</option>
               </select>
             </td>
-            <td class="py-3 px-4 text-[#77766b]">${esc(borrowerEmailFor(b) || "—")}</td>
-            <td class="py-3 px-4 text-[#77766b] whitespace-nowrap">${lastActivityCell(b)}</td>
+            <td class="py-3 px-4 text-[#5f6577]">${esc(borrowerEmailFor(b) || "—")}</td>
+            <td class="py-3 px-4 text-[#5f6577] whitespace-nowrap">${lastActivityCell(b)}</td>
             <td class="py-3 px-4 text-right whitespace-nowrap">
-              <button data-delete-book="${esc(b.id)}" class="text-[#a85d43] hover:underline cursor-pointer">Delete</button>
+              <button data-delete-book="${esc(b.id)}" class="text-[#b4532f] hover:underline cursor-pointer">Delete</button>
             </td>
           </tr>
         `).join("");
@@ -440,23 +440,23 @@ import { emailKey } from "./emailKey";
         const rows = filterRows(store.requests);
         empty.classList.toggle("hidden", rows.length > 0);
         body.innerHTML = rows.map((r) => `
-          <tr class="hover:bg-[#f7f4ec]/70">
-            <td class="py-3 px-4 whitespace-nowrap font-medium text-[#a85d43]">${esc(r.type || "Request")}</td>
+          <tr class="hover:bg-[#f6f7fa]/70">
+            <td class="py-3 px-4 whitespace-nowrap font-medium text-[#1e2a4a]">${esc(r.type || "Request")}</td>
             <td class="py-3 px-4 font-medium">${esc(r.bookTitle)}</td>
             <td class="py-3 px-4">
               <div>${esc(r.requesterName)}</div>
-              <div class="text-[11px] text-[#77766b]">${esc(r.requesterContact)}</div>
+              <div class="text-[11px] text-[#5f6577]">${esc(r.requesterContact)}</div>
             </td>
             <td class="py-3 px-4">
               <div>${esc(r.handoff)}</div>
-              <div class="text-[11px] text-[#77766b]">${esc(r.station)}</div>
+              <div class="text-[11px] text-[#5f6577]">${esc(r.station)}</div>
             </td>
             <td class="py-3 px-4">
               <div>${esc(r.owner)}</div>
-              <div class="text-[11px] text-[#77766b]">${esc(r.ownerEmail)}</div>
+              <div class="text-[11px] text-[#5f6577]">${esc(r.ownerEmail)}</div>
             </td>
             <td class="py-3 px-4 whitespace-nowrap">${emailStatusBadge(r.requestEmailSent, r.requestEmailError, r.formspreeLogged)}</td>
-            <td class="py-3 px-4 text-[#77766b] whitespace-nowrap">${fmtDate(r.createdAt)}</td>
+            <td class="py-3 px-4 text-[#5f6577] whitespace-nowrap">${fmtDate(r.createdAt)}</td>
           </tr>
         `).join("");
       } else if (activeTab === "confirmations") {
@@ -474,20 +474,20 @@ import { emailKey } from "./emailKey";
         empty.classList.toggle("hidden", rows.length > 0);
         body.innerHTML = rows.map((c) => {
           const followUpCell = !flaggedForFollowUp(c)
-            ? `<span class="text-[#77766b]">—</span>`
+            ? `<span class="text-[#5f6577]">—</span>`
             : c.followUpResolved
-            ? `<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#29483d]/10 text-[#29483d] border border-[#29483d]/25" title="Resolved ${esc(fmtDate(c.resolvedAt))}">Resolved</span>`
-            : `<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#a85d43]/12 text-[#a85d43] border border-[#a85d43]/30">Follow up</span>
-               <button data-resolve-followup="${esc(c.id)}" class="ml-1.5 text-[11px] text-[#29483d] hover:underline cursor-pointer">Resolve</button>`;
+            ? `<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#1e2a4a]/10 text-[#1e2a4a] border border-[#1e2a4a]/25" title="Resolved ${esc(fmtDate(c.resolvedAt))}">Resolved</span>`
+            : `<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#b4532f]/12 text-[#b4532f] border border-[#b4532f]/30">Follow up</span>
+               <button data-resolve-followup="${esc(c.id)}" class="ml-1.5 text-[11px] text-[#1e2a4a] hover:underline cursor-pointer">Resolve</button>`;
           return `
-          <tr class="hover:bg-[#f7f4ec]/70">
+          <tr class="hover:bg-[#f6f7fa]/70">
             <td class="py-3 px-4 font-medium">${esc(c.bookTitle)}</td>
-            <td class="py-3 px-4 whitespace-nowrap font-semibold text-[#29483d]">${esc(c.newStatus)}</td>
+            <td class="py-3 px-4 whitespace-nowrap font-semibold text-[#1e2a4a]">${esc(c.newStatus)}</td>
             <td class="py-3 px-4">${esc(c.verifiedByEmail)}</td>
             <td class="py-3 px-4 whitespace-nowrap">${esc(c.memberId)}</td>
-            <td class="py-3 px-4 text-[#77766b]">${esc(c.recipientEmail || "—")}</td>
+            <td class="py-3 px-4 text-[#5f6577]">${esc(c.recipientEmail || "—")}</td>
             <td class="py-3 px-4 whitespace-nowrap">${followUpCell}</td>
-            <td class="py-3 px-4 text-[#77766b] whitespace-nowrap">${fmtDate(c.confirmedAt)}</td>
+            <td class="py-3 px-4 text-[#5f6577] whitespace-nowrap">${fmtDate(c.confirmedAt)}</td>
           </tr>`;
         }).join("");
       } else if (activeTab === "deletions") {
@@ -502,18 +502,18 @@ import { emailKey } from "./emailKey";
         const rows = filterRows(rowsFor("deletions"));
         empty.classList.toggle("hidden", rows.length > 0);
         body.innerHTML = rows.map((d) => `
-          <tr class="hover:bg-[#f7f4ec]/70">
+          <tr class="hover:bg-[#f6f7fa]/70">
             <td class="py-3 px-4">
-              <div class="font-medium text-[#1d352d]">${esc(d.title)}</div>
-              <div class="text-[11px] text-[#77766b]">by ${esc(d.author || "—")}</div>
+              <div class="font-medium text-[#121a2e]">${esc(d.title)}</div>
+              <div class="text-[11px] text-[#5f6577]">by ${esc(d.author || "—")}</div>
             </td>
             <td class="py-3 px-4 whitespace-nowrap">${d.tier === "pass-along" ? "Pass Along" : "Lend · 30d"}</td>
             <td class="py-3 px-4">
-              <div>${esc(d.owner || "—")} <span class="text-[11px] text-[#77766b]">(${esc(d.ownerMemberId || "")})</span></div>
-              <div class="text-[11px] text-[#77766b]">${esc(d.ownerEmail || "")}</div>
+              <div>${esc(d.owner || "—")} <span class="text-[11px] text-[#5f6577]">(${esc(d.ownerMemberId || "")})</span></div>
+              <div class="text-[11px] text-[#5f6577]">${esc(d.ownerEmail || "")}</div>
             </td>
             <td class="py-3 px-4 whitespace-nowrap">${esc(d.lastStatus || "—")}</td>
-            <td class="py-3 px-4 text-[#77766b] whitespace-nowrap">${fmtDate(d.deletedAt)}</td>
+            <td class="py-3 px-4 text-[#5f6577] whitespace-nowrap">${fmtDate(d.deletedAt)}</td>
           </tr>
         `).join("");
       } else if (activeTab === "deletedMembers") {
@@ -529,13 +529,13 @@ import { emailKey } from "./emailKey";
         const rows = filterRows(rowsFor("deletedMembers"));
         empty.classList.toggle("hidden", rows.length > 0);
         body.innerHTML = rows.map((d) => `
-          <tr class="hover:bg-[#f7f4ec]/70">
-            <td class="py-3 px-4 font-semibold text-[#a85d43] whitespace-nowrap">${esc(d.memberId)}</td>
+          <tr class="hover:bg-[#f6f7fa]/70">
+            <td class="py-3 px-4 font-semibold text-[#1e2a4a] whitespace-nowrap">${esc(d.memberId)}</td>
             <td class="py-3 px-4 font-medium">${esc(d.name || "—")}</td>
             <td class="py-3 px-4">${esc(d.email || "—")}</td>
             <td class="py-3 px-4">${esc(d.city || "—")}</td>
-            <td class="py-3 px-4 text-[#77766b] whitespace-nowrap">${d.joinedAt ? fmtDate(d.joinedAt) : "—"}</td>
-            <td class="py-3 px-4 text-[#77766b] whitespace-nowrap">${fmtDate(d.deletedAt)}</td>
+            <td class="py-3 px-4 text-[#5f6577] whitespace-nowrap">${d.joinedAt ? fmtDate(d.joinedAt) : "—"}</td>
+            <td class="py-3 px-4 text-[#5f6577] whitespace-nowrap">${fmtDate(d.deletedAt)}</td>
           </tr>
         `).join("");
       }

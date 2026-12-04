@@ -147,6 +147,12 @@ const COVER_PALETTES = [
   "bg-gradient-to-br from-[#6E3B3B] via-[#8F4F4A] to-[#3D1F1F]"
 ];
 
+// Covers without an Open Library picture use the tier colour, matching
+// the Pass Along (indigo) and Lend (terracotta) labels. The stored coverBg
+// value is no longer used for display.
+const COVER_PASS = "bg-gradient-to-br from-[#2C3D66] via-[#1E2A4A] to-[#121A2E]";
+const COVER_LEND = "bg-gradient-to-br from-[#C56A45] via-[#B4532F] to-[#6E2E18]";
+
 async function initCloudSync() {
   if (!db || !auth) return;
 
@@ -270,12 +276,50 @@ const I18N = {
     nav_mail: "Mail & Handoff",
     nav_contact: "Contact",
     nav_invite: "Join Circle →",
-    hero_badge: "Closed-Circle Library · Across Japan",
-    hero_title: "An English reading circle across Japan.",
-    hero_subtitle: "English books in Japan are precious and often carried across oceans. We are a small, vouched circle of open-minded readers.",
+    nav_how: "How it works",
+    nav_faq: "FAQ",
+    hero_member_q: "Already a member?",
+    video_caption: "Watch: what Book & Chai is, in a minute",
+    video_play: "Play the Book & Chai video",
+    video_soon_badge: "Video coming soon",
+    video_soon_title: "Meet Book & Chai",
+    video_soon_sub: "A short animated story about our reading circle, in English and Japanese.",
+    how_eyebrow: "How it works",
+    how_title: "Three steps to your next book",
+    how_1_title: "Join the circle",
+    how_1_desc: "Tell us a little about yourself and get your Member ID straight away. It's free.",
+    how_2_title: "List a book",
+    how_2_desc: "Add a book you've finished. Choose Pass Along to give it away, or Lend for a 30-day loan.",
+    how_3_title: "Borrow & hand off",
+    how_3_desc: "Request a book and meet at a station, or receive it by Japan Post. The reader pays postage.",
+    covers_credit_label: "Book covers:",
+    card_by: "by",
+    card_shared_by: "Shared by",
+    faq_title: "Frequently asked questions",
+    faq_1_q: "Is it free to join?",
+    faq_1_a: "Yes. Membership is free. The only cost is postage when a book is mailed, and the person receiving the book pays it.",
+    faq_2_q: "Who can join?",
+    faq_2_a: "Anyone living in Japan who loves reading in English. We welcome every open-minded reader, wherever they're from.",
+    faq_3_q: "How do I borrow a book?",
+    faq_3_a: "Find a book on the shelf and press Request. Enter your Member ID and email, and the owner gets your request so you can arrange a station handoff or Japan Post delivery.",
+    faq_4_q: "What's the difference between Pass Along and Lend?",
+    faq_4_a: "Pass Along books are yours to keep or pass on to the next reader. Lend books are a 30-day loan and go back to the owner in the same condition.",
+    faq_5_q: "What if I need more time with a Lend book?",
+    faq_5_a: "Message the owner before the 30 days are up. If nobody is waiting for the book, they can usually extend the loan.",
+    faq_6_q: "How does mailing work?",
+    faq_6_a: "We use flat-rate Japan Post envelopes such as Click Post, Smart Letter and Letter Pack Light. The Mail & Handoff guide explains the options and how the receiver pays.",
+    faq_intro: "Everything you need to know about joining, borrowing and sending books.",
+    faq_more_desc: "Send us a message and we'll get back to you.",
+    faq_more: "Still have a question?",
+    faq_contact: "Contact us →",
+    cta_title: "Your next English book is closer than you think.",
+    cta_desc: "Join free, list one book, and start borrowing from readers across Japan.",
+    footer_explore_heading: "Explore",
+    hero_title: "Share English books across Japan.",
+    hero_subtitle: "English books are hard to find in Japan. Book & Chai is a small, friendly circle of readers who lend and pass along the books they love, by station handoff or Japan Post.",
     hero_cta_browse: "Browse the Shelf",
-    hero_cta_add: "Add Book",
-    hero_cta_join: "Join Circle",
+    hero_cta_add: "Add a book →",
+    hero_cta_join: "Join the Circle",
     tier_eyebrow: "How Sharing Works",
     tier_title: "The Two-Tier Shelf",
     tier_intro: "Owners choose one of two stamps when listing so casual paperbacks circulate freely while cherished editions return home intact.",
@@ -310,12 +354,12 @@ const I18N = {
     pledge_4_desc: "Share a cover snapshot at handoff so condition stays clear and effortless for everyone.",
     mail_summary_eyebrow: "Postage Paid by Receiver",
     mail_summary_title: "Mail & Handoff Across Japan",
-    mail_summary_desc: "Free same-city station handoffs, or nationwide flat-rate Japan Post envelopes (Click Post ¥185, Smart Letter ¥210, Letter Pack Light ¥430).",
+    mail_summary_desc: "Free same-city station handoffs, or nationwide flat-rate Japan Post envelopes (Click Post, Smart Letter, Letter Pack Light).",
     mail_summary_btn: "View Postage & Mail Guide ↗",
-    footer_tagline: "An invite-only English reading circle across Japan—rooted in the Indian expat community and warm to all open-minded book lovers—sharing books via local station handoffs or flat-rate Japan Post mail.",
+    footer_tagline: "An English reading circle across Japan, open to every book lover, sharing books by station handoff or flat-rate Japan Post mail.",
     footer_contact_heading: "Contact",
     footer_contact_link: "Contact Us",
-    footer_copy: "© Book & Chai — Reading Circle Across Japan",
+    footer_copy: "Book & Chai — Reading Circle Across Japan",
     footer_note: "Invite-only community · Handle every page with care.",
     status_available_label: "Available",
     status_requested_label: "Requested · Pending Handoff",
@@ -382,6 +426,10 @@ const I18N = {
     share_native: "Share…",
     share_add_another: "Add another book",
     share_done: "Done",
+    shelf_show_more: "Show {n} more · {total} books",
+    share_card_btn: "Copy link to share",
+    share_card_copied_title: "Link copied",
+    share_card_copied_msg: "The book's link is copied to your clipboard. Paste it anywhere to share.",
     share_copied_title: "Link copied",
     share_banner: "A friend shared “{title}” (from {owner}) with you. Book & Chai is a small circle of readers sharing English books across Japan. Members can borrow books like this one.",
     share_banner_join: "Join the Circle →",
@@ -441,17 +489,16 @@ const I18N = {
     conf_rule_pass: "Pass Along rule: Any verified circle member with a Member Invite ID can confirm handoff or mark Available again.",
     mail_eyebrow: "Postage Paid by Receiver",
     mail_title: "Mail & Handoff Across Japan",
-    mail_intro: "Same-city station handoffs are free. For readers in other cities, flat-rate domestic mail envelopes drop straight into any red street postbox (no counter wait) and are always paid by the receiver (borrower):",
-    mail_cp_desc: "Up to 3 cm thick / 1 kg · Tracked · Print label at home or konbini",
-    mail_sl_desc: "A5 size, up to 2 cm thick / 1 kg · Pre-paid envelope (no printer needed)",
-    mail_lp_desc: "A4 size, up to 3 cm thick / 4 kg · Tracked · Thick hardcovers or 2 books",
-    mail_official: "Official Info ↗",
-    mail_how_title: "How receiver-paid postage works:",
-    mail_how_intro: "Click Post, Smart Letter, and Letter Pack Light are sender-prepaid (domestic flat-rate mail does not offer Atobarai or Chakubarai cash-on-delivery). Receivers cover postage in either of two ways:",
-    mail_paypay_label: "PayPay / Bank Reimbursement:",
-    mail_paypay_desc: "Sender pays ¥185–¥430 upfront and shares a photo of the label; receiver sends the exact amount via PayPay or bank transfer.",
-    mail_pdf_label: "Receiver Sends the Click Post PDF:",
-    mail_pdf_desc: "Receiver pays ¥185 directly on clickpost.jp with both addresses and sends the PDF label to the sender to print and attach.",
+    mail_intro: "Free at a station in the same city. Anywhere else in Japan, the book goes by flat-rate Japan Post and the reader pays the postage.",
+    mail_cp_name: "Click Post",
+    mail_sl_name: "Smart Letter",
+    mail_lp_name: "Letter Pack Light",
+    mail_cp_desc: "Up to 3 cm · Tracked",
+    mail_sl_desc: "A5, up to 2 cm · No printer needed",
+    mail_lp_desc: "A4, up to 3 cm · Tracked",
+    mail_how_title: "How to pay the postage",
+    mail_paypay_desc: "The sender posts the book, and you pay them back by PayPay or bank transfer.",
+    mail_pdf_desc: "Or buy a Click Post label yourself and send the PDF to the sender.",
     contact_eyebrow: "Get in Touch",
     contact_title: "Contact Book & Chai",
     contact_subtitle: "Have a question about book sharing, postage, or joining the circle? Send us a note directly.",
@@ -476,12 +523,50 @@ const I18N = {
     nav_mail: "郵送・手渡し",
     nav_contact: "お問い合わせ",
     nav_invite: "サークル参加 →",
-    hero_badge: "招待制サークル · 日本全国対応",
-    hero_title: "日本全国の英語読書サークル",
-    hero_subtitle: "海を越えて日本へ運ばれた英語の本は、とても貴重な存在です。私たちは、紹介でつながる小さなオープンマインドな読書サークルです。",
+    nav_how: "使い方",
+    nav_faq: "よくある質問",
+    hero_member_q: "すでにメンバーの方は",
+    video_caption: "1分でわかる Book & Chai",
+    video_play: "Book & Chai の動画を再生",
+    video_soon_badge: "動画は近日公開",
+    video_soon_title: "Book & Chai へようこそ",
+    video_soon_sub: "読書サークルを紹介する短いアニメーション動画（英語・日本語）を準備中です。",
+    how_eyebrow: "使い方",
+    how_title: "次の一冊まで、3ステップ",
+    how_1_title: "サークルに参加",
+    how_1_desc: "簡単なプロフィールを送ると、すぐにメンバーIDが発行されます。参加は無料です。",
+    how_2_title: "本を登録",
+    how_2_desc: "読み終えた本を登録します。譲るなら Pass Along、30日間貸すなら Lend を選びます。",
+    how_3_title: "借りて受け取る",
+    how_3_desc: "本をリクエストし、駅で手渡しするか日本郵便で受け取ります。送料は受け取る人の負担です。",
+    covers_credit_label: "表紙画像：",
+    card_by: "著者：",
+    card_shared_by: "シェア：",
+    faq_title: "よくある質問",
+    faq_1_q: "参加は無料ですか？",
+    faq_1_a: "はい、無料です。かかるのは本を郵送するときの送料だけで、本を受け取る人が負担します。",
+    faq_2_q: "誰が参加できますか？",
+    faq_2_a: "日本に住んでいて、英語で本を読むのが好きな方ならどなたでも。出身を問わず、オープンマインドな読者を歓迎します。",
+    faq_3_q: "本を借りるには？",
+    faq_3_a: "本棚で本を選んで「リクエスト」を押し、メンバーIDとメールアドレスを入力します。持ち主にリクエストが届くので、駅での手渡しか日本郵便での受け取りを相談してください。",
+    faq_4_q: "Pass Along と Lend の違いは？",
+    faq_4_a: "Pass Along の本は、そのまま手元に残すことも次の読者へ回すこともできます。Lend の本は30日間の貸出で、同じ状態で持ち主へ返します。",
+    faq_5_q: "Lend の本をもっと長く借りたいときは？",
+    faq_5_a: "30日が過ぎる前に持ち主へ連絡してください。順番待ちの人がいなければ、たいてい延長できます。",
+    faq_6_q: "郵送はどうするの？",
+    faq_6_a: "クリックポスト、スマートレター、レターパックライトなど、日本郵便の定額サービスを使います。それぞれの特徴と受け取る人の支払い方法は「郵送・手渡し」ガイドをご覧ください。",
+    faq_intro: "参加・借り方・郵送について、よくある質問をまとめました。",
+    faq_more_desc: "メッセージを送っていただければ、折り返しご連絡します。",
+    faq_more: "ほかに質問がありますか？",
+    faq_contact: "お問い合わせ →",
+    cta_title: "次の英語の本は、意外と近くにあります。",
+    cta_desc: "無料で参加して、1冊登録して、日本中の読者から借りてみましょう。",
+    footer_explore_heading: "サイト案内",
+    hero_title: "英語の本を、日本中でシェアしよう。",
+    hero_subtitle: "日本では英語の本はなかなか手に入りません。Book & Chai は、好きな本を貸したり次の読者へ譲ったりする、小さくてあたたかい読書サークルです。受け渡しは駅での手渡しか日本郵便で。",
     hero_cta_browse: "本棚を見る",
-    hero_cta_add: "本を登録する",
-    hero_cta_join: "サークル参加",
+    hero_cta_add: "本を登録する →",
+    hero_cta_join: "サークルに参加",
     tier_eyebrow: "シェアの仕組み",
     tier_title: "2つの棚のスタイル",
     tier_intro: "出品時に2つのスタンプから選べるため、気軽に読めるペーパーバックは自由に循環し、大切な愛蔵版はきれいなまま持ち主へ戻ります。",
@@ -516,12 +601,12 @@ const I18N = {
     pledge_4_desc: "受け渡し時に表紙の状態を確認し、次に読む人へ気持ちよくつなぎます。",
     mail_summary_eyebrow: "送料は受取人（借り手）負担",
     mail_summary_title: "日本全国の郵送・手渡しガイド",
-    mail_summary_desc: "同じ街なら駅で無料手渡し、遠方の場合はクリックポスト（¥185）・スマートレター（¥210）・レターパックライト（¥430）で全国発送できます。",
+    mail_summary_desc: "同じ街なら駅で無料手渡し、遠方の場合はクリックポスト・スマートレター・レターパックライトで全国発送できます。",
     mail_summary_btn: "料金と支払い方法を見る ↗",
-    footer_tagline: "在日インド人コミュニティをルーツに、すべての本好きに開かれた日本全国の招待制英語読書サークル。駅での手渡しや全国一律メール便で本をつなぎます。",
+    footer_tagline: "すべての本好きに開かれた、日本全国の英語読書サークル。駅での手渡しや全国一律の郵便で本をつなぎます。",
     footer_contact_heading: "お問い合わせ",
     footer_contact_link: "お問い合わせフォーム",
-    footer_copy: "© Book & Chai — 日本全国の読書サークル",
+    footer_copy: "Book & Chai — 日本全国の読書サークル",
     footer_note: "紹介制コミュニティ · 一冊ずつ大切に。",
     status_available_label: "貸出可能",
     status_requested_label: "リクエスト中 · 受け渡し調整中",
@@ -588,6 +673,10 @@ const I18N = {
     share_native: "シェア…",
     share_add_another: "別の本を追加",
     share_done: "閉じる",
+    shelf_show_more: "さらに{n}冊を表示 · 全{total}冊",
+    share_card_btn: "シェア用リンクをコピー",
+    share_card_copied_title: "リンクをコピーしました",
+    share_card_copied_msg: "本のリンクをクリップボードにコピーしました。好きな場所に貼り付けてシェアしてください。",
     share_copied_title: "リンクをコピーしました",
     share_banner: "友だちが「{title}」（{owner} さん）をシェアしてくれました。Book & Chai は、日本全国で英語の本をシェアする小さな読書サークルです。メンバーはこのような本を借りられます。",
     share_banner_join: "サークルに参加 →",
@@ -647,17 +736,16 @@ const I18N = {
     conf_rule_pass: "Pass Alongルール：メンバー招待IDを持つサークルメンバーであれば誰でも受け渡し完了・再シェア可能に更新できます。",
     mail_eyebrow: "送料は受取人払い",
     mail_title: "日本全国の郵送・手渡しガイド",
-    mail_intro: "同じ街なら駅の改札で無料手渡し、遠方の場合は郵便ポストへ投函できる全国一律郵便（受取人払い）を利用します：",
-    mail_cp_desc: "厚さ3cm・1kgまで · 追跡あり · 自宅やコンビニでラベル印刷",
-    mail_sl_desc: "A5サイズ・厚さ2cm・1kgまで · 専用封筒（プリンター不要）",
-    mail_lp_desc: "A4サイズ・厚さ3cm・4kgまで · 追跡あり · 厚めの本や2冊まとめ送りに最適",
-    mail_official: "公式サイト ↗",
-    mail_how_title: "受取人払い（送料精算）の方法：",
-    mail_how_intro: "クリックポスト・スマートレター・レターパックライトは発払い専用（着払い不可）のため、以下のどちらかで受取人が送料を負担します：",
-    mail_paypay_label: "PayPay・銀行振込での精算：",
-    mail_paypay_desc: "送り主が¥185〜¥430を立て替えて発送写真を共有し、受取人がPayPay等で同額を送金します。",
-    mail_pdf_label: "受取人がクリックポストPDFを作成：",
-    mail_pdf_desc: "受取人が clickpost.jp で¥185を決済してPDFラベルを作成し、送り主へ送って印刷・貼付してもらいます。",
+    mail_intro: "同じ街なら駅で無料の手渡し。それ以外は日本郵便の定額サービスで送り、送料は受け取る人が負担します。",
+    mail_cp_name: "クリックポスト",
+    mail_sl_name: "スマートレター",
+    mail_lp_name: "レターパックライト",
+    mail_cp_desc: "厚さ3cmまで · 追跡あり",
+    mail_sl_desc: "A5・厚さ2cmまで · プリンター不要",
+    mail_lp_desc: "A4・厚さ3cmまで · 追跡あり",
+    mail_how_title: "送料の支払い方",
+    mail_paypay_desc: "送り主が発送し、受け取る人が PayPay か銀行振込で送料を返します。",
+    mail_pdf_desc: "または、受け取る人がクリックポストのラベルを購入し、PDFを送り主に送ります。",
     contact_eyebrow: "お問い合わせ",
     contact_title: "Book & Chai へのお問い合わせ",
     contact_subtitle: "本のシェア方法や郵送、サークル参加についてのご質問はこちらからお気軽にどうぞ。",
@@ -688,10 +776,8 @@ function setLanguage(lang) {
   const btnEn = document.getElementById("lang-btn-en");
   const btnJa = document.getElementById("lang-btn-ja");
   if (btnEn && btnJa) {
-    const activeCls = "px-2.5 py-1 text-[11px] font-medium bg-ink text-cream transition-colors cursor-pointer is-active";
-    const idleCls = "px-2.5 py-1 text-[11px] font-medium text-sepia hover:text-ink transition-colors cursor-pointer";
-    btnEn.className = currentLang === "en" ? activeCls : idleCls;
-    btnJa.className = currentLang === "ja" ? activeCls : idleCls;
+    btnEn.classList.toggle("is-active", currentLang === "en");
+    btnJa.classList.toggle("is-active", currentLang === "ja");
     btnEn.setAttribute("aria-pressed", String(currentLang === "en"));
     btnJa.setAttribute("aria-pressed", String(currentLang === "ja"));
   }
@@ -717,6 +803,7 @@ function setLanguage(lang) {
     }
   });
 
+  renderVideo();
   renderBooks();
 }
 
@@ -768,12 +855,9 @@ function switchFromConfirmToInviteModal() {
 
 function setTierFilter(tier) {
   activeTierFilter = tier;
+  shelfVisible = SHELF_PAGE;
   document.querySelectorAll(".tier-btn").forEach((btn) => {
-    if (btn.dataset.tier === tier) {
-      btn.className = "tier-btn px-3 py-1.5 rounded-sm text-xs font-medium bg-ink text-cream transition-colors cursor-pointer";
-    } else {
-      btn.className = "tier-btn px-3 py-1.5 rounded-sm text-xs font-medium border border-hairline text-sepia hover:text-ink transition-colors cursor-pointer";
-    }
+    btn.classList.toggle("is-active", btn.dataset.tier === tier);
   });
   renderBooks();
 }
@@ -785,6 +869,177 @@ function resetFilters() {
   if (searchEl) searchEl.value = "";
   if (statusEl) statusEl.value = "all";
   renderBooks();
+}
+
+// ---------- Book covers from Open Library ----------
+// Looked up once per title/author and remembered in this browser, so the
+// shelf doesn't ask Open Library again on every visit. Misses are retried
+// after a week. If no cover is found, the coloured block stays.
+const COVER_CACHE_KEY = "bc_covers_v1";
+const COVER_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
+let coverCache = {};
+try {
+  coverCache = JSON.parse(localStorage.getItem(COVER_CACHE_KEY) || "{}") || {};
+} catch {
+  coverCache = {};
+}
+const coverPending = new Set();
+let coverQueue = Promise.resolve();
+
+function coverKeyFor(book) {
+  return `${(book.title || "").trim().toLowerCase()}|${(book.author || "").trim().toLowerCase()}`;
+}
+
+async function findCoverId(title, author) {
+  const params = new URLSearchParams({ title, limit: "1", fields: "cover_i" });
+  if (author) params.set("author", author);
+  const res = await fetch(`https://openlibrary.org/search.json?${params}`, { signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`Open Library ${res.status}`);
+  const data = await res.json();
+  const id = data?.docs?.[0]?.cover_i;
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+function loadCovers(list) {
+  for (const book of list) {
+    const key = coverKeyFor(book);
+    const cached = coverCache[key];
+    if (!book.title || coverPending.has(key)) continue;
+    if (cached && (cached.u || Date.now() - cached.t < COVER_RETRY_MS)) continue;
+    coverPending.add(key);
+    // One request at a time, to be polite to Open Library.
+    coverQueue = coverQueue.then(async () => {
+      try {
+        const title = (book.title || "").trim();
+        // Authors are often typed with extra names or titles; fall back to the title alone.
+        const firstAuthor = (book.author || "").split(/[,&]/)[0].trim();
+        const id = (await findCoverId(title, firstAuthor)) || (await findCoverId(title, ""));
+        coverCache[key] = { u: id ? `https://covers.openlibrary.org/b/id/${id}-M.jpg` : "", t: Date.now() };
+        localStorage.setItem(COVER_CACHE_KEY, JSON.stringify(coverCache));
+        if (id) applyCover(key);
+      } catch (err) {
+        // Open Library is slow or unreachable: try this book again in an hour.
+        coverCache[key] = { u: "", t: Date.now() - COVER_RETRY_MS + 60 * 60 * 1000 };
+        console.warn("Cover lookup failed:", err?.message || err);
+      } finally {
+        coverPending.delete(key);
+      }
+    });
+  }
+}
+
+function applyCover(key) {
+  const url = coverCache[key]?.u;
+  if (!url) return;
+  document.querySelectorAll("[data-cover-key]").forEach((el) => {
+    if (el.dataset.coverKey !== key || el.querySelector("img")) return;
+    const img = document.createElement("img");
+    img.alt = "";
+    img.decoding = "async";
+    img.src = url;
+    el.appendChild(img);
+    wireCoverImages(el);
+  });
+}
+
+function wireCoverImages(root) {
+  root.querySelectorAll(".book-cover img").forEach((img) => {
+    if (img.complete && img.naturalWidth > 1) {
+      img.classList.add("is-loaded");
+      return;
+    }
+    img.addEventListener("load", () => {
+      // Open Library serves a 1x1 image when it has no cover.
+      if (img.naturalWidth > 1) img.classList.add("is-loaded");
+      else img.remove();
+    }, { once: true });
+    img.addEventListener("error", () => img.remove(), { once: true });
+  });
+}
+
+// ---------- Video (YouTube, Book & Chai channel) ----------
+// Paste the 11-character video IDs here once the videos are on YouTube.
+// For https://www.youtube.com/watch?v=AbCdEfGhIjK the ID is AbCdEfGhIjK.
+const VIDEO_IDS = { en: "", ja: "" };
+// The channel link for the footer, e.g. "https://www.youtube.com/@bookandchai".
+const YOUTUBE_CHANNEL_URL = "";
+
+function renderVideo() {
+  const slot = document.getElementById("video-slot");
+  const caption = document.getElementById("video-caption");
+  if (!slot) return;
+  const raw = VIDEO_IDS[currentLang] || VIDEO_IDS.en || "";
+  const id = /^[\w-]{11}$/.test(raw) ? raw : "";
+  if (caption) caption.classList.toggle("hidden", !id);
+
+  if (!id) {
+    slot.dataset.videoId = "";
+    slot.innerHTML = `
+      <div class="video-placeholder">
+        <span class="vp-badge">${escapeHtml(t("video_soon_badge"))}</span>
+        <div class="vp-books" aria-hidden="true"><i style="height:4.2rem"></i><i style="height:5.4rem"></i><i style="height:3.6rem"></i><i style="height:4.8rem"></i></div>
+        <p class="vp-title">${escapeHtml(t("video_soon_title"))}</p>
+        <p class="vp-sub">${escapeHtml(t("video_soon_sub"))}</p>
+      </div>`;
+    return;
+  }
+  // Keep a playing video when nothing changed.
+  if (slot.dataset.videoId === id) return;
+  slot.dataset.videoId = id;
+  slot.innerHTML = `
+    <button type="button" class="video-play cursor-pointer" aria-label="${escapeHtml(t("video_play"))}">
+      <img class="video-poster" src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="" />
+      <span><svg viewBox="0 0 24 24" fill="currentColor" class="w-7 h-7 ml-1" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span>
+    </button>`;
+  slot.querySelector(".video-play").addEventListener("click", () => {
+    const lang = currentLang === "ja" ? "ja" : "en";
+    slot.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&hl=${lang}&cc_lang_pref=${lang}" title="Book &amp; Chai" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+  });
+}
+
+function showYouTubeLink() {
+  const item = document.getElementById("footer-youtube");
+  const link = document.getElementById("footer-youtube-link");
+  if (!item || !link || !/^https:\/\/(www\.)?youtube\.com\//.test(YOUTUBE_CHANNEL_URL)) return;
+  link.href = YOUTUBE_CHANNEL_URL;
+  item.classList.remove("hidden");
+}
+
+// ---------- Shelf paging ----------
+const SHELF_PAGE = 9;
+let shelfVisible = SHELF_PAGE;
+
+// Search, status and tier changes start again from the first page.
+function onShelfFilterChange() {
+  shelfVisible = SHELF_PAGE;
+  renderBooks();
+}
+
+function showMoreBooks() {
+  shelfVisible += SHELF_PAGE;
+  renderBooks();
+}
+
+// ---------- Share a book from its card ----------
+// Copies the book's link and confirms with a message; no system share sheet.
+function shareBookFromCard(bookId) {
+  const book = books.find((b) => String(b.id) === String(bookId));
+  if (!book) return;
+  copyBookLink(bookShareUrl(book.id));
+}
+
+async function copyBookLink(url) {
+  try {
+    await navigator.clipboard.writeText(url);
+  } catch {
+    const tmp = document.createElement("textarea");
+    tmp.value = url;
+    document.body.appendChild(tmp);
+    tmp.select();
+    document.execCommand("copy");
+    tmp.remove();
+  }
+  showToast(t("share_card_copied_title"), t("share_card_copied_msg"));
 }
 
 function renderBooks() {
@@ -815,22 +1070,31 @@ function renderBooks() {
 
   emptyEl.classList.add("hidden");
 
-  listEl.innerHTML = filtered
+  // A book opened from a shared link must be on the visible page.
+  if (sharedBookId && !sharedBookShown) {
+    const idx = filtered.findIndex((b) => String(b.id) === sharedBookId);
+    if (idx >= shelfVisible) shelfVisible = Math.ceil((idx + 1) / SHELF_PAGE) * SHELF_PAGE;
+  }
+  const visible = filtered.slice(0, shelfVisible);
+  const remaining = filtered.length - visible.length;
+  const moreWrap = document.getElementById("shelf-more");
+  const moreBtn = document.getElementById("shelf-more-btn");
+  if (moreWrap && moreBtn) {
+    moreWrap.classList.toggle("hidden", remaining <= 0);
+    moreBtn.textContent = fillTemplate(t("shelf_show_more"), { n: String(Math.min(remaining, SHELF_PAGE)), total: String(filtered.length) });
+  }
+
+  listEl.innerHTML = visible
     .map((book) => {
       const isPassAlong = book.tier === "pass-along";
       const isAvailable = book.status === "Available";
       const isRequested = book.status === "Requested";
 
       const stampHtml = isPassAlong
-        ? `<span class="stamp-pass text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-xs">Pass Along</span>`
-        : `<span class="stamp-lend text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-xs">Lend · 30d</span>`;
+        ? `<span class="stamp-pass">${escapeHtml(t("filter_pass"))}</span>`
+        : `<span class="stamp-lend">${escapeHtml(t("filter_lend"))}</span>`;
 
-      const statusColor = isAvailable
-        ? "text-forest"
-        : isRequested
-        ? "text-terracotta"
-        : "text-sepia";
-
+      const dotColor = isAvailable ? "var(--bc-teal)" : isRequested ? "var(--bc-rust)" : "#9aa0ae";
       const statusText = isAvailable
         ? t("status_available_label")
         : isRequested
@@ -839,51 +1103,46 @@ function renderBooks() {
 
       const safeId = escapeHtml(book.id);
       const primaryAction = isAvailable
-        ? `<button data-book-action="request" data-book-id="${safeId}" class="text-xs font-medium text-ink underline underline-offset-4 hover:text-terracotta transition-colors cursor-pointer">${t("action_request")}</button>`
-        : `<button data-book-action="request" data-book-id="${safeId}" class="text-xs font-medium text-sepia underline underline-offset-4 hover:text-ink transition-colors cursor-pointer">${t("action_waitlist")}</button>`;
+        ? `<button data-book-action="request" data-book-id="${safeId}" class="book-btn-primary cursor-pointer">${escapeHtml(t("action_request"))}</button>`
+        : `<button data-book-action="request" data-book-id="${safeId}" class="book-btn-secondary cursor-pointer">${escapeHtml(t("action_waitlist"))}</button>`;
 
-      const coverClass = COVER_PALETTES.includes(book.coverBg)
-        ? book.coverBg
-        : COVER_PALETTES[isPassAlong ? 0 : 1];
+      const coverClass = isPassAlong ? COVER_PASS : COVER_LEND;
+      const coverKey = coverKeyFor(book);
+      const coverUrl = coverCache[coverKey]?.u || "";
+      const coverImg = coverUrl ? `<img src="${escapeHtml(coverUrl)}" alt="" loading="lazy" decoding="async" />` : "";
+      const isShared = String(book.id) === sharedBookId && Date.now() < sharedHighlightUntil;
 
       return `
-        <article data-book-card="${safeId}" class="py-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4${String(book.id) === sharedBookId && Date.now() < sharedHighlightUntil ? " is-shared" : ""}">
-          <div class="flex items-start gap-4 min-w-0 flex-1">
-            <div class="w-14 h-20 sm:w-16 sm:h-24 shrink-0 rounded-r-sm rounded-l-xs ${coverClass} book-cover-mini p-2 flex flex-col justify-between text-cream select-none mt-0.5">
-              <span class="text-[7px] uppercase tracking-wider opacity-75 line-clamp-1">${escapeHtml(book.genre || "Circle")}</span>
-              <span class="font-editorial text-[10px] sm:text-[11px] font-medium leading-tight line-clamp-3">${escapeHtml(book.title)}</span>
+        <article data-book-card="${safeId}" class="book-card${isShared ? " is-shared" : ""}">
+          <div class="flex items-start gap-4">
+            <div class="book-cover ${coverClass} select-none" data-cover-key="${escapeHtml(coverKey)}" aria-hidden="true">
+              <span class="text-[7px] uppercase tracking-wider opacity-75 line-clamp-1">${escapeHtml(t(isPassAlong ? "filter_pass" : "filter_lend"))}</span>
+              <span class="text-[10px] font-semibold leading-tight line-clamp-4">${escapeHtml(book.title)}</span>
+              ${coverImg}
             </div>
-
             <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-center gap-2.5 mb-1.5">
-                ${stampHtml}
-                <span class="text-[11px] font-medium ${statusColor}">${statusText}</span>
-                <span class="text-[11px] text-sepia">· ${escapeHtml(book.city)}</span>
-              </div>
-
-              <h3 class="font-editorial text-xl text-ink leading-snug">
-                ${escapeHtml(book.title)}
-              </h3>
-              <p class="text-xs text-sepia mt-0.5">
-                by ${escapeHtml(book.author)} · Shared by <span class="text-ink">${escapeHtml(book.owner)}</span>
-              </p>
-              <p class="text-xs text-sepia/90 mt-2 leading-relaxed">
-                “${escapeHtml(book.note)}”
-              </p>
-              <p class="text-[11px] text-sepia mt-1.5">${activityHtml(book)}</p>
+              ${stampHtml}
+              <h3 class="book-title mt-2">${escapeHtml(book.title)}</h3>
+              <p class="text-xs text-sepia mt-1">${escapeHtml(t("card_by"))} ${escapeHtml(book.author)}</p>
+              <p class="text-xs mt-2.5 text-ink"><span class="status-dot" style="background:${dotColor}"></span>${escapeHtml(statusText)}</p>
+              <p class="text-xs text-sepia mt-1">${escapeHtml(book.city)} · ${escapeHtml(t("card_shared_by"))} <span class="text-ink">${escapeHtml(book.owner)}</span></p>
             </div>
           </div>
-
-          <div class="flex sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-3 shrink-0 pt-1">
+          ${book.note ? `<p class="book-note">“${escapeHtml(book.note)}”</p>` : ""}
+          <p class="text-[11px] text-sepia mt-2.5 mb-4">${activityHtml(book)}</p>
+          <div class="book-actions">
             ${primaryAction}
-            <button data-book-action="confirm" data-book-id="${safeId}" class="text-[11px] text-sepia hover:text-ink transition-colors cursor-pointer">
-              ${t("action_confirm")}
+            <button data-book-action="share" data-book-id="${safeId}" class="book-btn-share cursor-pointer" title="${escapeHtml(t("share_card_btn"))}" aria-label="${escapeHtml(t("share_card_btn"))}: ${escapeHtml(book.title)}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg>
             </button>
+            <button data-book-action="confirm" data-book-id="${safeId}" class="book-btn-link cursor-pointer">${escapeHtml(t("action_confirm"))}</button>
           </div>
         </article>
       `;
     })
     .join("");
+  wireCoverImages(listEl);
+  loadCovers(visible);
   highlightSharedBook();
 }
 
@@ -1882,6 +2141,7 @@ window.switchFromConfirmToInviteModal = switchFromConfirmToInviteModal;
 window.setTierFilter = setTierFilter;
 window.resetFilters = resetFilters;
 window.renderBooks = renderBooks;
+window.onShelfFilterChange = onShelfFilterChange;
 window.openRequestModal = openRequestModal;
 window.toggleRequestPostalNote = toggleRequestPostalNote;
 window.submitBookRequest = submitBookRequest;
@@ -1909,6 +2169,7 @@ window.addEventListener("click", (e) => {
 
 window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("share-add-another")?.addEventListener("click", hideSharePanel);
+  document.getElementById("shelf-more-btn")?.addEventListener("click", showMoreBooks);
   // Refresh relative times ("5 minutes ago") once a minute.
   setInterval(() => renderBooks(), 60000);
   document.getElementById("books-list")?.addEventListener("click", (e) => {
@@ -1916,7 +2177,11 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!btn) return;
     if (btn.dataset.bookAction === "request") openRequestModal(btn.dataset.bookId);
     else if (btn.dataset.bookAction === "confirm") openConfirmStatusModal(btn.dataset.bookId);
+    else if (btn.dataset.bookAction === "share") shareBookFromCard(btn.dataset.bookId);
   });
+  showYouTubeLink();
+  const yearEl = document.getElementById("footer-year");
+  if (yearEl) yearEl.textContent = `© ${new Date().getFullYear()}`;
   setLanguage(currentLang);
   initCloudSync();
 });
