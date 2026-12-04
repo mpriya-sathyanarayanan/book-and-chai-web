@@ -12,6 +12,7 @@ import {
   setDoc,
   updateDoc,
   runTransaction,
+  serverTimestamp,
   onSnapshot
 } from "firebase/firestore";
 
@@ -1042,20 +1043,24 @@ async function submitBookRequest(event) {
 // Next member number from the shared counter, or null if it can't be read.
 // There is deliberately no random fallback: a made-up number could clash
 // with an existing member's ID.
+// The rules accept at most one bump every few seconds (stamped with the
+// server's clock in bumpedAt), so if two people join at once, wait and retry.
 async function getNextSequentialMemberNumber() {
-  if (db && currentUser) {
+  if (!db || !currentUser) return null;
+  const statsRef = doc(db, "artifacts", appId, "public", "data", "meta", "circle_stats");
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const statsRef = doc(db, "artifacts", appId, "public", "data", "meta", "circle_stats");
-      const nextNum = await runTransaction(db, async (tx) => {
+      return await runTransaction(db, async (tx) => {
         const snap = await tx.get(statsRef);
         const currentCount = snap.exists() ? Number(snap.data().memberCount || 0) : 0;
         const updated = currentCount + 1;
-        tx.set(statsRef, { memberCount: updated, updatedAt: Date.now() }, { merge: true });
+        tx.set(statsRef, { memberCount: updated, updatedAt: Date.now(), bumpedAt: serverTimestamp() }, { merge: true });
         return updated;
       });
-      return nextNum;
     } catch (err) {
       console.error("Member counter error:", err?.code, err?.message, err);
+      if (err?.code !== "permission-denied" || attempt === 2) break;
+      await new Promise((resolve) => setTimeout(resolve, 4000));
     }
   }
   return null;
