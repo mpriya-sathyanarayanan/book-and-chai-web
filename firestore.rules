@@ -78,14 +78,20 @@ service cloud.firestore {
     }
 
     // ---------- member directory (used to verify member IDs) ----------
-    // Create only: nobody but the admin can change an existing member's email.
+    // Publicly readable by ID, so it stores a SHA-256 of the email (emailHash),
+    // never the address. Create only: nobody but the admin can change an entry.
+    // TRANSITION: 'email' is still accepted from the previous site version;
+    // remove it once all entries are converted (phase 2).
     match /artifacts/book-and-chai-japan/public/data/member_directory/{memberId} {
       allow get: if isSignedIn();
-      allow create: if isSignedIn()
+      allow create: if isAdmin() || (isSignedIn()
         && request.resource.data.memberId == memberId
-        && request.resource.data.keys().hasOnly(['memberId', 'email', 'name', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['memberId', 'emailHash', 'email', 'name', 'createdAt'])
         && str(request.resource.data.name, 100)
-        && str(request.resource.data.email, 200);
+        && (!('emailHash' in request.resource.data)
+            || (request.resource.data.emailHash is string
+                && request.resource.data.emailHash.matches('^[0-9a-f]{64}$')))
+        && (!('email' in request.resource.data) || str(request.resource.data.email, 200)));
       allow list, update, delete: if isAdmin();
     }
 

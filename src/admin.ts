@@ -113,18 +113,23 @@ import { emailKey } from "./emailKey";
       if (memberRecordsSynced) return;
       memberRecordsSynced = true;
       let repaired = 0;
+      let hashed = 0;
       for (const m of members) {
         const memberId = m.memberId || m.id;
         try {
           const dirRef = doc(db, "artifacts", APP_ID, "public", "data", "member_directory", memberId);
-          if (!(await getDoc(dirRef)).exists()) {
+          const dirSnap = await getDoc(dirRef);
+          // Missing entries are rebuilt; entries still holding a plain email are
+          // rewritten to store only its hash (the directory is publicly readable).
+          if (!dirSnap.exists() || "email" in (dirSnap.data() || {})) {
             await setDoc(dirRef, {
               memberId,
-              email: (m.email || "").trim().toLowerCase(),
+              emailHash: m.email ? await emailKey(m.email) : "",
               name: m.name || "",
               createdAt: m.createdAt || Date.now()
             });
-            repaired++;
+            if (!dirSnap.exists()) repaired++;
+            else hashed++;
           }
         } catch (err) {
           console.error("member_directory repair error for", memberId, err);
@@ -161,8 +166,37 @@ import { emailKey } from "./emailKey";
 
       const notes = [];
       if (repaired) notes.push(`restored ${repaired} member ID${repaired > 1 ? "s" : ""}`);
+      if (hashed) notes.push(`hid ${hashed} email${hashed > 1 ? "s" : ""} in the public member directory`);
       if (released) notes.push(`freed ${released} unused email${released > 1 ? "s" : ""} so they can join again`);
       if (notes.length) showToast(`Housekeeping: ${notes.join(" and ")}.`);
+    }
+
+    // Borrower emails used to be stored on the public books. They now live only
+    // in status updates (admin-only), so clear any old values once per visit.
+    let borrowerEmailsCleared = false;
+    async function clearPublicBorrowerEmails(books) {
+      if (borrowerEmailsCleared) return;
+      borrowerEmailsCleared = true;
+      let cleared = 0;
+      for (const b of books) {
+        if (!b.borrowerEmail) continue;
+        try {
+          await updateDoc(doc(db, "artifacts", APP_ID, "public", "data", "books", String(b.id)), { borrowerEmail: "" });
+          cleared++;
+        } catch (err) {
+          console.error("borrowerEmail cleanup error for", b.id, err);
+        }
+      }
+      if (cleared) showToast(`Housekeeping: removed ${cleared} borrower email${cleared > 1 ? "s" : ""} from the public shelf.`);
+    }
+
+    // Latest borrower email for a book, from the admin-only status updates.
+    function borrowerEmailFor(book) {
+      if (book.status !== "Borrowed") return "";
+      const latest = store.confirmations
+        .filter((c) => String(c.bookId) === String(book.id) && c.actionType === "mark-borrowed")
+        .sort((a, b) => (b.confirmedAt || 0) - (a.confirmedAt || 0))[0];
+      return latest?.recipientEmail || book.borrowerEmail || "";
     }
 
     function startListeners() {
@@ -179,6 +213,7 @@ import { emailKey } from "./emailKey";
             rows.sort((a, b) => (b[sortField] || b.createdAt || 0) - (a[sortField] || a.createdAt || 0));
             store[colName] = rows;
             if (colName === "members") backfillMemberEmails(rows);
+            if (colName === "books") clearPublicBorrowerEmails(rows);
             updateKPIs();
             renderTable();
           },
@@ -343,7 +378,7 @@ import { emailKey } from "./emailKey";
                 <option value="Borrowed" ${b.status === "Borrowed" ? "selected" : ""}>Borrowed</option>
               </select>
             </td>
-            <td class="py-3 px-4 text-[#77766b]">${esc(b.borrowerEmail || "—")}</td>
+            <td class="py-3 px-4 text-[#77766b]">${esc(borrowerEmailFor(b) || "—")}</td>
             <td class="py-3 px-4 text-right whitespace-nowrap">
               <button data-delete-book="${esc(b.id)}" class="text-[#a85d43] hover:underline cursor-pointer">Delete</button>
             </td>
