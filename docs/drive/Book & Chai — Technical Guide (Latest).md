@@ -1,6 +1,6 @@
 # Book & Chai — Technical Guide (Latest)
 
-> **Last synced with main:** `5767754` (2026-12-05, after PR #15 "Admin: align the toolbar")
+> **Last synced with main:** `af9354b` (2026-12-05, after PR #17 "Share panel: remove the LINE, WhatsApp, X and Email buttons")
 > This guide is kept up to date from the code on `main`. It replaces the older
 > *Project Documentation & Architecture Guide* and the tech tab of the *Home Wiki*,
 > which describe the earlier single-file site and are kept only for history.
@@ -25,7 +25,7 @@ English and 日本語.
 - **Shelf.** It updates live and can be filtered by tier, status (Available / Requested / Borrowed) and a keyword (title, author, owner or city).
 - **Request / Waitlist.** A member requests an Available book or joins the waitlist for one that's taken. The owner and the requester get emails, and they arrange the handoff themselves: a station meetup, or Japan Post paid by the receiver (Click Post ¥185, Smart Letter ¥210, Letter Pack Light ¥430).
 - **Confirm Status.** The owner (or the current holder of a Pass Along book) marks a book Borrowed or Available. Anyone can also flag a 30-day check-in for the organizer.
-- **Share a book.** After adding a book, the member gets a share link (`…/book-and-chai-web/?book=<id>`) with Copy, LINE, WhatsApp, X, Email and the phone's share sheet. The link opens the shelf, scrolls to that book and highlights it, and shows a "Join the Circle" note.
+- **Share a book.** After adding a book, the member gets a share link (`…/book-and-chai-web/?book=<id>`) with a **Copy link** button and, where the browser supports it (most phones, Safari), a **Share…** button that opens the device's share sheet. There are no per-app buttons; members choose where to post it. The link opens the shelf, scrolls to that book and highlights it, and shows a "Join the Circle" note.
 - **Activity times on each card.** For example, "Added 3 days ago · Requested 2 hours ago". Times use the server's clock and refresh every minute.
 - **Contact form.** Error messages include a "Contact us →" link that opens the form already filled in.
 

@@ -1,6 +1,6 @@
 # ☕ Book & Chai — Circle Home Wiki (Latest)
 
-> **Last synced with main:** `5767754` (2026-12-05, after PR #15 "Admin: align the toolbar")
+> **Last synced with main:** `af9354b` (2026-12-05, after PR #17 "Share panel: remove the LINE, WhatsApp, X and Email buttons")
 > This is the current wiki. The older *Home Wiki (Notion/Confluence Template)* is kept
 > for history. For full technical detail, see **Book & Chai — Technical Guide (Latest)**
 > in *01 — Architecture & Tech Stack*.
@@ -61,7 +61,7 @@ Available again, and it becomes theirs to pass on.
 - **Firebase Firestore** stores books, members, requests and status updates. Visitors sign in anonymously behind the scenes. The **security rules** (`firestore.rules`) decide what anyone can read or change, and they're published separately with the Firebase command-line tool.
 - **EmailJS** sends the **welcome email** (with the Member ID) and the **book request email** to the owner, with a copy to the requester.
 - **Formspree** receives **Contact form** messages.
-- **Sharing:** after adding a book, a member gets a link to share on LINE, WhatsApp, X or email. Links show a title and description preview, but no image yet.
+- **Sharing:** after adding a book, a member gets a link to copy (or, on phones, a **Share…** button) and posts it wherever they like: LINE, a group chat, social media. Links show a title and description preview, but no image yet.
 
 ### Member journey
 1. **Join Circle** → fill in the form → the Member ID appears on screen and arrives by email.
@@ -125,7 +125,7 @@ These services are prepaid by the sender (no cash-on-delivery), so the receiver 
 | Move to Vite + TypeScript, automatic deploys | 🟢 DONE | Dec 2026 |
 | Organizer page (follow-ups, inactive books, member deletion) | 🟢 DONE | Dec 2026 |
 | Security review: private member emails, rules-checked updates | 🟢 DONE | 9 issues fixed, Dec 2026 |
-| Share a book (LINE / WhatsApp / X / email links) | 🟢 DONE | PR #13, Dec 2026 |
+| Share a book (copy link, phone share menu) | 🟢 DONE | PR #13; simplified in PR #17, Dec 2026 |
 | First 15 vouched members across Kanto & Kansai | 🟡 IN PROGRESS | Share invite link in local reader circles; share book links to grow the circle |
 | Book & Chai logo + link-preview image | ⚪ PLANNED | Needed for the `og:image` preview (1200×630) |
 | Share button on every book card | ⚪ PLANNED | Today sharing appears only right after adding a book |
