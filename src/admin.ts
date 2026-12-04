@@ -199,6 +199,16 @@ import { emailKey } from "./emailKey";
       return latest?.recipientEmail || book.borrowerEmail || "";
     }
 
+    const ACTIVITY_LABELS = { listed: "Added", requested: "Requested", waitlisted: "Waitlist joined", borrowed: "Handed over", available: "Available again" };
+    // Most recent activity on a book (falls back to when it was added).
+    function lastActivityCell(b) {
+      const ms = b.lastEventAt?.toMillis ? b.lastEventAt.toMillis() : b.lastEventAt?.seconds ? b.lastEventAt.seconds * 1000 : null;
+      if (b.lastEvent && ms) {
+        return `<div class="text-[#202b27]">${esc(ACTIVITY_LABELS[b.lastEvent] || b.lastEvent)}</div><div class="text-[11px]">${fmtDate(ms)}</div>`;
+      }
+      return `<div>Added</div><div class="text-[11px]">${fmtDate(b.createdAt)}</div>`;
+    }
+
     function startListeners() {
       stopListeners();
       const base = ["artifacts", APP_ID, "public", "data"];
@@ -361,6 +371,7 @@ import { emailKey } from "./emailKey";
             <th class="py-3 px-4">City</th>
             <th class="py-3 px-4">Status</th>
             <th class="py-3 px-4">Borrower Email</th>
+            <th class="py-3 px-4">Last Activity</th>
             <th class="py-3 px-4 text-right">Actions</th>
           </tr>`;
         const rows = filterRows(store.books);
@@ -386,6 +397,7 @@ import { emailKey } from "./emailKey";
               </select>
             </td>
             <td class="py-3 px-4 text-[#77766b]">${esc(borrowerEmailFor(b) || "—")}</td>
+            <td class="py-3 px-4 text-[#77766b] whitespace-nowrap">${lastActivityCell(b)}</td>
             <td class="py-3 px-4 text-right whitespace-nowrap">
               <button data-delete-book="${esc(b.id)}" class="text-[#a85d43] hover:underline cursor-pointer">Delete</button>
             </td>

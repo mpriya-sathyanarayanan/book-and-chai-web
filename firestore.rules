@@ -40,6 +40,15 @@ service cloud.firestore {
         || (from == 'Borrowed' && to == 'Available');
     }
 
+    // Activity stamp on books: lastEventAt must be the server's clock, and
+    // lastEvent must name a real action (shown as "Requested 2 hours ago").
+    function validActivity(newData, oldData, allowed) {
+      return (!('lastEventAt' in newData)
+              || ('lastEventAt' in oldData && newData.lastEventAt == oldData.lastEventAt)
+              || newData.lastEventAt == request.time)
+        && (!('lastEvent' in newData) || newData.lastEvent in allowed);
+    }
+
     // Books are public, so they must never carry a borrower's email.
     function noBorrowerEmail(data) {
       return !('borrowerEmail' in data) || data.borrowerEmail == '';
@@ -72,7 +81,9 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && request.resource.data.keys().hasOnly([
              'id', 'title', 'author', 'tier', 'genre', 'city', 'owner', 'ownerEmail',
-             'ownerMemberId', 'borrowerEmail', 'status', 'coverBg', 'note', 'createdAt'])
+             'ownerMemberId', 'borrowerEmail', 'status', 'coverBg', 'note', 'createdAt',
+             'lastEvent', 'lastEventAt'])
+        && validActivity(request.resource.data, {}, ['listed'])
         && request.resource.data.status == 'Available'
         && request.resource.data.tier in ['pass-along', 'lend']
         && str(request.resource.data.title, 200)
@@ -86,7 +97,10 @@ service cloud.firestore {
       // (marking it Available again), and the new owner must be a real member.
       allow update: if isAdmin() || (isSignedIn()
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['status', 'owner', 'ownerEmail', 'ownerMemberId', 'borrowerEmail'])
+             .hasOnly(['status', 'owner', 'ownerEmail', 'ownerMemberId', 'borrowerEmail',
+                       'lastEvent', 'lastEventAt'])
+        && validActivity(request.resource.data, resource.data,
+                         ['listed', 'requested', 'waitlisted', 'borrowed', 'available'])
         && validStatus(request.resource.data.status)
         && validMove(resource.data.status, request.resource.data.status)
         && noBorrowerEmail(request.resource.data)
