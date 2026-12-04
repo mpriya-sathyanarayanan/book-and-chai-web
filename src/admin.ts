@@ -200,13 +200,29 @@ import { emailKey } from "./emailKey";
     }
 
     const ACTIVITY_LABELS = { listed: "Added", requested: "Requested", waitlisted: "Waitlist joined", borrowed: "Handed over", available: "Available again" };
-    // Most recent activity on a book (falls back to when it was added).
-    function lastActivityCell(b) {
+    // Books with no activity for this long are flagged so the organizer can
+    // check the owner still has them.
+    const INACTIVE_DAYS = 60;
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    // When the book last had activity (falls back to when it was added).
+    function lastActivityMs(b) {
       const ms = b.lastEventAt?.toMillis ? b.lastEventAt.toMillis() : b.lastEventAt?.seconds ? b.lastEventAt.seconds * 1000 : null;
-      if (b.lastEvent && ms) {
-        return `<div class="text-[#202b27]">${esc(ACTIVITY_LABELS[b.lastEvent] || b.lastEvent)}</div><div class="text-[11px]">${fmtDate(ms)}</div>`;
-      }
-      return `<div>Added</div><div class="text-[11px]">${fmtDate(b.createdAt)}</div>`;
+      return b.lastEvent && ms ? ms : Number(b.createdAt) || null;
+    }
+    const daysSinceActivity = (b) => {
+      const ms = lastActivityMs(b);
+      return ms ? Math.floor((Date.now() - ms) / DAY_MS) : null;
+    };
+    const isInactive = (b) => (daysSinceActivity(b) ?? 0) >= INACTIVE_DAYS;
+
+    function lastActivityCell(b) {
+      const ms = lastActivityMs(b);
+      const label = b.lastEvent && b.lastEventAt ? ACTIVITY_LABELS[b.lastEvent] || b.lastEvent : "Added";
+      const badge = isInactive(b)
+        ? `<span class="mt-1 inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#a85d43]/10 text-[#a85d43] border border-[#a85d43]/30" title="Nothing has happened with this book for ${INACTIVE_DAYS}+ days. Check with the owner that it's still available, then update or remove it.">Inactive ${daysSinceActivity(b)} days</span>`
+        : "";
+      return `<div class="text-[#202b27]">${esc(label)}</div><div class="text-[11px]">${fmtDate(ms)}</div>${badge}`;
     }
 
     function startListeners() {
@@ -258,6 +274,9 @@ import { emailKey } from "./emailKey";
     function rowsFor(tab) {
       if (tab === "deletions") return deletedBooks();
       if (tab === "deletedMembers") return deletedMembers();
+      if (tab === "books" && document.getElementById("inactive-filter").checked) {
+        return store.books.filter(isInactive);
+      }
       if (tab === "confirmations" && document.getElementById("followup-filter").checked) {
         return store.confirmations.filter(flaggedForFollowUp);
       }
@@ -279,6 +298,10 @@ import { emailKey } from "./emailKey";
       set("kpi-books-out", store.books.filter((b) => b.status !== "Available").length);
       set("kpi-books-deleted", delBooks);
       const orphans = store.books.filter(hasNoActiveOwner).length;
+      const inactive = store.books.filter(isInactive).length;
+      const inactiveEl = document.getElementById("kpi-books-inactive");
+      inactiveEl.textContent = inactive ? `${inactive} inactive for ${INACTIVE_DAYS}+ days →` : "";
+      inactiveEl.classList.toggle("hidden", inactive === 0);
       const orphanEl = document.getElementById("kpi-books-orphaned");
       orphanEl.textContent = orphans ? `${orphans} need${orphans === 1 ? "s" : ""} attention: owner removed →` : "";
       orphanEl.classList.toggle("hidden", orphans === 0);
@@ -553,7 +576,7 @@ import { emailKey } from "./emailKey";
 
     const TAB_DESCRIPTIONS = {
       members: "Everyone currently in the circle. Deleting a member removes their ID and lets their email join again.",
-      books: "Books on the public shelf. Change a book's status or remove a listing.",
+      books: "Books on the public shelf. Change a book's status or remove a listing. Books with no activity for 60+ days are marked Inactive.",
       requests: "Borrow requests and waitlist entries sent by members.",
       confirmations: "Status updates from members: handoffs, returns and check-in flags that need follow-up.",
       deletions: "Books removed from the shelf by the organizer, newest first.",
@@ -566,6 +589,9 @@ import { emailKey } from "./emailKey";
       const wrap = document.getElementById("followup-filter-wrap");
       wrap.classList.toggle("hidden", tab !== "confirmations");
       wrap.classList.toggle("flex", tab === "confirmations");
+      const inactiveWrap = document.getElementById("inactive-filter-wrap");
+      inactiveWrap.classList.toggle("hidden", tab !== "books");
+      inactiveWrap.classList.toggle("flex", tab === "books");
       document.getElementById("tab-description").textContent = TAB_DESCRIPTIONS[tab] || "";
       renderTable();
     }
@@ -576,8 +602,16 @@ import { emailKey } from "./emailKey";
       document.getElementById("tab-description").scrollIntoView({ behavior: "smooth", block: "start" });
     });
     document.getElementById("followup-filter").addEventListener("change", renderTable);
+    document.getElementById("inactive-filter").addEventListener("change", renderTable);
+    document.getElementById("kpi-books-inactive").addEventListener("click", () => {
+      document.getElementById("admin-search").value = "";
+      document.getElementById("inactive-filter").checked = true;
+      switchTab("books");
+      document.getElementById("tab-description").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
     document.getElementById("kpi-books-orphaned").addEventListener("click", () => {
       document.getElementById("admin-search").value = "";
+      document.getElementById("inactive-filter").checked = false;
       switchTab("books");
       document.getElementById("tab-description").scrollIntoView({ behavior: "smooth", block: "start" });
     });

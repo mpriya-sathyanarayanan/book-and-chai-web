@@ -63,6 +63,7 @@
         <p class="mt-1"><span id="kpi-books" class="font-editorial text-4xl text-[#1d352d]">0</span> <span class="text-xs text-[#77766b]">listed</span></p>
         <p class="text-[11px] text-[#77766b] mt-1.5"><span id="kpi-available">0</span> available · <span id="kpi-books-out">0</span> requested or borrowed</p>
         <p class="text-[11px] text-[#77766b]"><span id="kpi-books-total">0</span> added in total · <span id="kpi-books-deleted">0</span> removed</p>
+        <button id="kpi-books-inactive" type="button" class="hidden block text-[11px] text-[#a85d43] font-semibold mt-1 hover:underline cursor-pointer"></button>
         <button id="kpi-books-orphaned" type="button" class="hidden block text-[11px] text-[#a85d43] font-semibold mt-1 hover:underline cursor-pointer"></button>
       </div>
       <div class="bc-card p-5">
@@ -100,6 +101,9 @@
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <p id="tab-description" class="text-xs text-[#77766b]"></p>
         <div class="flex flex-wrap items-center gap-2 md:justify-end">
+          <label id="inactive-filter-wrap" class="hidden items-center gap-1.5 text-xs text-[#a85d43] font-medium whitespace-nowrap cursor-pointer mr-1">
+            <input id="inactive-filter" type="checkbox" class="accent-[#a85d43]" /> Inactive 60+ days only
+          </label>
           <label id="followup-filter-wrap" class="hidden items-center gap-1.5 text-xs text-[#a85d43] font-medium whitespace-nowrap cursor-pointer mr-1">
             <input id="followup-filter" type="checkbox" class="accent-[#a85d43]" /> Follow-ups only
           </label>
