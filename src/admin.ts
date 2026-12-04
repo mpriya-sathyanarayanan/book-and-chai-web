@@ -156,18 +156,60 @@ import { emailKey } from "./emailKey";
       unsubscribers = [];
     }
 
-    function updateKPIs() {
-      document.getElementById("kpi-members").textContent = store.members.length;
-      document.getElementById("kpi-books").textContent = store.books.length;
-      document.getElementById("kpi-available").textContent = store.books.filter((b) => b.status === "Available").length;
-      document.getElementById("kpi-requests").textContent = store.requests.length;
-      document.getElementById("kpi-confirmations").textContent = store.confirmations.length;
+    // The deletions collection holds both deleted books (no kind) and deleted members (kind: "member").
+    const deletedBooks = () => store.deletions.filter((d) => d.kind !== "member");
+    const deletedMembers = () => store.deletions.filter((d) => d.kind === "member");
+    const flaggedForFollowUp = (c) => c.actionType === "checkin_flag" || Boolean(c.followUpRequired);
+    const openFollowUps = () => store.confirmations.filter((c) => flaggedForFollowUp(c) && !c.followUpResolved);
 
-      document.getElementById("count-members").textContent = store.members.length;
-      document.getElementById("count-books").textContent = store.books.length;
-      document.getElementById("count-requests").textContent = store.requests.length;
-      document.getElementById("count-confirmations").textContent = store.confirmations.length;
-      document.getElementById("count-deletions").textContent = store.deletions.length;
+    function rowsFor(tab) {
+      if (tab === "deletions") return deletedBooks();
+      if (tab === "deletedMembers") return deletedMembers();
+      if (tab === "confirmations" && document.getElementById("followup-filter").checked) {
+        return store.confirmations.filter(flaggedForFollowUp);
+      }
+      return store[tab] || [];
+    }
+
+    function updateKPIs() {
+      const set = (id, v) => (document.getElementById(id).textContent = v);
+      const delMembers = deletedMembers().length;
+      const delBooks = deletedBooks().length;
+      const followUps = openFollowUps().length;
+
+      set("kpi-members-total", store.members.length + delMembers);
+      set("kpi-members", store.members.length);
+      set("kpi-members-deleted", delMembers);
+      set("kpi-books-total", store.books.length + delBooks);
+      set("kpi-books", store.books.length);
+      set("kpi-available", store.books.filter((b) => b.status === "Available").length);
+      set("kpi-books-deleted", delBooks);
+      set("kpi-requests", store.requests.length);
+      set("kpi-confirmations", store.confirmations.length);
+      set("kpi-followups", followUps);
+
+      set("count-members", store.members.length);
+      set("count-books", store.books.length);
+      set("count-requests", store.requests.length);
+      set("count-confirmations", store.confirmations.length);
+      set("count-deletions", delBooks);
+      set("count-deleted-members", delMembers);
+
+      renderFollowUpPanel();
+    }
+
+    function renderFollowUpPanel() {
+      const items = openFollowUps();
+      document.getElementById("followup-panel").classList.toggle("hidden", items.length === 0);
+      document.getElementById("followup-count").textContent = items.length;
+      document.getElementById("followup-list").innerHTML = items.map((c) => `
+        <li class="py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="font-medium text-[#1d352d]">${esc(c.bookTitle)}</span>
+            <span class="text-[#77766b]"> · status shown: ${esc(c.newStatus || "—")} · flagged by ${esc(c.verifiedByEmail || "—")} (${esc(c.memberId || "")}) · ${fmtDate(c.confirmedAt)}</span>
+          </div>
+          <button data-resolve-followup="${esc(c.id)}" class="bc-btn-outline px-2.5 py-1 text-[11px] font-medium cursor-pointer">Mark resolved</button>
+        </li>`).join("");
     }
 
     function renderTable() {
@@ -297,13 +339,15 @@ import { emailKey } from "./emailKey";
             <th class="py-3 px-4">Follow Up</th>
             <th class="py-3 px-4">Confirmed At</th>
           </tr>`;
-        const rows = filterRows(store.confirmations);
+        const rows = filterRows(rowsFor("confirmations"));
         empty.classList.toggle("hidden", rows.length > 0);
         body.innerHTML = rows.map((c) => {
-          const needsFollowUp = c.actionType === "checkin_flag" || Boolean(c.followUpRequired);
-          const followUpCell = needsFollowUp
-            ? `<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#a85d43]/12 text-[#a85d43] border border-[#a85d43]/30">Follow up</span>`
-            : `<span class="text-[#77766b]">—</span>`;
+          const followUpCell = !flaggedForFollowUp(c)
+            ? `<span class="text-[#77766b]">—</span>`
+            : c.followUpResolved
+            ? `<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#29483d]/10 text-[#29483d] border border-[#29483d]/25" title="Resolved ${esc(fmtDate(c.resolvedAt))}">Resolved</span>`
+            : `<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#a85d43]/12 text-[#a85d43] border border-[#a85d43]/30">Follow up</span>
+               <button data-resolve-followup="${esc(c.id)}" class="ml-1.5 text-[11px] text-[#29483d] hover:underline cursor-pointer">Resolve</button>`;
           return `
           <tr class="hover:bg-[#f7f4ec]/70">
             <td class="py-3 px-4 font-medium">${esc(c.bookTitle)}</td>
@@ -325,7 +369,7 @@ import { emailKey } from "./emailKey";
             <th class="py-3 px-4">Source</th>
             <th class="py-3 px-4">Deleted At</th>
           </tr>`;
-        const rows = filterRows(store.deletions);
+        const rows = filterRows(deletedBooks());
         empty.classList.toggle("hidden", rows.length > 0);
         body.innerHTML = rows.map((d) => `
           <tr class="hover:bg-[#f7f4ec]/70">
@@ -340,6 +384,28 @@ import { emailKey } from "./emailKey";
             </td>
             <td class="py-3 px-4 whitespace-nowrap">${esc(d.lastStatus || "—")}</td>
             <td class="py-3 px-4 text-[#77766b] whitespace-nowrap">${esc(d.deletedVia || "Admin Dashboard")}</td>
+            <td class="py-3 px-4 text-[#77766b] whitespace-nowrap">${fmtDate(d.deletedAt)}</td>
+          </tr>
+        `).join("");
+      } else if (activeTab === "deletedMembers") {
+        head.innerHTML = `
+          <tr>
+            <th class="py-3 px-4">Member ID</th>
+            <th class="py-3 px-4">Name</th>
+            <th class="py-3 px-4">Email</th>
+            <th class="py-3 px-4">City</th>
+            <th class="py-3 px-4">Joined</th>
+            <th class="py-3 px-4">Deleted At</th>
+          </tr>`;
+        const rows = filterRows(deletedMembers());
+        empty.classList.toggle("hidden", rows.length > 0);
+        body.innerHTML = rows.map((d) => `
+          <tr class="hover:bg-[#f7f4ec]/70">
+            <td class="py-3 px-4 font-semibold text-[#a85d43] whitespace-nowrap">${esc(d.memberId)}</td>
+            <td class="py-3 px-4 font-medium">${esc(d.name || "—")}</td>
+            <td class="py-3 px-4">${esc(d.email || "—")}</td>
+            <td class="py-3 px-4">${esc(d.city || "—")}</td>
+            <td class="py-3 px-4 text-[#77766b] whitespace-nowrap">${fmtDate(d.joinedAt)}</td>
             <td class="py-3 px-4 text-[#77766b] whitespace-nowrap">${fmtDate(d.deletedAt)}</td>
           </tr>
         `).join("");
@@ -360,6 +426,46 @@ import { emailKey } from "./emailKey";
       }
     });
 
+    document.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-resolve-followup]");
+      if (!btn) return;
+      btn.disabled = true;
+      try {
+        await updateDoc(doc(db, "artifacts", APP_ID, "public", "data", "confirmations", btn.dataset.resolveFollowup), {
+          followUpResolved: true,
+          resolvedAt: Date.now(),
+          resolvedBy: ADMIN_EMAIL
+        });
+        showToast("Follow-up marked resolved.");
+      } catch (err) {
+        btn.disabled = false;
+        showToast(`Failed to resolve follow-up: ${err.message}`);
+      }
+    });
+
+    function switchTab(tab) {
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+      activeTab = tab;
+      const wrap = document.getElementById("followup-filter-wrap");
+      wrap.classList.toggle("hidden", tab !== "confirmations");
+      wrap.classList.toggle("flex", tab === "confirmations");
+      renderTable();
+    }
+
+    document.getElementById("kpi-followups-btn").addEventListener("click", () => {
+      document.getElementById("followup-filter").checked = true;
+      switchTab("confirmations");
+    });
+    document.getElementById("followup-filter").addEventListener("change", renderTable);
+
+    document.getElementById("refresh-btn").addEventListener("click", () => {
+      const icon = document.getElementById("refresh-icon");
+      icon.classList.add("animate-spin");
+      startListeners(); // stops the old listeners and reloads every collection
+      setTimeout(() => icon.classList.remove("animate-spin"), 800);
+      showToast("Data refreshed from the database.");
+    });
+
     document.getElementById("table-body").addEventListener("click", async (e) => {
       const btn = e.target.closest("[data-delete-member]");
       if (!btn) return;
@@ -368,6 +474,18 @@ import { emailKey } from "./emailKey";
       const label = member?.name ? `${member.name} (${memberId})` : memberId;
       if (!confirm(`Delete member ${label} permanently? Their member ID will stop working for listing or requesting books.`)) return;
       try {
+        const nowTs = Date.now();
+        await setDoc(doc(db, "artifacts", APP_ID, "public", "data", "deletions", `${nowTs}_${memberId}`), {
+          kind: "member",
+          memberId,
+          name: member?.name || "",
+          email: member?.email || "",
+          city: member?.city || "",
+          joinedAt: member?.createdAt || null,
+          deletedVia: "Admin Dashboard",
+          deletedBy: ADMIN_EMAIL,
+          deletedAt: nowTs
+        });
         await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "member_directory", memberId));
         await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "members", memberId));
         if (member?.email) {
@@ -412,18 +530,13 @@ import { emailKey } from "./emailKey";
     });
 
     document.querySelectorAll(".tab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        activeTab = btn.dataset.tab;
-        renderTable();
-      });
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
 
     document.getElementById("admin-search").addEventListener("input", renderTable);
 
     document.getElementById("export-csv-btn").addEventListener("click", () => {
-      const rows = store[activeTab] || [];
+      const rows = rowsFor(activeTab);
       if (!rows.length) {
         showToast("Nothing to export in this tab.");
         return;
