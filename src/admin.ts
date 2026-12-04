@@ -240,6 +240,8 @@ import { emailKey } from "./emailKey";
     // The deletions collection holds both deleted books (no kind) and deleted members (kind: "member").
     const deletedBooks = () => store.deletions.filter((d) => d.kind !== "member");
     const deletedMembers = () => store.deletions.filter((d) => d.kind === "member");
+    // A book whose owner is no longer an active member can't be updated from the site.
+    const hasNoActiveOwner = (b) => !store.members.some((m) => (m.memberId || m.id) === b.ownerMemberId);
     const flaggedForFollowUp = (c) => c.actionType === "checkin_flag" || Boolean(c.followUpRequired);
     const openFollowUps = () => store.confirmations.filter((c) => flaggedForFollowUp(c) && !c.followUpResolved);
 
@@ -266,6 +268,10 @@ import { emailKey } from "./emailKey";
       set("kpi-available", store.books.filter((b) => b.status === "Available").length);
       set("kpi-books-out", store.books.filter((b) => b.status !== "Available").length);
       set("kpi-books-deleted", delBooks);
+      const orphans = store.books.filter(hasNoActiveOwner).length;
+      const orphanEl = document.getElementById("kpi-books-orphaned");
+      orphanEl.textContent = orphans ? `${orphans} need${orphans === 1 ? "s" : ""} attention: owner removed →` : "";
+      orphanEl.classList.toggle("hidden", orphans === 0);
       set("kpi-requests", store.requests.length);
       set("kpi-confirmations", store.confirmations.length);
       set("kpi-followups", followUps);
@@ -367,7 +373,8 @@ import { emailKey } from "./emailKey";
             </td>
             <td class="py-3 px-4 whitespace-nowrap">${b.tier === "pass-along" ? "Pass Along" : "Lend · 30d"}</td>
             <td class="py-3 px-4">
-              <div>${esc(b.owner)} <span class="text-[11px] text-[#77766b]">(${esc(b.ownerMemberId || "")})</span></div>
+              <div>${esc(b.owner)} <span class="text-[11px] text-[#77766b]">(${esc(b.ownerMemberId || "")})</span>
+                ${hasNoActiveOwner(b) ? `<span class="ml-1 inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#a85d43]/10 text-[#a85d43] border border-[#a85d43]/30" title="This owner is no longer a member, so nobody can update this book from the site. Change its status here or delete it.">Owner removed</span>` : ""}</div>
               <div class="text-[11px] text-[#77766b]">${esc(b.ownerEmail)}</div>
             </td>
             <td class="py-3 px-4">${esc(b.city)}</td>
@@ -557,6 +564,11 @@ import { emailKey } from "./emailKey";
       document.getElementById("tab-description").scrollIntoView({ behavior: "smooth", block: "start" });
     });
     document.getElementById("followup-filter").addEventListener("change", renderTable);
+    document.getElementById("kpi-books-orphaned").addEventListener("click", () => {
+      document.getElementById("admin-search").value = "";
+      switchTab("books");
+      document.getElementById("tab-description").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
 
     // Full reload like a hard refresh: a unique ?r= makes the browser fetch the
     // latest page instead of a cached copy (assets are content-hashed, so they
@@ -574,7 +586,17 @@ import { emailKey } from "./emailKey";
       const memberId = btn.dataset.deleteMember;
       const member = store.members.find((m) => String(m.id) === String(memberId));
       const label = member?.name ? `${member.name} (${memberId})` : memberId;
-      if (!confirm(`Delete member ${label} permanently? Their member ID will stop working for listing or requesting books.`)) return;
+      const ownedBooks = store.books.filter((b) => b.ownerMemberId === memberId);
+      const booksNote = ownedBooks.length
+        ? `\n\nThey own ${ownedBooks.length} book${ownedBooks.length > 1 ? "s" : ""} on the shelf: ${ownedBooks.map((b) => `"${b.title}"`).join(", ")}.`
+        : "";
+      if (!confirm(`Delete member ${label} permanently? Their member ID will stop working for listing or requesting books.${booksNote}`)) return;
+      // Without an active owner, nobody can update these books from the site.
+      const removeBooks = ownedBooks.length > 0 && confirm(
+        `Also remove ${label}'s ${ownedBooks.length} book${ownedBooks.length > 1 ? "s" : ""} from the shelf?\n\n` +
+        `OK = remove them (logged in Deleted Books).\n` +
+        `Cancel = keep them; they'll be marked "Owner removed" in the Books tab so you can update or delete them later.`
+      );
       try {
         const nowTs = Date.now();
         await setDoc(doc(db, "artifacts", APP_ID, "public", "data", "deletions", `${nowTs}_${memberId}`), {
@@ -594,37 +616,55 @@ import { emailKey } from "./emailKey";
           // Free the email so this person can join again later.
           await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "member_emails", await emailKey(member.email)));
         }
-        showToast(`Member ${memberId} deleted.`);
+        let removed = 0;
+        if (removeBooks) {
+          for (const b of ownedBooks) {
+            try {
+              await deleteBookWithLog(b, `Owner ${memberId} deleted`);
+              removed++;
+            } catch (err) {
+              console.error("Book removal error for", b.id, err);
+            }
+          }
+        }
+        showToast(
+          `Member ${memberId} deleted.` +
+          (removeBooks ? ` Removed ${removed} of ${ownedBooks.length} book${ownedBooks.length > 1 ? "s" : ""}.` : "") +
+          (!removeBooks && ownedBooks.length ? ` Their books are marked "Owner removed" in the Books tab.` : "")
+        );
       } catch (err) {
         showToast(`Failed to delete member: ${err.message}`);
       }
     });
 
+    // Remove a book from the shelf and record it in Deleted Books.
+    async function deleteBookWithLog(bookObj, via = "Admin Dashboard") {
+      const bookId = String(bookObj.id);
+      const nowTs = Date.now();
+      await setDoc(doc(db, "artifacts", APP_ID, "public", "data", "deletions", `${nowTs}_${bookId}`), {
+        bookId,
+        title: bookObj.title || "Unknown Title",
+        author: bookObj.author || "",
+        tier: bookObj.tier || "",
+        owner: bookObj.owner || "",
+        ownerEmail: bookObj.ownerEmail || "",
+        ownerMemberId: bookObj.ownerMemberId || "",
+        lastStatus: bookObj.status || "",
+        deletedVia: via,
+        deletedBy: ADMIN_EMAIL,
+        deletedAt: nowTs
+      });
+      await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "books", bookId));
+    }
+
     document.getElementById("table-body").addEventListener("click", async (e) => {
       const btn = e.target.closest("[data-delete-book]");
       if (!btn) return;
-      const bookId = btn.dataset.deleteBook;
-      const bookObj = store.books.find((b) => String(b.id) === String(bookId));
+      const bookObj = store.books.find((b) => String(b.id) === String(btn.dataset.deleteBook));
+      if (!bookObj) return;
       if (!confirm("Delete this book from the public shelf permanently? A deletion audit entry will be recorded.")) return;
       try {
-        const nowTs = Date.now();
-        const delId = `${nowTs}_${String(bookId)}`;
-        const delRef = doc(db, "artifacts", APP_ID, "public", "data", "deletions", delId);
-        await setDoc(delRef, {
-          bookId: String(bookId),
-          title: bookObj?.title || "Unknown Title",
-          author: bookObj?.author || "",
-          tier: bookObj?.tier || "",
-          owner: bookObj?.owner || "",
-          ownerEmail: bookObj?.ownerEmail || "",
-          ownerMemberId: bookObj?.ownerMemberId || "",
-          lastStatus: bookObj?.status || "",
-          deletedVia: "Admin Dashboard",
-          deletedBy: ADMIN_EMAIL,
-          deletedAt: nowTs
-        });
-        const ref = doc(db, "artifacts", APP_ID, "public", "data", "books", bookId);
-        await deleteDoc(ref);
+        await deleteBookWithLog(bookObj);
         showToast("Book deleted and logged in Deleted Books.");
       } catch (err) {
         showToast(`Failed to delete book: ${err.message}`);
