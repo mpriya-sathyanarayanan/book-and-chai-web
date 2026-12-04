@@ -408,10 +408,14 @@
 
       <div id="add-shared-box" class="hidden mt-5 p-4 bg-white border border-forest/30 rounded-sm">
         <p class="text-sm font-semibold text-forest"><span id="add-shared-title"></span></p>
-        <p data-i18n="share_invite" class="text-xs text-sepia mt-1 leading-relaxed">Help the circle grow: copy this message and post it wherever you like. The link opens straight to your book.</p>
+        <p data-i18n="share_invite" class="text-xs text-sepia mt-1 leading-relaxed">Help the circle grow: share your book with friends who love English books. The link opens straight to it.</p>
 
-        <textarea id="add-share-message" readonly rows="4" class="mt-3 w-full px-3 py-2 rounded-sm border border-hairline bg-cream text-[11px] leading-relaxed text-ink resize-none focus:outline-none"></textarea>
-        <button type="button" id="share-copy-btn" data-i18n="share_copy" class="mt-2 w-full px-3 py-2.5 rounded-sm bg-ink text-cream text-xs font-medium hover:opacity-90 cursor-pointer">Copy message</button>
+        <div class="mt-3 flex items-center gap-2">
+          <input id="add-share-url" type="text" readonly class="flex-1 min-w-0 px-3 py-2 rounded-sm border border-hairline bg-cream text-[11px] text-ink" />
+          <button type="button" id="share-copy-btn" data-i18n="share_copy" class="shrink-0 px-3 py-2 rounded-sm border border-hairline text-xs font-medium text-ink hover:border-ink cursor-pointer">Copy link</button>
+        </div>
+
+        <button type="button" id="share-native-btn" data-i18n="share_native" class="hidden mt-3 w-full px-3 py-2 rounded-sm bg-ink text-cream text-xs font-medium cursor-pointer">Share…</button>
 
         <div class="mt-4 pt-3 border-t border-hairline flex items-center justify-between">
           <button type="button" id="share-add-another" data-i18n="share_add_another" class="text-xs font-medium text-terracotta underline underline-offset-4 cursor-pointer">Add another book</button>

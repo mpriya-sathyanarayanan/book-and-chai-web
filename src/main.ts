@@ -376,12 +376,13 @@ const I18N = {
     err_offline: "You seem to be offline. Please check your internet connection and try again.",
     act_just_now: "just now",
     share_published: "“{title}” is now on the shelf.",
-    share_invite: "Help the circle grow: copy this message and post it wherever you like. The link opens straight to your book.",
+    share_invite: "Help the circle grow: share your book with friends who love English books. The link opens straight to it.",
     share_text: "I just shared “{title}” on Book & Chai, an English book-sharing circle across Japan. Take a look:",
-    share_copy: "Copy message",
-    share_copied: "Copied ✓",
+    share_copy: "Copy link",
+    share_native: "Share…",
     share_add_another: "Add another book",
     share_done: "Done",
+    share_copied_title: "Link copied",
     share_banner: "A friend shared “{title}” (from {owner}) with you. Book & Chai is a small circle of readers sharing English books across Japan. Members can borrow books like this one.",
     share_banner_join: "Join the Circle →",
     act_listed: "Added",
@@ -581,12 +582,13 @@ const I18N = {
     err_offline: "オフラインのようです。インターネット接続を確認してから、もう一度お試しください。",
     act_just_now: "たった今",
     share_published: "「{title}」を本棚に追加しました。",
-    share_invite: "サークルを広げましょう。このメッセージをコピーして、好きな場所に投稿してください。リンクからこの本を直接見られます。",
+    share_invite: "サークルを広げましょう。英語の本が好きな友だちにシェアしてください。リンクからこの本を直接見られます。",
     share_text: "日本全国の英語本シェアサークル「Book & Chai」に「{title}」を登録しました。ぜひ見てみてください：",
-    share_copy: "メッセージをコピー",
-    share_copied: "コピーしました ✓",
+    share_copy: "リンクをコピー",
+    share_native: "シェア…",
     share_add_another: "別の本を追加",
     share_done: "閉じる",
+    share_copied_title: "リンクをコピーしました",
     share_banner: "友だちが「{title}」（{owner} さん）をシェアしてくれました。Book & Chai は、日本全国で英語の本をシェアする小さな読書サークルです。メンバーはこのような本を借りられます。",
     share_banner_join: "サークルに参加 →",
     act_listed: "追加",
@@ -1582,16 +1584,12 @@ function showSharePanel(bookId, title) {
   document.getElementById("add-book-form").classList.add("hidden");
   document.getElementById("add-shared-box").classList.remove("hidden");
   document.getElementById("add-shared-title").textContent = fillTemplate(t("share_published"), { title });
-  const message = `${text}\n${url}`;
-  document.getElementById("add-share-message").value = message;
+  document.getElementById("add-share-url").value = url;
 
-  const copyBtn = document.getElementById("share-copy-btn");
-  copyBtn.textContent = t("share_copy");
-  copyBtn.onclick = async () => {
-    await copyText(message);
-    copyBtn.textContent = t("share_copied");
-    setTimeout(() => { copyBtn.textContent = t("share_copy"); }, 2000);
-  };
+  const nativeBtn = document.getElementById("share-native-btn");
+  nativeBtn.classList.toggle("hidden", typeof navigator.share !== "function");
+  nativeBtn.onclick = () => navigator.share({ title: "Book & Chai", text, url }).catch(() => {});
+  document.getElementById("share-copy-btn").onclick = () => copyText(url);
 }
 
 function hideSharePanel() {
@@ -1610,6 +1608,7 @@ async function copyText(text) {
     document.execCommand("copy");
     tmp.remove();
   }
+  showToast(t("share_copied_title"), text);
 }
 
 // Someone opened a shared link (?book=ID): once the shelf loads, scroll to
