@@ -1,0 +1,132 @@
+# ☕ Book & Chai — Circle Home Wiki (Latest)
+
+> **Last synced with main:** `c89bf13` (2026-12-04, after PR #13 "Share a book")
+> This is the current wiki. The older *Home Wiki (Notion/Confluence Template)* is kept
+> for history. For full technical detail, see **Book & Chai — Technical Guide (Latest)**
+> in *01 — Architecture & Tech Stack*.
+
+**Status:** 🟢 LIVE · **Scope:** Nationwide across Japan · **Shared with:** bookandchai.circle@gmail.com
+
+## 📌 Quick Links & Dashboards
+
+| Resource | Link / Identifier | Purpose |
+|---|---|---|
+| Live website | https://mpriya-sathyanarayanan.github.io/book-and-chai-web/ | Public bookshelf, Join Circle, requests, status updates |
+| Organizer page | https://mpriya-sathyanarayanan.github.io/book-and-chai-web/admin.html | Members, books, requests, follow-ups (Google sign-in as the circle account) |
+| GitHub repo | https://github.com/mpriya-sathyanarayanan/book-and-chai-web | Source code (Vite + TypeScript); every merge to `main` deploys automatically |
+| Firebase console | https://console.firebase.google.com (project `book-and-chai`) | Firestore database, sign-in, security rules |
+| EmailJS dashboard | https://dashboard.emailjs.com | Welcome emails and book request emails (200/month free) |
+| Formspree inbox | https://formspree.io | Contact form messages (other form logs are optional and off by default) |
+| Circle Gmail | bookandchai.circle@gmail.com | Central inbox with Book&Chai labels; also the only admin account |
+| Instagram | @bookandchai.circle | Community updates, book highlights, meetup invites |
+
+---
+
+## 📑 Tab 1: Vision & Circle Rules
+
+### Why Book & Chai exists
+English books in Japan are precious: often carried across oceans in suitcases or ordered
+at high import costs. Book & Chai is a small, vouched, closed-circle English reading
+community across Japan, rooted in the Indian expat community and warm to all
+open-minded book lovers.
+
+### The Two-Tier Shelf
+
+| Stamp | Duration | Best for | Care standard |
+|---|---|---|---|
+| 🟢 **Pass Along** (`pass-along`) | Permanent (no deadline) | Finished paperbacks, airport reads, duplicate copies | Gentle reading wear; keep it or re-list it for the next reader |
+| 🔵 **Lend · 30 Days** (`lend`) | 30 days (renewable if nobody is waiting) | Hardcovers, tech/reference books, personal favourites | Strict bookmarks-only; return in original condition |
+
+**Who can update a book's status:** for **Lend** books, only the owner (their email *and*
+Member ID must match). For **Pass Along** books, whoever has the book can mark it
+Available again, and it becomes theirs to pass on.
+
+### The Book Lovers' Pledge
+1. **Bookmarks Only:** Never fold page corners or crack spines flat.
+2. **Dry & Chai-Safe:** Carry and mail books in a protective sleeve; keep drinks aside while reading.
+3. **30-Day Return Check-In:** Return Lend books within 30 days, or check in early with the owner if you need more time.
+4. **Quick Handoff Photo:** Share a cover snapshot at handoff so the condition stays clear for everyone.
+
+### Membership
+- **One membership per email.** Each member gets a Member ID like `BC-PRIY-001`: the first 4 letters of their name, then a number. The ID arrives in a welcome email.
+- **Adding, requesting and updating need the Member ID and the same email used to join.**
+- **Members' emails and phone numbers are private** (organizer only). Owners' emails are visible on the shelf so request emails can reach them.
+
+---
+
+## 📑 Tab 2: How the Site Works & Admin Runbook
+
+### How everything connects
+- **GitHub Pages** serves the site, built from `main` by GitHub Actions. Every merged pull request goes live automatically in about a minute.
+- **Firebase Firestore** stores books, members, requests and status updates. Visitors sign in anonymously behind the scenes. The **security rules** (`firestore.rules`) decide what anyone can read or change, and they're published separately with the Firebase command-line tool.
+- **EmailJS** sends the **welcome email** (with the Member ID) and the **book request email** to the owner, with a copy to the requester.
+- **Formspree** receives **Contact form** messages.
+- **Sharing:** after adding a book, a member gets a link to share on LINE, WhatsApp, X or email. Links show a title and description preview, but no image yet.
+
+### Member journey
+1. **Join Circle** → fill in the form → the Member ID appears on screen and arrives by email.
+2. **+ Add Book** → choose Pass Along or Lend → share the link with friends.
+3. **Request →** (if Available) or **Waitlist →** (if taken) → owner and requester get emails → arrange a handoff.
+4. **Confirm Status** → the owner marks the book Borrowed or Available. Anyone can **flag a 30-day check-in** for the organizer.
+
+Every book card shows recent activity, e.g. *"Added 3 days ago · Requested 2 hours ago"*.
+
+### Organizer page: what's there
+- **Summary cards:** Members, Books, Requests & status updates, and **Needs follow-up** (red when something is open).
+- **Needs your attention:** open check-in flags, each with **Mark resolved**.
+- **Tabs:** Members · Books · Requests · Status Updates · Deleted Books · Deleted Members.
+- **Inactive books:** books with no activity for **60+ days** get an "Inactive N days" badge; filter with "Inactive 60+ days only".
+- **Delete member:** frees their email so they can rejoin, and asks whether to remove their books. Kept books show **"Owner removed"**.
+- **Automatic housekeeping** each visit: repairs missing member IDs, hides old emails, frees unused email reservations. A toast says what it did.
+
+### Admin routine & maintenance checklist
+- **Weekly:**
+  - Open the organizer page and clear **Needs follow-up** (check-in flags).
+  - Check *Book&Chai / Contact & Inquiries* in Gmail and reply to members.
+- **Monthly:**
+  - Check the **Inactive 60+ days** filter; ask those owners whether the book is still available, then update or remove it.
+  - Look for books stuck in **Requested**.
+  - Check the EmailJS quota (200 emails/month free).
+- **When someone leaves:** delete them on the organizer page, and decide whether their books stay on the shelf.
+- **Changing the site:** feature branch → pull request → merge, and it deploys automatically. If the database rules change, publish the rules **before** merging the code that needs them.
+- **Firestore rules:** permanent rules are in place and kept in the repo, so there's no Test Mode expiry to worry about.
+
+---
+
+## 📑 Tab 3: Japan Post & Handoff Playbook
+
+### Exchange options
+- **Local station handoff (¥0):** free meetup at a major station ticket gate (e.g. Yokohama, Tokyo, Kawasaki, Osaka).
+- **Nationwide Japan Post mail (receiver pays):** flat-rate envelopes that drop into any red postbox.
+
+| Service | Cost | Limits | Tracking | Printer needed? |
+|---|---|---|---|---|
+| Click Post（クリックポスト） | ¥185 | Up to 3 cm thick / 1 kg | Yes | Yes (home or konbini) |
+| Smart Letter（スマートレター） | ¥210 | A5, up to 2 cm thick / 1 kg | No | No (pre-paid envelope) |
+| Letter Pack Light（レターパックライト） | ¥430 | A4, up to 3 cm thick / 4 kg | Yes | No (pre-paid envelope) |
+
+*Prices are as shown on the site. Check Japan Post's official pages if they change.*
+
+### How receiver-paid postage works
+These services are prepaid by the sender (no cash-on-delivery), so the receiver covers postage in one of two ways:
+- **Method A (PayPay / bank):** the sender pays ¥185–¥430 upfront and sends a photo of the label; the receiver pays back the exact amount by PayPay or bank transfer.
+- **Method B (Click Post PDF):** the receiver pays ¥185 on clickpost.jp and sends the PDF label to the sender to print and attach.
+
+---
+
+## 📑 Tab 4: Meetup & Growth Roadmap
+
+| Initiative | Status | Target / notes |
+|---|---|---|
+| Launch bookshelf & sequential Member IDs | 🟢 DONE | Live on GitHub Pages + Firebase |
+| Automated welcome & request emails | 🟢 DONE | EmailJS |
+| Gmail auto-labeling (Book&Chai) | 🟢 DONE | 5 sub-labels + auto-filters |
+| Move to Vite + TypeScript, automatic deploys | 🟢 DONE | Dec 2026 |
+| Organizer page (follow-ups, inactive books, member deletion) | 🟢 DONE | Dec 2026 |
+| Security review: private member emails, rules-checked updates | 🟢 DONE | 9 issues fixed, Dec 2026 |
+| Share a book (LINE / WhatsApp / X / email links) | 🟢 DONE | PR #13, Dec 2026 |
+| First 15 vouched members across Kanto & Kansai | 🟡 IN PROGRESS | Share invite link in local reader circles; share book links to grow the circle |
+| Book & Chai logo + link-preview image | ⚪ PLANNED | Needed for the `og:image` preview (1200×630) |
+| Share button on every book card | ⚪ PLANNED | Today sharing appears only right after adding a book |
+| First offline Chai & Book Swap meetup | ⚪ PLANNED | Yokohama / Minatomirai weekend café meetup |
+| Instagram feature series (@bookandchai.circle) | ⚪ PLANNED | Weekly "What's on the Shelf" spotlight posts |
