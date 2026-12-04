@@ -5,6 +5,7 @@ Workspace folder: **Book & Chai — Workspace**
 
 | Subfolder | Folder ID | Contents (2026-12-05) |
 |---|---|---|
+| (workspace root) | `1zLNFtZbffh9SO332vjIL-C6NkgEgrQ88` | Home Wiki (Latest), old Home Wiki |
 | 01 — Architecture & Tech Stack | `1Vi8YAEvaqHXcxxVgxz4BTvHyeS1aSpRR` | Technical Guide (Latest), old Architecture Guide |
 | 02 — Community Operations & Playbooks | `1RlHTnWcE4_t-pxZ565ggPo6FV57a9kMf` | empty |
 | 03 — Growth, Branding & Meetups | `1zcdf61oqKaJqPGd1DUIcPrldm6cAvwhs` | empty |
@@ -34,6 +35,28 @@ If a new doc appears in any of these folders, ask the user before adding it here
 | 7. Security model | `firestore.rules`, `src/emailKey.ts`, `escapeHtml` in `src/main.ts`; known limits from the latest `CHANGES-*.md` |
 | 8. Develop & deploy | `README.md`, `package.json` scripts, `deploy.yml`, `firebase.json` |
 | 9. Not yet tested / 10. Ideas | latest `CHANGES-*.md`; drop an item once main or the user shows it's done |
+
+Bump the `Last synced with main:` line on every update.
+
+---
+
+## Maintained: Home Wiki (Latest)
+
+- **Drive file name:** `Book & Chai — Home Wiki (Latest).md`
+- **File ID:** `1TMoKyN4P8glcDcydxFzYa4xlyHUc1GHq`, in the workspace root
+- **Read:** open `https://docs.google.com/document/d/1TMoKyN4P8glcDcydxFzYa4xlyHUc1GHq/edit` once, then `/mobilebasic`
+- **Local copy:** `docs/drive/Book & Chai — Home Wiki (Latest).md`
+- **Created:** 2026-12-05 from main `c89bf13`, as the successor to the old Home Wiki
+- **Audience:** organizers. Plain language, no code detail; it links to the Technical Guide for that.
+
+| Section | Check against | Rule |
+|---|---|---|
+| Quick links | `vite.config.ts` base, `index.html` `og:url`, `git remote -v`, services in use | code-backed |
+| Tab 1: Two-tier shelf, pledge | `tier_*` and `pledge_*` strings in `src/main.ts` (English I18N) | code-backed; "Why Book & Chai exists" is not code, so leave it |
+| Tab 1: Who can update / Membership | `submitConfirmStatus`, `verifyExistingMember`, `claimMemberEmail` | code-backed |
+| Tab 2: How it works, member journey, organizer page, admin routine | `src/main.ts`, `src/admin.ts`, `firestore.rules`, `deploy.yml` | code-backed; routine items about Gmail/EmailJS quota are not code, so keep them |
+| Tab 3: Japan Post playbook | `mail_*` strings in `src/main.ts`, mail modal in `index.html` | prices follow the site; real-world price changes are the user's call |
+| Tab 4: Roadmap | merged PRs, latest `CHANGES-*.md` ("Ideas for later") | add 🟢 DONE rows for shipped tech work, and move PLANNED tech items to DONE once on main. **Never** change community items (members, meetups, Instagram) without asking |
 
 Bump the `Last synced with main:` line on every update.
 

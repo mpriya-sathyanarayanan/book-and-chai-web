@@ -1,6 +1,6 @@
 ---
 name: update-drive-docs
-description: Keep the Book & Chai "Technical Guide (Latest)" doc in the Google Drive "Book & Chai — Workspace" folder up to date with the code on main. Reads the Drive doc through Claude in Chrome, checks every claim against origin/main (plus any CHANGES-*.md notes and merged PRs since the last sync), rewrites what is stale, and uploads the result as a new version of the same Drive file. Use when the user asks to update, sync, refresh or check the Drive docs / wiki / architecture guide, or after a batch of PRs has merged.
+description: Keep the Book & Chai "Technical Guide (Latest)" and "Home Wiki (Latest)" docs in the Google Drive "Book & Chai — Workspace" folder up to date with the code on main. Reads the Drive docs through Claude in Chrome, checks every claim against origin/main (plus any CHANGES-*.md notes and merged PRs since the last sync), rewrites what is stale, and uploads the result as a new version of the same Drive file. Use when the user asks to update, sync, refresh or check the Drive docs / wiki / architecture guide, or after a batch of PRs has merged.
 ---
 
 # Update the Book & Chai Drive docs

@@ -67,7 +67,12 @@ for (const t of ['dragenter','dragover']) { document.dispatchEvent(new DragEvent
 el.dispatchEvent(new DragEvent('drop',o)); inp.remove(); f.name+' '+f.size
 ```
 
-Wait ~5 s and screenshot. The file appears in the list. A "Drop files to upload"
+Wait ~5 s. The list may **not** refresh by itself even when the upload worked
+(2nd run: the list showed nothing, but Drive's upload panel showed
+`File Upload: <name>`). Before any retry, `read_page` for that upload panel or
+reload the folder. **Never drop a second time until you know the first failed**,
+or you get a duplicate. (1st run: the first drop only opened the overlay and a
+second drop uploaded; 2nd run: the first drop uploaded.) A "Drop files to upload"
 overlay may stay on screen; dispatch `dragleave` on `document` or reload to clear it.
 Dropping on `[role=main]` directly did **not** work. Check that exactly one copy was
 created before going on.
