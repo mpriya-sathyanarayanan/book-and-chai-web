@@ -65,6 +65,24 @@ if (hasEnvConfig || hasManualConfig) {
 
 let books = [];
 
+// Book data comes from the database and can be written by any member, so it
+// must never be inserted into the page as raw HTML.
+function escapeHtml(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+const COVER_PALETTES = [
+  "bg-gradient-to-br from-[#233934] via-[#2F5241] to-[#16241F]",
+  "bg-gradient-to-br from-[#8C3F27] via-[#B55D3D] to-[#4A2013]",
+  "bg-gradient-to-br from-[#243247] via-[#344966] to-[#151D29]",
+  "bg-gradient-to-br from-[#6E3B3B] via-[#8F4F4A] to-[#3D1F1F]"
+];
+
 async function initCloudSync() {
   if (!db || !auth) return;
 
@@ -280,8 +298,17 @@ const I18N = {
     add_ph_note: "e.g., Paperback, clean copy — happy to ship nationwide.",
     add_btn_submit: "Publish to Bookshelf",
     err_member_not_found: "Member not found. Please join the circle first:",
-    inv_err_exists: "We couldn't create a new Member ID with this email. If you've joined before, please use the Member ID from your original welcome email, or contact the circle organizer for help.",
+    inv_err_exists: "We couldn't create a new Member ID with this email. If you've joined before, please use the Member ID from your original welcome email. Need help?",
     inv_err_unavailable: "We couldn't complete your registration right now. Please try again in a moment.",
+    inv_err_save_failed: "We couldn't complete your registration right now. Please let us know:",
+    inv_warn_record_failed: "Your Member ID is active, but your details didn't reach the organizer. Please send us your ID:",
+    err_save_failed: "We couldn't save this right now. Nothing was changed — please try again in a moment.",
+    req_warn_log_failed: "The organizer's copy of this request couldn't be saved. Please let us know:",
+    contact_link: "Contact us →",
+    contact_prefill_join_exists: "I tried to join with {email}, but the site said it couldn't create a new Member ID.",
+    contact_prefill_join_failed: "I tried to join with {email}, but the registration couldn't be completed.",
+    contact_prefill_record_failed: "My Member ID {id} is active, but my registration details didn't reach the organizer.",
+    contact_prefill_request_log: "I requested \"{title}\" with Member ID {id}. The request went through, but the organizer's copy couldn't be saved.",
     err_member_email_mismatch: "This email does not match the registered Member Invite ID.",
     inv_eyebrow: "Closed-Circle Entry",
     inv_title: "Join the Circle",
@@ -458,8 +485,17 @@ const I18N = {
     add_ph_note: "例：ハードカバー・状態良好。全国郵送対応可能です。",
     add_btn_submit: "本棚に公開する",
     err_member_not_found: "メンバーが見つかりません。先にこちらから参加してください：",
-    inv_err_exists: "このメールアドレスでは新しいメンバーIDを発行できませんでした。以前に参加済みの場合は、最初のウェルカムメールに記載のメンバーIDをご利用いただくか、サークル運営者までお問い合わせください。",
+    inv_err_exists: "このメールアドレスでは新しいメンバーIDを発行できませんでした。以前に参加済みの場合は、最初のウェルカムメールに記載のメンバーIDをご利用ください。お困りの場合は：",
     inv_err_unavailable: "現在、登録を完了できませんでした。しばらくしてから再度お試しください。",
+    inv_err_save_failed: "現在、登録を完了できませんでした。お手数ですが、こちらからお知らせください：",
+    inv_warn_record_failed: "メンバーIDは有効ですが、登録内容が運営者に届きませんでした。上記のIDをこちらからお知らせください：",
+    err_save_failed: "現在保存できませんでした。変更は行われていません。しばらくしてから再度お試しください。",
+    req_warn_log_failed: "運営者用のリクエスト記録を保存できませんでした。こちらからお知らせください：",
+    contact_link: "お問い合わせ →",
+    contact_prefill_join_exists: "{email} で参加しようとしましたが、新しいメンバーIDを発行できないと表示されました。",
+    contact_prefill_join_failed: "{email} で参加しようとしましたが、登録を完了できませんでした。",
+    contact_prefill_record_failed: "メンバーID {id} は有効ですが、登録内容が運営者に届きませんでした。",
+    contact_prefill_request_log: "メンバーID {id} で「{title}」をリクエストしました。リクエストは送信されましたが、運営者用の記録を保存できませんでした。",
     err_member_email_mismatch: "入力されたメールアドレスがメンバー招待IDの登録情報と一致しません。",
     inv_eyebrow: "招待制サークル参加",
     inv_title: "サークルに参加する",
@@ -691,44 +727,45 @@ function renderBooks() {
         ? t("status_requested_label")
         : t("status_borrowed_label");
 
+      const safeId = escapeHtml(book.id);
       const primaryAction = isAvailable
-        ? `<button onclick="openRequestModal('${book.id}')" class="text-xs font-medium text-ink underline underline-offset-4 hover:text-terracotta transition-colors cursor-pointer">${t("action_request")}</button>`
-        : `<button onclick="openRequestModal('${book.id}')" class="text-xs font-medium text-sepia underline underline-offset-4 hover:text-ink transition-colors cursor-pointer">${t("action_waitlist")}</button>`;
+        ? `<button data-book-action="request" data-book-id="${safeId}" class="text-xs font-medium text-ink underline underline-offset-4 hover:text-terracotta transition-colors cursor-pointer">${t("action_request")}</button>`
+        : `<button data-book-action="request" data-book-id="${safeId}" class="text-xs font-medium text-sepia underline underline-offset-4 hover:text-ink transition-colors cursor-pointer">${t("action_waitlist")}</button>`;
 
-      const coverClass = book.coverBg || (isPassAlong
-        ? "bg-gradient-to-br from-[#233934] via-[#2F5241] to-[#16241F]"
-        : "bg-gradient-to-br from-[#8C3F27] via-[#B55D3D] to-[#4A2013]");
+      const coverClass = COVER_PALETTES.includes(book.coverBg)
+        ? book.coverBg
+        : COVER_PALETTES[isPassAlong ? 0 : 1];
 
       return `
         <article class="py-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div class="flex items-start gap-4 min-w-0 flex-1">
             <div class="w-14 h-20 sm:w-16 sm:h-24 shrink-0 rounded-r-sm rounded-l-xs ${coverClass} book-cover-mini p-2 flex flex-col justify-between text-cream select-none mt-0.5">
-              <span class="text-[7px] uppercase tracking-wider opacity-75 line-clamp-1">${book.genre || "Circle"}</span>
-              <span class="font-editorial text-[10px] sm:text-[11px] font-medium leading-tight line-clamp-3">${book.title}</span>
+              <span class="text-[7px] uppercase tracking-wider opacity-75 line-clamp-1">${escapeHtml(book.genre || "Circle")}</span>
+              <span class="font-editorial text-[10px] sm:text-[11px] font-medium leading-tight line-clamp-3">${escapeHtml(book.title)}</span>
             </div>
 
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2.5 mb-1.5">
                 ${stampHtml}
                 <span class="text-[11px] font-medium ${statusColor}">${statusText}</span>
-                <span class="text-[11px] text-sepia">· ${book.city}</span>
+                <span class="text-[11px] text-sepia">· ${escapeHtml(book.city)}</span>
               </div>
 
               <h3 class="font-editorial text-xl text-ink leading-snug">
-                ${book.title}
+                ${escapeHtml(book.title)}
               </h3>
               <p class="text-xs text-sepia mt-0.5">
-                by ${book.author} · Shared by <span class="text-ink">${book.owner}</span>
+                by ${escapeHtml(book.author)} · Shared by <span class="text-ink">${escapeHtml(book.owner)}</span>
               </p>
               <p class="text-xs text-sepia/90 mt-2 leading-relaxed">
-                “${book.note}”
+                “${escapeHtml(book.note)}”
               </p>
             </div>
           </div>
 
           <div class="flex sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-3 shrink-0 pt-1">
             ${primaryAction}
-            <button onclick="openConfirmStatusModal('${book.id}')" class="text-[11px] text-sepia hover:text-ink transition-colors cursor-pointer">
+            <button data-book-action="confirm" data-book-id="${safeId}" class="text-[11px] text-sepia hover:text-ink transition-colors cursor-pointer">
               ${t("action_confirm")}
             </button>
           </div>
@@ -823,18 +860,22 @@ async function submitBookRequest(event) {
   const wasAvailable = book.status === "Available";
   const nowTs = Date.now();
 
+  // Reserve the book in the database before emailing anyone.
+  if (!db || !currentUser) {
+    showInlineError("req-id-error", "req-id-error-text", t("err_save_failed"), false);
+    return;
+  }
   if (wasAvailable) {
+    try {
+      const bookRef = doc(db, "artifacts", appId, "public", "data", "books", String(book.id));
+      await updateDoc(bookRef, { status: "Requested" });
+    } catch (err) {
+      console.error("Cloud status update error:", err?.code, err?.message, err);
+      showInlineError("req-id-error", "req-id-error-text", t("err_save_failed"), false);
+      return;
+    }
     book.status = "Requested";
     renderBooks();
-
-    if (db && currentUser) {
-      try {
-        const bookRef = doc(db, "artifacts", appId, "public", "data", "books", String(book.id));
-        await updateDoc(bookRef, { status: "Requested" });
-      } catch (err) {
-        console.error("Cloud status update error:", err);
-      }
-    }
   }
 
   let directEmailSent = false;
@@ -918,7 +959,8 @@ async function submitBookRequest(event) {
     }
   }
 
-  if (db && currentUser) {
+  let requestLogFailed = false;
+  {
     try {
       const reqId = `${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
       const reqRef = doc(db, "artifacts", appId, "public", "data", "requests", reqId);
@@ -940,7 +982,8 @@ async function submitBookRequest(event) {
         createdAt: nowTs
       });
     } catch (err) {
-      console.error("Cloud request log error:", err);
+      console.error("Cloud request log error:", err?.code, err?.message, err);
+      requestLogFailed = true;
     }
   }
 
@@ -971,6 +1014,15 @@ async function submitBookRequest(event) {
           ? `✓ 「${book.title}」のリクエストを受け付けました。`
           : `✓ Request submitted for "${book.title}".`;
     }
+  }
+
+  if (requestLogFailed && reqSentStatus) {
+    reqSentStatus.append(" " + t("req_warn_log_failed"));
+    appendContactLink(reqSentStatus, {
+      name: memberName,
+      email: contact.includes("@") ? contact : "",
+      message: fillTemplate(t("contact_prefill_request_log"), { title: book.title, id: requesterMemberId })
+    });
   }
 
   if (reqSentBox) {
@@ -1018,10 +1070,43 @@ async function claimMemberEmail(email) {
   }
 }
 
-function showInviteError(message) {
+const ALL_MODAL_IDS = ["request-modal", "add-book-modal", "invite-modal", "confirm-status-modal", "contact-modal", "mail-modal"];
+
+// Fill a message template like "Hello {name}".
+function fillTemplate(text, values) {
+  return text.replace(/\{(\w+)\}/g, (_, k) => values[k] ?? "");
+}
+
+// Open the Contact form from an error message, pre-filled so the organizer
+// knows what went wrong and the person doesn't have to retype it.
+function openContactForm(prefill = {}) {
+  ALL_MODAL_IDS.forEach((id) => closeModal(id));
+  const set = (id, val) => {
+    const el = document.getElementById(id);
+    if (el && val) el.value = val;
+  };
+  set("contact-name", prefill.name);
+  set("contact-email", prefill.email);
+  set("contact-message", prefill.message);
+  openModal("contact-modal");
+}
+
+// Append a "Contact us →" link after a message element's text.
+function appendContactLink(el, prefill) {
+  if (!el) return;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "ml-1 font-semibold underline underline-offset-2 text-terracotta hover:text-ink cursor-pointer";
+  btn.textContent = t("contact_link");
+  btn.addEventListener("click", () => openContactForm(prefill));
+  el.append(" ", btn);
+}
+
+function showInviteError(message, contactPrefill = null) {
   const el = document.getElementById("inv-error");
   if (!el) return;
   el.textContent = message;
+  if (message && contactPrefill) appendContactLink(el, contactPrefill);
   el.classList.toggle("hidden", !message);
 }
 
@@ -1040,7 +1125,15 @@ async function submitInviteRequest(event) {
   const claim = await claimMemberEmail(email);
   if (submitBtn) submitBtn.disabled = false;
   if (claim !== "new") {
-    showInviteError(t(claim === "taken" ? "inv_err_exists" : "inv_err_unavailable"));
+    if (claim === "taken") {
+      showInviteError(t("inv_err_exists"), {
+        name,
+        email,
+        message: fillTemplate(t("contact_prefill_join_exists"), { email })
+      });
+    } else {
+      showInviteError(t("inv_err_unavailable"));
+    }
     return;
   }
 
@@ -1050,6 +1143,22 @@ async function submitInviteRequest(event) {
   const memberId = `BC-${prefix}-${paddedNumber}`;
   lastIssuedMemberId = memberId;
 
+  // 1) Activate the ID first. Only email it to the person once it works.
+  try {
+    if (!db || !currentUser) throw new Error(!db ? "database not configured" : "not signed in to database");
+    const dirRef = doc(db, "artifacts", appId, "public", "data", "member_directory", memberId);
+    await setDoc(dirRef, { memberId, email, name, createdAt: Date.now() });
+  } catch (err) {
+    console.error("Member directory save error:", err?.code, err?.message, err);
+    showInviteError(t("inv_err_save_failed"), {
+      name,
+      email,
+      message: fillTemplate(t("contact_prefill_join_failed"), { email })
+    });
+    return;
+  }
+
+  // 2) Send the welcome email with the now-active ID.
   let autoEmailSent = false;
   let autoEmailErr = "";
   if (emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && EMAILJS_TEMPLATE_ID) {
@@ -1095,11 +1204,9 @@ async function submitInviteRequest(event) {
     }
   }
 
+  // 3) Save the organizer's record, including whether the email went out.
   let cloudSaveErr = "";
-  if (!db || !currentUser) {
-    cloudSaveErr = !db ? "database not configured" : "not signed in to database";
-    console.error("Cloud member save skipped:", cloudSaveErr);
-  } else {
+  {
     try {
       const memberRef = doc(db, "artifacts", appId, "public", "data", "members", memberId);
       await setDoc(memberRef, {
@@ -1113,14 +1220,6 @@ async function submitInviteRequest(event) {
         welcomeEmailSent: autoEmailSent,
         welcomeEmailError: autoEmailErr,
         formspreeLogged,
-        createdAt: Date.now()
-      });
-
-      const dirRef = doc(db, "artifacts", appId, "public", "data", "member_directory", memberId);
-      await setDoc(dirRef, {
-        memberId,
-        email,
-        name,
         createdAt: Date.now()
       });
     } catch (err) {
@@ -1151,7 +1250,12 @@ async function submitInviteRequest(event) {
   }
   if (cloudSaveErr && autoStatusEl) {
     autoStatusEl.className = "text-[11px] text-terracotta font-medium mt-2";
-    autoStatusEl.textContent = `Warning: your registration could not be saved (${cloudSaveErr}). Please contact the circle organizer with your ID above.`;
+    autoStatusEl.textContent = t("inv_warn_record_failed");
+    appendContactLink(autoStatusEl, {
+      name,
+      email,
+      message: fillTemplate(t("contact_prefill_record_failed"), { id: memberId })
+    });
   }
   if (issuedBox) issuedBox.classList.remove("hidden");
   if (invForm) {
@@ -1210,13 +1314,7 @@ async function submitNewBook(event) {
     document.getElementById("new-note").value.trim() ||
     "Clean copy — happy to share with fellow readers in the circle.";
 
-  const coverPalettes = [
-    "bg-gradient-to-br from-[#233934] via-[#2F5241] to-[#16241F]",
-    "bg-gradient-to-br from-[#8C3F27] via-[#B55D3D] to-[#4A2013]",
-    "bg-gradient-to-br from-[#243247] via-[#344966] to-[#151D29]",
-    "bg-gradient-to-br from-[#6E3B3B] via-[#8F4F4A] to-[#3D1F1F]"
-  ];
-  const coverBg = coverPalettes[books.length % coverPalettes.length];
+  const coverBg = COVER_PALETTES[books.length % COVER_PALETTES.length];
 
   const bookId = String(Date.now());
   const newBook = {
@@ -1236,16 +1334,14 @@ async function submitNewBook(event) {
     createdAt: Date.now()
   };
 
-  books.unshift(newBook);
-  renderBooks();
-
-  if (db && currentUser) {
-    try {
-      const bookRef = doc(db, "artifacts", appId, "public", "data", "books", bookId);
-      await setDoc(bookRef, newBook);
-    } catch (err) {
-      console.error("Cloud new book error:", err);
-    }
+  // Save first; the live shelf listener shows the book once it's stored.
+  try {
+    if (!db || !currentUser) throw new Error("database unavailable");
+    await setDoc(doc(db, "artifacts", appId, "public", "data", "books", bookId), newBook);
+  } catch (err) {
+    console.error("Cloud new book error:", err?.code, err?.message, err);
+    showInlineError("add-id-error", "add-id-error-text", t("err_save_failed"), false);
+    return;
   }
 
   if (ENABLE_FORMSPREE_OTHER_FORMS && FORMSPREE_ENDPOINT) {
@@ -1346,41 +1442,52 @@ async function submitConfirmStatus(event) {
 
   hideInlineError("confirm-error");
 
+  // Work out the new values without touching the shelf until they're saved.
+  const updated = {
+    status: book.status,
+    owner: book.owner,
+    ownerEmail: book.ownerEmail,
+    ownerMemberId: book.ownerMemberId,
+    borrowerEmail: book.borrowerEmail || ""
+  };
   if (action === "mark-borrowed") {
-    book.status = "Borrowed";
+    updated.status = "Borrowed";
     if (recipientEmailInput) {
-      book.borrowerEmail = recipientEmailInput;
+      updated.borrowerEmail = recipientEmailInput;
     }
   } else if (action === "mark-available") {
-    book.status = "Available";
+    updated.status = "Available";
     if (!isLendBook && !(ownerEmailMatch && ownerIdMatch)) {
-      book.owner = memberCheck.member?.name || book.owner;
-      book.ownerEmail = emailInput;
-      book.ownerMemberId = memberIdInput;
+      updated.owner = memberCheck.member?.name || book.owner;
+      updated.ownerEmail = emailInput;
+      updated.ownerMemberId = memberIdInput;
     }
-    book.borrowerEmail = "";
+    updated.borrowerEmail = "";
   }
 
+  const nowTs = Date.now();
+  const saveFailed = (err, what) => {
+    console.error(what, err?.code, err?.message, err);
+    showInlineError("confirm-error", "confirm-error-text", t("err_save_failed"), false);
+  };
+
+  if (!db || !currentUser) {
+    saveFailed(new Error("database unavailable"), "Status update skipped:");
+    return;
+  }
+  if (!isCheckInFlag) {
+    try {
+      const bookRef = doc(db, "artifacts", appId, "public", "data", "books", String(book.id));
+      await updateDoc(bookRef, updated);
+    } catch (err) {
+      saveFailed(err, "Cloud status sync error:");
+      return;
+    }
+  }
+  Object.assign(book, updated);
   renderBooks();
 
-  const nowTs = Date.now();
-
-  if (db && currentUser) {
-    if (!isCheckInFlag) {
-      try {
-        const bookRef = doc(db, "artifacts", appId, "public", "data", "books", String(book.id));
-        await updateDoc(bookRef, {
-          status: book.status,
-          owner: book.owner,
-          ownerEmail: book.ownerEmail,
-          ownerMemberId: book.ownerMemberId,
-          borrowerEmail: book.borrowerEmail || ""
-        });
-      } catch (err) {
-        console.error("Cloud status sync error:", err);
-      }
-    }
-
+  {
     try {
       const confId = `${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
       const confRef = doc(db, "artifacts", appId, "public", "data", "confirmations", confId);
@@ -1398,7 +1505,12 @@ async function submitConfirmStatus(event) {
         confirmedAt: nowTs
       });
     } catch (err) {
-      console.error("Cloud confirmation log error:", err);
+      // For a check-in flag this record IS the action, so report the failure.
+      if (isCheckInFlag) {
+        saveFailed(err, "Cloud check-in flag error:");
+        return;
+      }
+      console.error("Cloud confirmation log error:", err?.code, err?.message, err);
     }
   }
 
@@ -1471,12 +1583,16 @@ function showToast(title, message) {
   toast.innerHTML = `
     <div class="flex items-start justify-between gap-3">
       <div>
-        <p class="font-medium text-xs uppercase tracking-wider text-cream">${title}</p>
-        <p class="text-xs text-cream/85 mt-1 leading-relaxed">${message}</p>
+        <p class="toast-title font-medium text-xs uppercase tracking-wider text-cream"></p>
+        <p class="toast-message text-xs text-cream/85 mt-1 leading-relaxed"></p>
       </div>
-      <button onclick="this.parentElement.parentElement.remove()" class="text-cream/70 hover:text-cream text-xs cursor-pointer">✕</button>
+      <button type="button" class="toast-close text-cream/70 hover:text-cream text-xs cursor-pointer">✕</button>
     </div>
   `;
+  // Titles and messages can contain book titles or names: set them as text.
+  toast.querySelector(".toast-title").textContent = title;
+  toast.querySelector(".toast-message").textContent = message;
+  toast.querySelector(".toast-close").addEventListener("click", () => toast.remove());
   container.appendChild(toast);
 
   requestAnimationFrame(() => {
@@ -1513,7 +1629,7 @@ window.submitConfirmStatus = submitConfirmStatus;
 window.submitContactForm = submitContactForm;
 
 window.addEventListener("click", (e) => {
-  ["request-modal", "add-book-modal", "invite-modal", "confirm-status-modal", "contact-modal", "mail-modal"].forEach((id) => {
+  ALL_MODAL_IDS.forEach((id) => {
     const modal = document.getElementById(id);
     if (modal && e.target === modal) closeModal(id);
   });
@@ -1526,6 +1642,12 @@ window.addEventListener("click", (e) => {
 });
 
 window.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("books-list")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-book-action]");
+    if (!btn) return;
+    if (btn.dataset.bookAction === "request") openRequestModal(btn.dataset.bookId);
+    else if (btn.dataset.bookAction === "confirm") openConfirmStatusModal(btn.dataset.bookId);
+  });
   setLanguage(currentLang);
   initCloudSync();
 });
