@@ -88,6 +88,42 @@ function withTimeout(promise, ms = SAVE_TIMEOUT_MS) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
+// Firestore Timestamp, millisecond number, or a just-written placeholder -> ms.
+function toMillis(v) {
+  if (typeof v === "number") return v;
+  if (v && typeof v.toMillis === "function") return v.toMillis();
+  if (v && typeof v.seconds === "number") return v.seconds * 1000;
+  return Date.now(); // pending server timestamp: it's happening now
+}
+
+// "2 hours ago" / "2 時間前" in the current language.
+function timeAgo(ms) {
+  const diffSec = Math.round((ms - Date.now()) / 1000);
+  if (Math.abs(diffSec) < 60) return t("act_just_now");
+  const rtf = new Intl.RelativeTimeFormat(currentLang === "ja" ? "ja" : "en", { numeric: "auto" });
+  const units = [["year", 31536000], ["month", 2592000], ["week", 604800], ["day", 86400], ["hour", 3600], ["minute", 60]];
+  for (const [unit, sec] of units) {
+    if (Math.abs(diffSec) >= sec) return rtf.format(Math.round(diffSec / sec), unit);
+  }
+  return t("act_just_now");
+}
+
+// "Added 3 days ago · Requested 2 hours ago": shows the book and its owner are active.
+function activityHtml(book) {
+  const parts = [];
+  const exact = (ms) => new Date(ms).toLocaleString(currentLang === "ja" ? "ja-JP" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
+  if (book.createdAt) {
+    const ms = toMillis(book.createdAt);
+    parts.push(`<span title="${escapeHtml(exact(ms))}">${escapeHtml(t("act_listed"))} ${escapeHtml(timeAgo(ms))}</span>`);
+  }
+  const key = `act_${book.lastEvent}`;
+  if (book.lastEvent && book.lastEvent !== "listed" && book.lastEventAt && I18N[currentLang][key]) {
+    const ms = toMillis(book.lastEventAt);
+    parts.push(`<span title="${escapeHtml(exact(ms))}">${escapeHtml(t(key))} ${escapeHtml(timeAgo(ms))}</span>`);
+  }
+  return parts.join(" · ");
+}
+
 // Message for a failed save: a timeout gets "reload and try again".
 function saveErrorText(err) {
   return t(err?.code === "timeout" ? "err_timeout" : "err_save_failed");
@@ -338,6 +374,12 @@ const I18N = {
     err_save_failed: "We couldn't save this right now. Nothing was changed — please try again in a moment.",
     req_warn_log_failed: "The organizer's copy of this request couldn't be saved. Please let us know:",
     err_offline: "You seem to be offline. Please check your internet connection and try again.",
+    act_just_now: "just now",
+    act_listed: "Added",
+    act_requested: "Requested",
+    act_waitlisted: "Waitlist joined",
+    act_borrowed: "Handed over",
+    act_available: "Available again",
     err_connection: "We couldn't reach the server to check your Member ID. Please check your connection and try again.",
     err_timeout: "The connection is too slow or was interrupted. Please reload the page and try again.",
     contact_link: "Contact us →",
@@ -528,6 +570,12 @@ const I18N = {
     err_save_failed: "現在保存できませんでした。変更は行われていません。しばらくしてから再度お試しください。",
     req_warn_log_failed: "運営者用のリクエスト記録を保存できませんでした。こちらからお知らせください：",
     err_offline: "オフラインのようです。インターネット接続を確認してから、もう一度お試しください。",
+    act_just_now: "たった今",
+    act_listed: "追加",
+    act_requested: "リクエスト",
+    act_waitlisted: "順番待ち登録",
+    act_borrowed: "受け渡し",
+    act_available: "貸出可能に戻る",
     err_connection: "メンバーIDを確認するためにサーバーへ接続できませんでした。接続を確認してから、もう一度お試しください。",
     err_timeout: "接続が遅いか、途中で切れました。ページを再読み込みしてから、もう一度お試しください。",
     contact_link: "お問い合わせ →",
@@ -799,6 +847,7 @@ function renderBooks() {
               <p class="text-xs text-sepia/90 mt-2 leading-relaxed">
                 “${escapeHtml(book.note)}”
               </p>
+              <p class="text-[11px] text-sepia mt-1.5">${activityHtml(book)}</p>
             </div>
           </div>
 
@@ -913,7 +962,7 @@ async function submitBookRequest(event) {
   if (wasAvailable) {
     try {
       const bookRef = doc(db, "artifacts", appId, "public", "data", "books", String(book.id));
-      await withTimeout(updateDoc(bookRef, { status: "Requested" }));
+      await withTimeout(updateDoc(bookRef, { status: "Requested", lastEvent: "requested", lastEventAt: serverTimestamp() }));
     } catch (err) {
       console.error("Cloud status update error:", err?.code, err?.message, err);
       showInlineError("req-id-error", "req-id-error-text", saveErrorText(err), false);
@@ -921,6 +970,15 @@ async function submitBookRequest(event) {
     }
     book.status = "Requested";
     renderBooks();
+  } else {
+    // Waitlist: the book stays as it is, but record the interest as activity.
+    // Best effort; the request itself doesn't depend on it.
+    try {
+      const bookRef = doc(db, "artifacts", appId, "public", "data", "books", String(book.id));
+      await withTimeout(updateDoc(bookRef, { lastEvent: "waitlisted", lastEventAt: serverTimestamp() }));
+    } catch (err) {
+      console.error("Waitlist activity stamp error:", err?.code, err?.message, err);
+    }
   }
 
   let directEmailSent = false;
@@ -1447,7 +1505,9 @@ async function submitNewBook(event) {
     status: "Available",
     coverBg,
     note,
-    createdAt: Date.now()
+    createdAt: Date.now(),
+    lastEvent: "listed",
+    lastEventAt: serverTimestamp()
   };
 
   // Save first; the live shelf listener shows the book once it's stored.
@@ -1599,7 +1659,8 @@ async function submitConfirmStatus(event) {
   if (!isCheckInFlag) {
     try {
       const bookRef = doc(db, "artifacts", appId, "public", "data", "books", String(book.id));
-      await withTimeout(updateDoc(bookRef, updated));
+      const activity = { lastEvent: action === "mark-borrowed" ? "borrowed" : "available", lastEventAt: serverTimestamp() };
+      await withTimeout(updateDoc(bookRef, { ...updated, ...activity }));
     } catch (err) {
       saveFailed(err, "Cloud status sync error:");
       return;
@@ -1763,6 +1824,8 @@ window.addEventListener("click", (e) => {
 });
 
 window.addEventListener("DOMContentLoaded", () => {
+  // Refresh relative times ("5 minutes ago") once a minute.
+  setInterval(() => renderBooks(), 60000);
   document.getElementById("books-list")?.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-book-action]");
     if (!btn) return;
