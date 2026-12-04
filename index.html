@@ -3,145 +3,153 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Book & Chai — Reading Circle Across Japan</title>
-  <meta name="description" content="A small, vouched circle of readers sharing English books across Japan. Pass along paperbacks or lend favourites for 30 days." />
+  <title>Book & Chai — Share English books across Japan</title>
+  <meta name="description" content="English books are hard to find in Japan. Book &amp; Chai is a free, friendly circle of readers who lend and pass along English books across Japan, by station handoff or Japan Post." />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <meta name="theme-color" content="#1e2a4a" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Book & Chai" />
-  <meta property="og:title" content="Book & Chai — English Reading Circle Across Japan" />
-  <meta property="og:description" content="A small, vouched circle of readers sharing English books across Japan. See what's on the shelf and join the circle." />
+  <meta property="og:title" content="Book & Chai — Share English books across Japan" />
+  <meta property="og:description" content="A free, friendly circle of readers lending and passing along English books across Japan. See what's on the shelf and join the circle." />
   <meta property="og:url" content="https://mpriya-sathyanarayanan.github.io/book-and-chai-web/" />
   <meta name="twitter:card" content="summary" />
 
-  <!-- Google Fonts: Newsreader (Editorial Serif) & Inter (Clean Sans) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Noto+Sans+JP:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://covers.openlibrary.org" />
 </head>
-<body class="antialiased selection:bg-terracotta/15 selection:text-ink">
+<body class="antialiased bg-white text-ink">
+
+  <a href="#main" class="skip-link">Skip to content</a>
 
   <!-- Toast Container -->
-  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2.5 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
 
-  <!-- Minimalist Top Header -->
-  <header class="sticky top-0 z-40 bg-cream/95 backdrop-blur-xs border-b border-hairline">
-    <div class="max-w-5xl mx-auto px-5 sm:px-8 h-20 flex items-center justify-between gap-4 relative">
-      <a href="#" class="font-editorial text-3xl sm:text-4xl font-medium tracking-tight text-ink whitespace-nowrap">
-        Book & Chai
+  <!-- ============ HEADER ============ -->
+  <header class="site-header sticky top-0 z-40">
+    <div class="wrap h-16 sm:h-[72px] flex items-center justify-between gap-4 relative">
+      <a href="#" class="brand-mark" aria-label="Book & Chai home">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="font-brand">Book &amp; Chai</span>
       </a>
 
-      <div class="flex items-center gap-2.5">
-        <!-- Bilingual Toggle -->
-        <div class="inline-flex items-center border border-hairline rounded-sm overflow-hidden bg-white shrink-0">
-          <button id="lang-btn-en" onclick="setLanguage('en')" class="px-2.5 py-1 text-[11px] font-medium bg-ink text-cream transition-colors cursor-pointer">
-            EN
-          </button>
-          <button id="lang-btn-ja" onclick="setLanguage('ja')" class="px-2.5 py-1 text-[11px] font-medium text-sepia hover:text-ink transition-colors cursor-pointer">
-            日本語
-          </button>
+      <div class="flex items-center gap-2">
+        <div class="lang-toggle" role="group" aria-label="Language">
+          <button id="lang-btn-en" onclick="setLanguage('en')" class="cursor-pointer">EN</button>
+          <button id="lang-btn-ja" onclick="setLanguage('ja')" class="cursor-pointer">日本語</button>
         </div>
-
-        <!-- Clean Menu Trigger -->
-        <button
-          id="nav-menu-btn"
-          onclick="toggleNavMenu()"
-          aria-label="Toggle Menu"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 border border-hairline rounded-sm bg-white text-xs font-medium text-ink hover:border-ink transition-colors cursor-pointer shrink-0"
-        >
-          <span data-i18n="nav_menu">Menu</span>
-          <span aria-hidden="true">☰</span>
+        <button id="nav-menu-btn" onclick="toggleNavMenu()" aria-label="Toggle Menu" class="menu-btn cursor-pointer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="w-4 h-4" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          <span class="hidden sm:inline" data-i18n="nav_menu">Menu</span>
         </button>
       </div>
 
-      <!-- Dropdown Menu Drawer -->
-      <div id="nav-menu-drawer" class="hidden absolute right-5 sm:right-8 top-16 w-56 bg-cream border border-hairline rounded-sm shadow-lg py-2 z-50">
-        <a href="#two-tier" onclick="closeNavMenu()" data-i18n="nav_two_tier" class="block px-4 py-2 text-xs text-sepia hover:text-ink hover:bg-creamAlt transition-colors">
-          Two-Tier Shelf
-        </a>
-        <a href="#catalog" onclick="closeNavMenu()" data-i18n="nav_bookshelf" class="block px-4 py-2 text-xs text-sepia hover:text-ink hover:bg-creamAlt transition-colors">
-          Bookshelf
-        </a>
-        <a href="#pledge" onclick="closeNavMenu()" data-i18n="nav_book_care" class="block px-4 py-2 text-xs text-sepia hover:text-ink hover:bg-creamAlt transition-colors">
-          Book Care
-        </a>
-        <button onclick="openModal('mail-modal')" data-i18n="nav_mail" class="w-full text-left px-4 py-2 text-xs text-sepia hover:text-ink hover:bg-creamAlt transition-colors cursor-pointer">
-          Mail & Handoff
-        </button>
-        <button onclick="openModal('contact-modal')" data-i18n="nav_contact" class="w-full text-left px-4 py-2 text-xs text-sepia hover:text-ink hover:bg-creamAlt transition-colors cursor-pointer">
-          Contact
-        </button>
+      <!-- Mobile menu -->
+      <div id="nav-menu-drawer" class="hidden absolute right-4 sm:right-8 top-[64px] sm:top-[68px] w-60 bg-white border border-hairline rounded-2xl shadow-xl p-2 z-50">
+        <a href="#how" onclick="closeNavMenu()" data-i18n="nav_how" class="drawer-link">How it works</a>
+        <a href="#two-tier" onclick="closeNavMenu()" data-i18n="nav_two_tier" class="drawer-link">Two-Tier Shelf</a>
+        <a href="#catalog" onclick="closeNavMenu()" data-i18n="nav_bookshelf" class="drawer-link">Bookshelf</a>
+        <a href="#pledge" onclick="closeNavMenu()" data-i18n="nav_book_care" class="drawer-link">Book Care</a>
+        <a href="#handoff" onclick="closeNavMenu()" data-i18n="nav_mail" class="drawer-link">Mail &amp; Handoff</a>
+        <a href="#faq" onclick="closeNavMenu()" data-i18n="nav_faq" class="drawer-link">FAQ</a>
+        <button onclick="openModal('contact-modal')" data-i18n="nav_contact" class="drawer-link cursor-pointer">Contact</button>
         <div class="my-1.5 border-t border-hairline"></div>
-        <button onclick="openModal('invite-modal')" data-i18n="nav_invite" class="w-full text-left px-4 py-2 text-xs font-medium text-terracotta hover:bg-creamAlt transition-colors cursor-pointer">
-          Join Circle →
-        </button>
+        <button onclick="openModal('invite-modal')" data-i18n="nav_invite" class="drawer-link font-semibold !text-forest cursor-pointer">Join Circle →</button>
       </div>
     </div>
   </header>
 
-  <!-- Hero Section -->
-  <section class="pt-14 pb-16 sm:pt-20 sm:pb-20 border-b border-hairline">
-    <div class="max-w-5xl mx-auto px-5 sm:px-8">
-      <div class="flex flex-wrap items-center gap-2 text-xs tracking-widest text-sepia mb-5">
-        <span data-i18n="hero_badge" class="uppercase">Closed-Circle Library · Across Japan</span>
-        <span>·</span>
-        <a href="https://www.instagram.com/bookandchai.circle/" target="_blank" rel="noopener noreferrer" class="normal-case text-ink hover:text-terracotta transition-colors">
-          @bookandchai.circle
-        </a>
+  <main id="main">
+
+  <!-- ============ HERO ============ -->
+  <section id="hero" class="hero">
+    <div class="wrap grid lg:grid-cols-[1.05fr_1fr] gap-12 lg:gap-14 items-center">
+      <div>
+        <h1 data-i18n="hero_title" class="hero-title">Share English books across Japan.</h1>
+
+        <p data-i18n="hero_subtitle" class="hero-sub">
+          English books are hard to find in Japan. Book &amp; Chai is a small, friendly circle of readers who lend and pass along the books they love, by station handoff or Japan Post.
+        </p>
+
+        <div class="mt-8 flex flex-wrap items-center gap-3">
+          <button type="button" onclick="openModal('invite-modal')" data-i18n="hero_cta_join" class="btn btn-primary btn-lg cursor-pointer">Join the Circle</button>
+          <a href="#catalog" data-i18n="hero_cta_browse" class="btn btn-outline btn-lg">Browse the Shelf</a>
+        </div>
+        <p class="mt-4 text-sm text-sepia">
+          <span data-i18n="hero_member_q">Already a member?</span>
+          <button type="button" onclick="openModal('add-book-modal')" data-i18n="hero_cta_add" class="text-link cursor-pointer">Add a book →</button>
+        </p>
+
       </div>
 
-      <h1 data-i18n="hero_title" class="font-editorial text-3xl sm:text-5xl text-ink tracking-tight leading-[1.14]">
-        An English reading circle across Japan.
-      </h1>
-
-      <p data-i18n="hero_subtitle" class="mt-5 text-base text-sepia max-w-xl leading-relaxed">
-        English books in Japan are precious and often carried across oceans. We are a small, vouched circle of open-minded readers.
-      </p>
-
-      <div class="mt-8 flex flex-wrap items-center gap-3">
-        <a href="#catalog" data-i18n="hero_cta_browse" class="px-5 py-2.5 rounded-sm bg-ink text-cream text-xs sm:text-sm font-medium hover:bg-ink/90 transition-colors">
-          Browse the Shelf
-        </a>
-        <button onclick="openModal('add-book-modal')" data-i18n="hero_cta_add" class="px-5 py-2.5 rounded-sm border border-hairline bg-white text-ink text-xs sm:text-sm font-medium hover:border-ink transition-colors cursor-pointer">
-          Add Book
-        </button>
-        <button onclick="openModal('invite-modal')" data-i18n="hero_cta_join" class="px-5 py-2.5 rounded-sm border border-terracotta/40 text-terracotta text-xs sm:text-sm font-medium hover:bg-terracotta hover:text-cream transition-colors cursor-pointer">
-          Join Circle
-        </button>
+      <!-- Video (YouTube). IDs are set in src/main.ts (VIDEO_IDS). -->
+      <div class="video-frame">
+        <div id="video-slot" class="video-slot"></div>
+        <p id="video-caption" data-i18n="video_caption" class="video-caption">Watch: what Book &amp; Chai is, in 1 minute</p>
       </div>
     </div>
   </section>
 
-  <!-- Two-Tier Shelf Section -->
-  <section id="two-tier" class="py-14 sm:py-16 border-b border-hairline">
-    <div class="max-w-5xl mx-auto px-5 sm:px-8">
-      <div class="mb-8">
-        <p data-i18n="tier_eyebrow" class="text-[11px] uppercase tracking-widest text-sepia">How Sharing Works</p>
-        <h2 data-i18n="tier_title" class="font-editorial text-2xl sm:text-3xl text-ink mt-1">The Two-Tier Shelf</h2>
-        <p data-i18n="tier_intro" class="text-sm text-sepia mt-2 max-w-xl leading-relaxed">
+  <!-- ============ HOW IT WORKS ============ -->
+  <section id="how" class="section bg-soft">
+    <div class="wrap">
+      <div class="section-head">
+        <p data-i18n="how_eyebrow" class="eyebrow">How it works</p>
+        <h2 data-i18n="how_title" class="section-title">Three steps to your next book</h2>
+      </div>
+      <ol class="grid md:grid-cols-3 gap-5">
+        <li class="step-card">
+          <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></span>
+          <p class="step-num">01</p>
+          <h3 data-i18n="how_1_title" class="step-title">Join the circle</h3>
+          <p data-i18n="how_1_desc" class="step-desc">Tell us a little about yourself and get your Member ID by email. It's free.</p>
+        </li>
+        <li class="step-card">
+          <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M12 7v6M9 10h6"/></svg></span>
+          <p class="step-num">02</p>
+          <h3 data-i18n="how_2_title" class="step-title">List a book</h3>
+          <p data-i18n="how_2_desc" class="step-desc">Add a book you've finished. Choose Pass Along to give it away, or Lend for a 30-day loan.</p>
+        </li>
+        <li class="step-card">
+          <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h13l5 5v5h-3"/><path d="M3 7v10h2"/><circle cx="7.5" cy="17.5" r="2"/><circle cx="16.5" cy="17.5" r="2"/><path d="M9.5 17.5h5"/></svg></span>
+          <p class="step-num">03</p>
+          <h3 data-i18n="how_3_title" class="step-title">Borrow &amp; hand off</h3>
+          <p data-i18n="how_3_desc" class="step-desc">Request a book and meet at a station, or receive it by Japan Post. The reader pays postage.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ============ TWO-TIER SHELF ============ -->
+  <section id="two-tier" class="section">
+    <div class="wrap">
+      <div class="section-head">
+        <p data-i18n="tier_eyebrow" class="eyebrow">How Sharing Works</p>
+        <h2 data-i18n="tier_title" class="section-title">The Two-Tier Shelf</h2>
+        <p data-i18n="tier_intro" class="section-intro">
           Owners choose one of two stamps when listing so casual paperbacks circulate freely while cherished editions return home intact.
         </p>
       </div>
 
-      <div class="grid sm:grid-cols-2 border border-hairline bg-creamAlt/35 divide-y sm:divide-y-0 sm:divide-x divide-hairline">
-        <div class="p-6 sm:p-8">
-          <span data-i18n="tier_pass_badge" class="stamp-pass inline-block text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-xs">
-            Pass Along
-          </span>
-          <h3 data-i18n="tier_pass_heading" class="font-editorial text-xl text-ink mt-4">
-            Keep or re-list freely
-          </h3>
-          <p data-i18n="tier_pass_desc" class="text-xs sm:text-sm text-sepia mt-2 leading-relaxed">
+      <div class="grid md:grid-cols-2 gap-5">
+        <div class="tier-card tier-card-pass">
+          <div class="flex items-center justify-between gap-3">
+            <span class="pledge-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3l4 4-4 4"/><path d="M3 11V9a2 2 0 0 1 2-2h16"/><path d="M7 21l-4-4 4-4"/><path d="M21 13v2a2 2 0 0 1-2 2H3"/></svg></span>
+            <span data-i18n="tier_pass_badge" class="stamp-pass">Pass Along</span>
+          </div>
+          <h3 data-i18n="tier_pass_heading" class="tier-heading">Keep or re-list freely</h3>
+          <p data-i18n="tier_pass_desc" class="tier-desc">
             A permanent handoff for finished paperbacks. No return deadline—keep it on your shelf or pass it along to the next reader in Japan.
           </p>
         </div>
-
-        <div class="p-6 sm:p-8">
-          <span data-i18n="tier_lend_badge" class="stamp-lend inline-block text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-xs">
-            Lend · 30 Days
-          </span>
-          <h3 data-i18n="tier_lend_heading" class="font-editorial text-xl text-ink mt-4">
-            Return in original condition
-          </h3>
-          <p data-i18n="tier_lend_desc" class="text-xs sm:text-sm text-sepia mt-2 leading-relaxed">
+        <div class="tier-card tier-card-lend">
+          <div class="flex items-center justify-between gap-3">
+            <span class="pledge-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg></span>
+            <span data-i18n="tier_lend_badge" class="stamp-lend">Lend · 30 Days</span>
+          </div>
+          <h3 data-i18n="tier_lend_heading" class="tier-heading">Return in original condition</h3>
+          <p data-i18n="tier_lend_desc" class="tier-desc">
             A 30-day loan for hardcovers, tech books, and personal favorites. Strict bookmarks-only care; renewable if nobody is waiting.
           </p>
         </div>
@@ -149,44 +157,31 @@
     </div>
   </section>
 
-  <!-- Community Bookshelf Section -->
-  <section id="catalog" class="py-14 sm:py-16 border-b border-hairline">
-    <div class="max-w-5xl mx-auto px-5 sm:px-8">
+  <!-- ============ BOOKSHELF ============ -->
+  <section id="catalog" class="section bg-soft">
+    <div class="wrap">
       <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-7">
-        <div>
-          <p data-i18n="shelf_eyebrow" class="text-[11px] uppercase tracking-widest text-sepia">Live Catalog</p>
-          <h2 data-i18n="shelf_title" class="font-editorial text-2xl sm:text-3xl text-ink mt-1">Community Bookshelf</h2>
+        <div class="section-head !mb-0">
+          <p data-i18n="shelf_eyebrow" class="eyebrow">Live Catalog</p>
+          <h2 data-i18n="shelf_title" class="section-title">Community Bookshelf</h2>
         </div>
-
-        <button onclick="openModal('add-book-modal')" data-i18n="shelf_add_btn" class="self-start sm:self-auto px-4 py-2 rounded-sm border border-ink text-xs font-medium text-ink hover:bg-ink hover:text-cream transition-colors cursor-pointer">
-          + Add Book
-        </button>
+        <button onclick="openModal('add-book-modal')" data-i18n="shelf_add_btn" class="btn btn-primary self-start sm:self-auto cursor-pointer">+ Add Book</button>
       </div>
 
       <!-- Filter Controls -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-6 border-b border-hairline">
+      <div class="filter-bar">
         <div class="flex flex-wrap items-center gap-2">
-          <button data-tier="all" onclick="setTierFilter('all')" data-i18n="filter_all" class="tier-btn px-3 py-1.5 rounded-sm text-xs font-medium bg-ink text-cream transition-colors cursor-pointer">
-            All
-          </button>
-          <button data-tier="pass-along" onclick="setTierFilter('pass-along')" data-i18n="filter_pass" class="tier-btn px-3 py-1.5 rounded-sm text-xs font-medium border border-hairline text-sepia hover:text-ink transition-colors cursor-pointer">
-            Pass Along
-          </button>
-          <button data-tier="lend" onclick="setTierFilter('lend')" data-i18n="filter_lend" class="tier-btn px-3 py-1.5 rounded-sm text-xs font-medium border border-hairline text-sepia hover:text-ink transition-colors cursor-pointer">
-            Lend · 30d
-          </button>
+          <button data-tier="all" onclick="setTierFilter('all')" data-i18n="filter_all" class="tier-btn is-active cursor-pointer">All</button>
+          <button data-tier="pass-along" onclick="setTierFilter('pass-along')" data-i18n="filter_pass" class="tier-btn cursor-pointer">Pass Along</button>
+          <button data-tier="lend" onclick="setTierFilter('lend')" data-i18n="filter_lend" class="tier-btn cursor-pointer">Lend · 30d</button>
         </div>
 
         <div class="flex items-center gap-2">
-          <input
-            type="text"
-            id="search-input"
-            oninput="renderBooks()"
-            data-i18n-placeholder="search_placeholder"
-            placeholder="Search title, author, city..."
-            class="w-full sm:w-52 px-3 py-1.5 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink"
-          />
-          <select id="status-filter" onchange="renderBooks()" class="editorial-select pl-3 py-1.5 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink cursor-pointer">
+          <div class="search-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="text" id="search-input" oninput="onShelfFilterChange()" data-i18n-placeholder="search_placeholder" placeholder="Search title, author, city..." aria-label="Search the shelf" />
+          </div>
+          <select id="status-filter" onchange="onShelfFilterChange()" class="editorial-select cursor-pointer" aria-label="Filter by status">
             <option value="all" data-i18n="status_all">All Status</option>
             <option value="Available" data-i18n="status_available">Available</option>
             <option value="Requested" data-i18n="status_requested">Requested</option>
@@ -195,117 +190,171 @@
         </div>
       </div>
 
-      <!-- Books List -->
-      <div id="shared-banner" class="hidden mb-4 p-4 rounded-sm border border-terracotta/30 bg-terracotta/5">
-        <p class="text-xs text-ink leading-relaxed"><span id="shared-banner-text"></span></p>
-        <button type="button" onclick="openModal('invite-modal')" data-i18n="share_banner_join" class="mt-2 text-xs font-semibold text-terracotta underline underline-offset-4 cursor-pointer">Join the Circle →</button>
+      <div id="shared-banner" class="hidden mt-5 p-4 rounded-xl border border-terracotta/30 bg-terracotta/5">
+        <p class="text-sm text-ink leading-relaxed"><span id="shared-banner-text"></span></p>
+        <button type="button" onclick="openModal('invite-modal')" data-i18n="share_banner_join" class="link-quiet mt-2 text-sm font-semibold text-terracotta cursor-pointer">Join the Circle →</button>
       </div>
-      <div id="books-list" class="divide-y divide-hairline"></div>
+      <div id="books-list"></div>
+      <div id="shelf-more" class="hidden mt-8 text-center">
+        <button type="button" id="shelf-more-btn" class="btn btn-outline cursor-pointer">Show more</button>
+      </div>
 
-      <!-- Empty State -->
       <div id="empty-state" class="hidden py-12 text-center">
-        <p data-i18n="empty_title" class="font-editorial text-lg text-ink">No matching books found on the shelf.</p>
-        <button onclick="resetFilters()" data-i18n="empty_reset" class="mt-3 text-xs underline underline-offset-4 text-sepia hover:text-ink cursor-pointer">
-          Reset filters
-        </button>
+        <p data-i18n="empty_title" class="text-base font-medium text-ink">No matching books found on the shelf.</p>
+        <button onclick="resetFilters()" data-i18n="empty_reset" class="link-quiet mt-3 text-sm text-sepia hover:text-ink cursor-pointer">Reset filters</button>
       </div>
     </div>
   </section>
 
-  <!-- The Book Lovers' Pledge -->
-  <section id="pledge" class="py-14 sm:py-16 border-b border-hairline">
-    <div class="max-w-5xl mx-auto px-5 sm:px-8">
-      <div class="mb-8">
-        <p data-i18n="pledge_eyebrow" class="text-[11px] uppercase tracking-widest text-sepia">Book Care & Etiquette</p>
-        <h2 data-i18n="pledge_title" class="font-editorial text-2xl sm:text-3xl text-ink mt-1">The Book Lovers’ Pledge</h2>
+  <!-- ============ PLEDGE ============ -->
+  <section id="pledge" class="section">
+    <div class="wrap">
+      <div class="section-head">
+        <p data-i18n="pledge_eyebrow" class="eyebrow">Book Care & Etiquette</p>
+        <h2 data-i18n="pledge_title" class="section-title">The Book Lovers’ Pledge</h2>
       </div>
 
-      <div class="grid sm:grid-cols-2 gap-6 text-sm">
-        <div>
-          <h3 data-i18n="pledge_1_title" class="font-medium text-ink">1. Bookmarks Only</h3>
-          <p data-i18n="pledge_1_desc" class="text-xs text-sepia mt-1 leading-relaxed">
-            Never fold page corners or crack spines flat. Use a bookmark for every session.
-          </p>
+      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div class="pledge-card">
+          <span class="pledge-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></span>
+          <h3 data-i18n="pledge_1_title" class="pledge-title">1. Bookmarks Only</h3>
+          <p data-i18n="pledge_1_desc" class="pledge-desc">Never fold page corners or crack spines flat. Use a bookmark for every session.</p>
         </div>
-
-        <div>
-          <h3 data-i18n="pledge_2_title" class="font-medium text-ink">2. Dry & Chai-Safe</h3>
-          <p data-i18n="pledge_2_desc" class="text-xs text-sepia mt-1 leading-relaxed">
-            Carry and mail books in a protective sleeve, and keep drinks safely aside while reading.
-          </p>
+        <div class="pledge-card">
+          <span class="pledge-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><path d="M6 2v2M10 2v2M14 2v2"/></svg></span>
+          <h3 data-i18n="pledge_2_title" class="pledge-title">2. Dry & Chai-Safe</h3>
+          <p data-i18n="pledge_2_desc" class="pledge-desc">Carry and mail books in a protective sleeve, and keep drinks safely aside while reading.</p>
         </div>
-
-        <div>
-          <h3 data-i18n="pledge_3_title" class="font-medium text-ink">3. 30-Day Return Check-In</h3>
-          <p data-i18n="pledge_3_desc" class="text-xs text-sepia mt-1 leading-relaxed">
-            Return Lend books within 30 days, or check in early with the owner if you need extra time.
-          </p>
+        <div class="pledge-card">
+          <span class="pledge-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="m9 16 2 2 4-4"/></svg></span>
+          <h3 data-i18n="pledge_3_title" class="pledge-title">3. 30-Day Return Check-In</h3>
+          <p data-i18n="pledge_3_desc" class="pledge-desc">Return Lend books within 30 days, or check in early with the owner if you need extra time.</p>
         </div>
-
-        <div>
-          <h3 data-i18n="pledge_4_title" class="font-medium text-ink">4. Quick Handoff Photo</h3>
-          <p data-i18n="pledge_4_desc" class="text-xs text-sepia mt-1 leading-relaxed">
-            Share a cover snapshot at handoff so condition stays clear and effortless for everyone.
-          </p>
+        <div class="pledge-card">
+          <span class="pledge-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
+          <h3 data-i18n="pledge_4_title" class="pledge-title">4. Quick Handoff Photo</h3>
+          <p data-i18n="pledge_4_desc" class="pledge-desc">Share a cover snapshot at handoff so condition stays clear and effortless for everyone.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- Compact Mail & Handoff Summary Card -->
-  <section id="handoff" class="py-12 sm:py-14 border-b border-hairline">
-    <div class="max-w-5xl mx-auto px-5 sm:px-8">
-      <div class="p-6 bg-white border border-hairline rounded-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <p data-i18n="mail_summary_eyebrow" class="text-[11px] uppercase tracking-widest text-terracotta">Postage Paid by Receiver</p>
-          <h3 data-i18n="mail_summary_title" class="font-editorial text-xl text-ink mt-1">Mail & Handoff Across Japan</h3>
-          <p data-i18n="mail_summary_desc" class="text-xs text-sepia mt-1.5 leading-relaxed max-w-lg">
-            Free same-city station handoffs, or nationwide flat-rate Japan Post envelopes (Click Post ¥185, Smart Letter ¥210, Letter Pack Light ¥430).
+  <!-- ============ MAIL & HANDOFF ============ -->
+  <section id="handoff" class="section bg-soft">
+    <div class="wrap">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-5">
+        <div class="section-head !mb-0">
+          <p data-i18n="mail_summary_eyebrow" class="eyebrow">Postage Paid by Receiver</p>
+          <h2 data-i18n="mail_summary_title" class="section-title">Mail & Handoff Across Japan</h2>
+          <p data-i18n="mail_summary_desc" class="section-intro">
+            Free same-city station handoffs, or nationwide flat-rate Japan Post envelopes (Click Post, Smart Letter, Letter Pack Light).
           </p>
         </div>
-
-        <button onclick="openModal('mail-modal')" data-i18n="mail_summary_btn" class="self-start sm:self-center shrink-0 px-4 py-2 rounded-sm border border-ink text-xs font-medium text-ink hover:bg-ink hover:text-cream transition-colors cursor-pointer">
-          View Postage & Mail Guide ↗
-        </button>
+        <button onclick="openModal('mail-modal')" data-i18n="mail_summary_btn" class="btn btn-primary shrink-0 self-start md:self-auto cursor-pointer">View Postage & Mail Guide ↗</button>
       </div>
     </div>
   </section>
 
-  <!-- Minimal Two-Column Footer -->
-  <footer class="py-12 bg-creamAlt/60 text-xs text-sepia">
-    <div class="max-w-5xl mx-auto px-5 sm:px-8">
-      <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-8 pb-8 border-b border-hairline">
+  <!-- ============ FAQ ============ -->
+  <section id="faq" class="section">
+    <div class="wrap grid gap-10 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
+      <div class="lg:sticky lg:top-28 self-start">
+        <h2 data-i18n="faq_title" class="section-title">Frequently asked questions</h2>
+        <p data-i18n="faq_intro" class="section-intro">Everything you need to know about joining, borrowing and sending books.</p>
+        <div class="faq-contact">
+          <p data-i18n="faq_more" class="font-semibold text-ink">Still have a question?</p>
+          <p data-i18n="faq_more_desc" class="mt-1 text-sm text-sepia">Send us a message and we'll get back to you.</p>
+          <button type="button" onclick="openModal('contact-modal')" data-i18n="faq_contact" class="btn btn-primary btn-sm mt-4 cursor-pointer">Contact us →</button>
+        </div>
+      </div>
+      <div class="faq-list">
+        <details class="faq-item"><summary data-i18n="faq_1_q">Is it free to join?</summary><p data-i18n="faq_1_a">Yes. Membership is free. The only cost is postage when a book is mailed, and the person receiving the book pays it.</p></details>
+        <details class="faq-item"><summary data-i18n="faq_2_q">Who can join?</summary><p data-i18n="faq_2_a">Anyone living in Japan who loves reading in English. We welcome every open-minded reader, wherever they're from.</p></details>
+        <details class="faq-item"><summary data-i18n="faq_3_q">How do I borrow a book?</summary><p data-i18n="faq_3_a">Find a book on the shelf and press Request. Enter your Member ID and email, and the owner gets your request so you can arrange a station handoff or Japan Post delivery.</p></details>
+        <details class="faq-item"><summary data-i18n="faq_4_q">What's the difference between Pass Along and Lend?</summary><p data-i18n="faq_4_a">Pass Along books are yours to keep or pass on to the next reader. Lend books are a 30-day loan and go back to the owner in the same condition.</p></details>
+        <details class="faq-item"><summary data-i18n="faq_5_q">What if I need more time with a Lend book?</summary><p data-i18n="faq_5_a">Message the owner before the 30 days are up. If nobody is waiting for the book, they can usually extend the loan.</p></details>
+        <details class="faq-item"><summary data-i18n="faq_6_q">How does mailing work?</summary><p data-i18n="faq_6_a">We use flat-rate Japan Post envelopes such as Click Post, Smart Letter and Letter Pack Light. The Mail & Handoff guide explains the options and how the receiver pays.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ CTA BAND ============ -->
+  <section class="section !py-16">
+    <div class="wrap">
+      <div class="cta-band">
+        <div>
+          <h2 data-i18n="cta_title" class="cta-title">Your next English book is closer than you think.</h2>
+          <p data-i18n="cta_desc" class="cta-desc">Join free, list one book, and start borrowing from readers across Japan.</p>
+        </div>
+        <div class="flex flex-wrap gap-3 shrink-0">
+          <button type="button" onclick="openModal('invite-modal')" data-i18n="hero_cta_join" class="btn btn-primary btn-lg cursor-pointer">Join the Circle</button>
+          <a href="#catalog" data-i18n="hero_cta_browse" class="btn btn-outline btn-lg">Browse the Shelf</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  </main>
+
+  <!-- ============ FOOTER ============ -->
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="grid gap-10 md:grid-cols-[1.4fr_1fr_1.1fr] pb-10 border-b border-white/10">
+        <!-- Brand + follow -->
         <div class="max-w-sm">
-          <p class="font-editorial text-xl text-ink">Book & Chai</p>
-          <p data-i18n="footer_tagline" class="mt-2 leading-relaxed">
-            An invite-only English reading circle across Japan—rooted in the Indian expat community and warm to all open-minded book lovers—sharing books via local station handoffs or flat-rate Japan Post mail.
+          <p class="brand-mark !text-white"><span class="brand-dot" aria-hidden="true"></span><span class="font-brand">Book &amp; Chai</span></p>
+          <p data-i18n="footer_tagline" class="mt-3 text-sm leading-relaxed text-white/65">
+            An English reading circle across Japan, open to every book lover, sharing books by station handoff or flat-rate Japan Post mail.
           </p>
         </div>
 
+        <!-- Site links -->
+        <nav aria-label="Footer">
+          <p data-i18n="footer_explore_heading" class="footer-heading">Explore</p>
+          <ul class="footer-list">
+            <li><a href="#how" data-i18n="nav_how">How it works</a></li>
+            <li><a href="#two-tier" data-i18n="nav_two_tier">Two-Tier Shelf</a></li>
+            <li><a href="#catalog" data-i18n="nav_bookshelf">Bookshelf</a></li>
+            <li><a href="#pledge" data-i18n="nav_book_care">Book Care</a></li>
+            <li><a href="#handoff" data-i18n="nav_mail">Mail &amp; Handoff</a></li>
+            <li><a href="#faq" data-i18n="nav_faq">FAQ</a></li>
+          </ul>
+        </nav>
+
+        <!-- Contact -->
         <div>
-          <p data-i18n="footer_contact_heading" class="text-[11px] uppercase tracking-widest text-ink font-medium mb-2.5">Contact</p>
-          <ul class="space-y-2">
+          <p data-i18n="footer_contact_heading" class="footer-heading">Contact</p>
+          <ul class="footer-list footer-contact">
             <li>
-              <button onclick="openModal('contact-modal')" data-i18n="footer_contact_link" class="hover:text-ink transition-colors cursor-pointer">
-                Contact Us
+              <button onclick="openModal('contact-modal')" class="cursor-pointer">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                <span data-i18n="footer_contact_link">Contact Us</span>
               </button>
             </li>
             <li>
-              <a href="mailto:bookandchai.circle@gmail.com" class="text-ink underline underline-offset-4 hover:text-terracotta transition-colors">
-                bookandchai.circle@gmail.com
+              <a href="mailto:bookandchai.circle@gmail.com">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+                <span class="break-all">bookandchai.circle@gmail.com</span>
               </a>
             </li>
             <li>
-              <a href="https://www.instagram.com/bookandchai.circle/" target="_blank" rel="noopener noreferrer" class="hover:text-ink transition-colors">
-                @bookandchai.circle
+              <a href="https://www.instagram.com/bookandchai.circle/" target="_blank" rel="noopener noreferrer">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/></svg>
+                <span>@bookandchai.circle</span>
+              </a>
+            </li>
+            <li id="footer-youtube" class="hidden">
+              <a id="footer-youtube-link" target="_blank" rel="noopener noreferrer">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/></svg>
+                <span>YouTube · Book &amp; Chai</span>
               </a>
             </li>
           </ul>
         </div>
       </div>
-
-      <div class="pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px]">
-        <p data-i18n="footer_copy">© Book & Chai — Reading Circle Across Japan</p>
+      <div class="pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-white/50">
+        <p><span id="footer-year">©</span> <span data-i18n="footer_copy">Book & Chai — Reading Circle Across Japan</span></p>
+        <p><span data-i18n="covers_credit_label">Book covers:</span> <a href="https://openlibrary.org/" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2 hover:text-white">Open Library</a></p>
         <p data-i18n="footer_note">Invite-only community · Handle every page with care.</p>
       </div>
     </div>
@@ -329,7 +378,7 @@
           We’ve sent a copy of your request details to your email—please check your inbox (and spam folder just in case) and communicate further to arrange the handover of the book.
         </p>
         <div class="mt-3 pt-2.5 border-t border-hairline flex items-center justify-end">
-          <button type="button" onclick="closeModal('request-modal')" data-i18n="req_btn_done" class="text-xs text-sepia hover:text-ink underline underline-offset-4 cursor-pointer">
+          <button type="button" onclick="closeModal('request-modal')" data-i18n="req_btn_done" class="link-quiet text-xs text-sepia hover:text-ink cursor-pointer">
             Done
           </button>
         </div>
@@ -341,14 +390,14 @@
         <div>
           <div class="flex items-center justify-between mb-1">
             <label data-i18n="req_label_id" class="text-xs font-medium text-ink">Member Invite ID *</label>
-            <button type="button" onclick="switchFromRequestToInviteModal()" data-i18n="add_get_id_link" class="text-[11px] text-terracotta underline underline-offset-2 cursor-pointer">
+            <button type="button" onclick="switchFromRequestToInviteModal()" data-i18n="add_get_id_link" class="link-quiet text-[11px] text-terracotta cursor-pointer">
               Need an ID? Join Circle →
             </button>
           </div>
           <input type="text" id="req-member-id" required data-i18n-placeholder="add_ph_id" placeholder="BC-XXXX-000" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs uppercase text-ink focus:outline-none focus:border-ink" />
           <div id="req-id-error" class="hidden mt-1.5 text-[11px] text-terracotta leading-relaxed">
             <span id="req-id-error-text"></span>
-            <button type="button" onclick="switchFromRequestToInviteModal()" data-i18n="inline_join_link" class="ml-1 font-semibold underline underline-offset-2 text-terracotta hover:text-ink cursor-pointer">
+            <button type="button" onclick="switchFromRequestToInviteModal()" data-i18n="inline_join_link" class="link-quiet ml-1 font-semibold text-terracotta hover:text-ink cursor-pointer">
               Join Circle →
             </button>
           </div>
@@ -418,7 +467,7 @@
         <button type="button" id="share-native-btn" data-i18n="share_native" class="hidden mt-3 w-full px-3 py-2 rounded-sm bg-ink text-cream text-xs font-medium cursor-pointer">Share…</button>
 
         <div class="mt-4 pt-3 border-t border-hairline flex items-center justify-between">
-          <button type="button" id="share-add-another" data-i18n="share_add_another" class="text-xs font-medium text-terracotta underline underline-offset-4 cursor-pointer">Add another book</button>
+          <button type="button" id="share-add-another" data-i18n="share_add_another" class="link-quiet text-xs font-medium text-terracotta cursor-pointer">Add another book</button>
           <button type="button" onclick="closeModal('add-book-modal')" data-i18n="share_done" class="text-xs font-medium text-ink cursor-pointer">Done</button>
         </div>
       </div>
@@ -427,14 +476,14 @@
         <div>
           <div class="flex items-center justify-between mb-1">
             <label data-i18n="add_label_id" class="text-xs font-medium text-ink">Member Invite ID *</label>
-            <button type="button" onclick="switchToInviteModal()" data-i18n="add_get_id_link" class="text-[11px] text-terracotta underline underline-offset-2 cursor-pointer">
+            <button type="button" onclick="switchToInviteModal()" data-i18n="add_get_id_link" class="link-quiet text-[11px] text-terracotta cursor-pointer">
               Need an ID? Join Circle →
             </button>
           </div>
           <input type="text" id="new-member-id" required data-i18n-placeholder="add_ph_id" placeholder="BC-XXXX-000" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs uppercase text-ink focus:outline-none focus:border-ink" />
           <div id="add-id-error" class="hidden mt-1.5 text-[11px] text-terracotta leading-relaxed">
             <span id="add-id-error-text"></span>
-            <button type="button" onclick="switchToInviteModal()" data-i18n="inline_join_link" class="ml-1 font-semibold underline underline-offset-2 text-terracotta hover:text-ink cursor-pointer">
+            <button type="button" onclick="switchToInviteModal()" data-i18n="inline_join_link" class="link-quiet ml-1 font-semibold text-terracotta hover:text-ink cursor-pointer">
               Join Circle →
             </button>
           </div>
@@ -516,7 +565,7 @@
           We’ve sent a copy of your Member Invite ID to your email—please check your inbox (and spam folder just in case).
         </p>
         <div class="mt-3 flex items-center justify-end pt-2.5 border-t border-hairline">
-          <button type="button" onclick="useIssuedIdToAddBook()" data-i18n="inv_btn_add_now" class="text-xs font-medium text-terracotta underline underline-offset-4 cursor-pointer">
+          <button type="button" onclick="useIssuedIdToAddBook()" data-i18n="inv_btn_add_now" class="link-quiet text-xs font-medium text-terracotta cursor-pointer">
             List Your First Book Now →
           </button>
         </div>
@@ -599,7 +648,7 @@
         <div>
           <div class="flex items-center justify-between mb-1">
             <label data-i18n="conf_id_label" class="text-xs font-medium text-ink">Member Invite ID *</label>
-            <button type="button" onclick="switchFromConfirmToInviteModal()" data-i18n="add_get_id_link" class="text-[11px] text-terracotta underline underline-offset-2 cursor-pointer">
+            <button type="button" onclick="switchFromConfirmToInviteModal()" data-i18n="add_get_id_link" class="link-quiet text-[11px] text-terracotta cursor-pointer">
               Need an ID? Join Circle →
             </button>
           </div>
@@ -616,7 +665,7 @@
 
         <div id="confirm-error" class="hidden text-[11px] text-terracotta leading-relaxed">
           <span id="confirm-error-text"></span>
-          <button type="button" onclick="switchFromConfirmToInviteModal()" data-i18n="inline_join_link" class="ml-1 font-semibold underline underline-offset-2 text-terracotta hover:text-ink cursor-pointer">
+          <button type="button" onclick="switchFromConfirmToInviteModal()" data-i18n="inline_join_link" class="link-quiet ml-1 font-semibold text-terracotta hover:text-ink cursor-pointer">
             Join Circle →
           </button>
         </div>
@@ -637,58 +686,42 @@
 
       <p data-i18n="mail_eyebrow" class="text-[11px] uppercase tracking-widest text-terracotta">Postage Paid by Receiver</p>
       <h3 data-i18n="mail_title" class="font-editorial text-2xl sm:text-3xl text-ink mt-1">Mail & Handoff Across Japan</h3>
-      <p data-i18n="mail_intro" class="text-xs sm:text-sm text-sepia mt-2 leading-relaxed">
-        Same-city station handoffs are free. For readers in other cities, flat-rate domestic mail envelopes drop straight into any red street postbox (no counter wait) and are always paid by the receiver (borrower):
+      <p data-i18n="mail_intro" class="text-xs text-sepia mt-2 leading-relaxed">
+        Free at a station in the same city. Anywhere else in Japan, the book goes by flat-rate Japan Post and the reader pays the postage.
       </p>
 
-      <div class="mt-5 divide-y divide-hairline border border-hairline bg-white rounded-sm">
-        <div class="p-4 flex items-center justify-between gap-4">
-          <div>
-            <p class="text-sm font-medium text-ink">Click Post（クリックポスト） <span class="text-forest font-semibold ml-1">¥185</span></p>
-            <p data-i18n="mail_cp_desc" class="text-xs text-sepia mt-0.5">Up to 3 cm thick / 1 kg · Tracked · Print label at home or konbini</p>
-          </div>
-          <a href="https://clickpost.jp/" target="_blank" rel="noopener noreferrer" class="shrink-0 px-3 py-1.5 border border-forest text-forest text-xs font-medium rounded-sm hover:bg-forest hover:text-cream transition-colors">
-            clickpost.jp ↗
-          </a>
-        </div>
-
-        <div class="p-4 flex items-center justify-between gap-4">
-          <div>
-            <p class="text-sm font-medium text-ink">Smart Letter（スマートレター） <span class="text-forest font-semibold ml-1">¥210</span></p>
-            <p data-i18n="mail_sl_desc" class="text-xs text-sepia mt-0.5">A5 size, up to 2 cm thick / 1 kg · Pre-paid envelope (no printer needed)</p>
-          </div>
-          <a href="https://www.post.japanpost.jp/service/send/domestic/mail/smartletter/" target="_blank" rel="noopener noreferrer" data-i18n="mail_official" class="shrink-0 px-3 py-1.5 border border-hairline text-ink text-xs font-medium rounded-sm hover:border-ink transition-colors">
-            Official Info ↗
-          </a>
-        </div>
-
-        <div class="p-4 flex items-center justify-between gap-4">
-          <div>
-            <p class="text-sm font-medium text-ink">Letter Pack Light（レターパックライト） <span class="text-forest font-semibold ml-1">¥430</span></p>
-            <p data-i18n="mail_lp_desc" class="text-xs text-sepia mt-0.5">A4 size, up to 3 cm thick / 4 kg · Tracked · Thick hardcovers or 2 books</p>
-          </div>
-          <a href="https://www.post.japanpost.jp/service/letterpack/index_en.html" target="_blank" rel="noopener noreferrer" data-i18n="mail_official" class="shrink-0 px-3 py-1.5 border border-hairline text-ink text-xs font-medium rounded-sm hover:border-ink transition-colors">
-            Official Info ↗
-          </a>
-        </div>
+      <div class="mail-opts">
+        <a href="https://clickpost.jp/" target="_blank" rel="noopener noreferrer" class="mail-opt">
+          <span class="min-w-0">
+            <span data-i18n="mail_cp_name" class="mail-opt-name">Click Post</span>
+            <span data-i18n="mail_cp_desc" class="mail-opt-desc">Up to 3 cm · Tracked</span>
+          </span>
+          <span class="mail-opt-price">¥185</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mail-opt-arrow" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+        </a>
+        <a href="https://www.post.japanpost.jp/service/send/domestic/mail/smartletter/" target="_blank" rel="noopener noreferrer" class="mail-opt">
+          <span class="min-w-0">
+            <span data-i18n="mail_sl_name" class="mail-opt-name">Smart Letter</span>
+            <span data-i18n="mail_sl_desc" class="mail-opt-desc">A5, up to 2 cm · No printer needed</span>
+          </span>
+          <span class="mail-opt-price">¥210</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mail-opt-arrow" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+        </a>
+        <a href="https://www.post.japanpost.jp/service/letterpack/index_en.html" target="_blank" rel="noopener noreferrer" class="mail-opt">
+          <span class="min-w-0">
+            <span data-i18n="mail_lp_name" class="mail-opt-name">Letter Pack Light</span>
+            <span data-i18n="mail_lp_desc" class="mail-opt-desc">A4, up to 3 cm · Tracked</span>
+          </span>
+          <span class="mail-opt-price">¥430</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mail-opt-arrow" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+        </a>
       </div>
 
-      <div class="mt-4 p-4 bg-white border border-hairline rounded-sm text-xs text-sepia leading-relaxed space-y-2">
-        <p>
-          <strong data-i18n="mail_how_title" class="text-ink">How receiver-paid postage works:</strong>
-          <span data-i18n="mail_how_intro">Click Post, Smart Letter, and Letter Pack Light are sender-prepaid (domestic flat-rate mail does not offer Atobarai or Chakubarai cash-on-delivery). Receivers cover postage in either of two ways:</span>
-        </p>
-        <ul class="list-disc pl-4 space-y-1">
-          <li>
-            <strong data-i18n="mail_paypay_label" class="text-ink">PayPay / Bank Reimbursement:</strong>
-            <span data-i18n="mail_paypay_desc">Sender pays ¥185–¥430 upfront and shares a photo of the label; receiver sends the exact amount via PayPay or bank transfer.</span>
-          </li>
-          <li>
-            <strong data-i18n="mail_pdf_label" class="text-ink">Receiver Sends the Click Post PDF:</strong>
-            <span data-i18n="mail_pdf_desc">Receiver pays ¥185 directly on clickpost.jp with both addresses and sends the PDF label to the sender to print and attach.</span>
-          </li>
-        </ul>
-      </div>
+      <p data-i18n="mail_how_title" class="mail-how-title">How to pay the postage</p>
+      <ol class="mail-how">
+        <li><span class="mail-step">1</span><span data-i18n="mail_paypay_desc">The sender posts the book, and you pay them back by PayPay or bank transfer.</span></li>
+        <li><span class="mail-step">2</span><span data-i18n="mail_pdf_desc">Or buy a Click Post label yourself and send the PDF to the sender.</span></li>
+      </ol>
     </div>
   </div>
 

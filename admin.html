@@ -4,27 +4,28 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Book & Chai — Organizer Admin</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Noto+Sans+JP:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet" />
 </head>
 <body class="min-h-screen antialiased">
 
   <!-- Toast -->
-  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm rounded-xl bg-[#1d352d] text-[#fffdf8] px-4 py-3 text-xs shadow-xl"></div>
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm rounded-xl bg-[#121a2e] text-[#ffffff] px-4 py-3 text-xs shadow-xl"></div>
 
   <!-- Top Header -->
-  <header class="sticky top-0 z-40 border-b border-[#d2cbbc]/80 bg-[#f7f4ec]/90 backdrop-blur-md">
+  <header class="sticky top-0 z-40 border-b border-[#e4e6ee]/80 bg-[#f6f7fa]/90 backdrop-blur-md">
     <div class="max-w-[1160px] mx-auto px-5 sm:px-8 h-[78px] flex items-center justify-between gap-4">
       <div class="flex items-center gap-3">
-        <span class="font-editorial text-3xl sm:text-4xl font-medium tracking-tight text-[#1d352d]">Book & Chai</span>
-        <span class="text-[11px] uppercase tracking-[0.16em] font-semibold px-2.5 py-1 rounded-full bg-[#a85d43]/10 text-[#a85d43] border border-[#a85d43]/25">
+        <span class="inline-flex items-center gap-2 font-brand text-[1.6rem] font-semibold tracking-tight text-[#161b26]"><span class="brand-dot" aria-hidden="true"></span>Book &amp; Chai</span>
+        <span class="admin-badge text-[11px] uppercase tracking-[0.12em] font-bold px-2.5 py-1 rounded-full">
           Organizer View
         </span>
       </div>
 
       <div id="auth-controls" class="hidden flex items-center gap-2.5">
-        <span id="admin-email-badge" class="hidden sm:inline-block text-xs text-[#77766b]"></span>
+        <span id="admin-email-badge" class="hidden sm:inline-block text-xs text-[#5f6577]"></span>
         <a href="./index.html" class="bc-btn-outline px-3.5 py-1.5 text-xs font-medium">Public Shelf ↗</a>
         <button id="signout-btn" class="bc-btn-outline px-3.5 py-1.5 text-xs font-medium cursor-pointer">Sign Out</button>
       </div>
@@ -34,13 +35,13 @@
   <!-- Gate Screen -->
   <main id="gate-screen" class="max-w-lg mx-auto px-5 py-20">
     <div class="bc-card p-8 sm:p-10 text-center">
-      <p class="text-[11px] uppercase tracking-[0.16em] font-semibold text-[#a85d43]">Closed-Circle Administration</p>
-      <h1 class="font-editorial text-3xl sm:text-4xl text-[#1d352d] mt-2">Organizer Sign-In</h1>
-      <p class="text-xs sm:text-sm text-[#77766b] mt-3 leading-relaxed">
-        Restricted to <strong class="text-[#202b27]">bookandchai.circle@gmail.com</strong>. Sign in with your circle Google account to view joined members, listed books, borrow requests, email dispatch logs, and handoff confirmations.
+      <p class="text-[11px] uppercase tracking-[0.16em] font-bold text-[#8a5a00]">Closed-Circle Administration</p>
+      <h1 class="font-editorial text-3xl sm:text-4xl text-[#121a2e] mt-2">Organizer Sign-In</h1>
+      <p class="text-xs sm:text-sm text-[#5f6577] mt-3 leading-relaxed">
+        Restricted to <strong class="text-[#161b26]">bookandchai.circle@gmail.com</strong>. Sign in with your circle Google account to view joined members, listed books, borrow requests, email dispatch logs, and handoff confirmations.
       </p>
 
-      <div id="gate-error" class="hidden mt-5 p-3.5 rounded-xl bg-[#a85d43]/10 border border-[#a85d43]/30 text-xs text-[#a85d43] text-left"></div>
+      <div id="gate-error" class="hidden mt-5 p-3.5 rounded-xl bg-[#b4532f]/10 border border-[#b4532f]/30 text-xs text-[#b4532f] text-left"></div>
 
       <button id="signin-btn" class="bc-btn-primary mt-6 w-full py-3 px-5 text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-2.5 cursor-pointer">
         <span>Sign in with Google</span>
@@ -54,23 +55,23 @@
     <!-- Summary: one number per card, with a plain-English breakdown -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
       <div class="bc-card p-5">
-        <p class="text-xs font-semibold text-[#77766b]">Members</p>
-        <p class="mt-1"><span id="kpi-members" class="font-editorial text-4xl text-[#1d352d]">0</span> <span class="text-xs text-[#77766b]">active</span></p>
-        <p class="text-[11px] text-[#77766b] mt-1.5"><span id="kpi-members-total">0</span> joined in total · <span id="kpi-members-deleted">0</span> removed</p>
+        <p class="text-xs font-semibold text-[#5f6577]">Members</p>
+        <p class="mt-1"><span id="kpi-members" class="font-editorial text-4xl text-[#121a2e]">0</span> <span class="text-xs text-[#5f6577]">active</span></p>
+        <p class="text-[11px] text-[#5f6577] mt-1.5"><span id="kpi-members-total">0</span> joined in total · <span id="kpi-members-deleted">0</span> removed</p>
       </div>
       <div class="bc-card p-5">
-        <p class="text-xs font-semibold text-[#77766b]">Books on the shelf</p>
-        <p class="mt-1"><span id="kpi-books" class="font-editorial text-4xl text-[#1d352d]">0</span> <span class="text-xs text-[#77766b]">listed</span></p>
-        <p class="text-[11px] text-[#77766b] mt-1.5"><span id="kpi-available">0</span> available · <span id="kpi-books-out">0</span> requested or borrowed</p>
-        <p class="text-[11px] text-[#77766b]"><span id="kpi-books-total">0</span> added in total · <span id="kpi-books-deleted">0</span> removed</p>
-        <button id="kpi-books-inactive" type="button" class="hidden block text-[11px] text-[#a85d43] font-semibold mt-1 hover:underline cursor-pointer"></button>
-        <button id="kpi-books-orphaned" type="button" class="hidden block text-[11px] text-[#a85d43] font-semibold mt-1 hover:underline cursor-pointer"></button>
+        <p class="text-xs font-semibold text-[#5f6577]">Books on the shelf</p>
+        <p class="mt-1"><span id="kpi-books" class="font-editorial text-4xl text-[#121a2e]">0</span> <span class="text-xs text-[#5f6577]">listed</span></p>
+        <p class="text-[11px] text-[#5f6577] mt-1.5"><span id="kpi-available">0</span> available · <span id="kpi-books-out">0</span> requested or borrowed</p>
+        <p class="text-[11px] text-[#5f6577]"><span id="kpi-books-total">0</span> added in total · <span id="kpi-books-deleted">0</span> removed</p>
+        <button id="kpi-books-inactive" type="button" class="hidden block text-[11px] text-[#b4532f] font-semibold mt-1 hover:underline cursor-pointer"></button>
+        <button id="kpi-books-orphaned" type="button" class="hidden block text-[11px] text-[#b4532f] font-semibold mt-1 hover:underline cursor-pointer"></button>
       </div>
       <div class="bc-card p-5">
-        <p class="text-xs font-semibold text-[#77766b]">Requests</p>
-        <p class="mt-1"><span id="kpi-requests" class="font-editorial text-4xl text-[#1d352d]">0</span> <span class="text-xs text-[#77766b]">received</span></p>
-        <p class="text-[11px] text-[#77766b] mt-1.5">Borrow requests and waitlist entries</p>
-        <p class="text-[11px] text-[#77766b]"><span id="kpi-confirmations">0</span> status updates from members</p>
+        <p class="text-xs font-semibold text-[#5f6577]">Requests</p>
+        <p class="mt-1"><span id="kpi-requests" class="font-editorial text-4xl text-[#121a2e]">0</span> <span class="text-xs text-[#5f6577]">received</span></p>
+        <p class="text-[11px] text-[#5f6577] mt-1.5">Borrow requests and waitlist entries</p>
+        <p class="text-[11px] text-[#5f6577]"><span id="kpi-confirmations">0</span> status updates from members</p>
       </div>
       <button id="kpi-followups-btn" type="button" class="bc-card p-5 text-left cursor-pointer transition-colors flex flex-col items-start justify-start">
         <p id="kpi-followups-label" class="text-xs font-semibold">Needs follow-up</p>
@@ -80,10 +81,10 @@
     </div>
 
     <!-- Open follow-ups -->
-    <div id="followup-panel" class="hidden bc-card p-5 border-[#a85d43]/45">
-      <p class="text-sm font-semibold text-[#a85d43]">Needs your attention</p>
-      <p class="text-[11px] text-[#77766b] mt-0.5">A member says a book's status on the shelf isn't right. Check with the owner, fix the status in the Books tab, then mark it resolved.</p>
-      <ul id="followup-list" class="mt-3 divide-y divide-[#ded8ca] text-xs"></ul>
+    <div id="followup-panel" class="hidden bc-card p-5 border-[#b4532f]/45">
+      <p class="text-sm font-semibold text-[#b4532f]">Needs your attention</p>
+      <p class="text-[11px] text-[#5f6577] mt-0.5">A member says a book's status on the shelf isn't right. Check with the owner, fix the status in the Books tab, then mark it resolved.</p>
+      <ul id="followup-list" class="mt-3 divide-y divide-[#e4e6ee] text-xs"></ul>
     </div>
 
     <!-- Tabs -->
@@ -98,18 +99,18 @@
       </div>
 
       <!-- Toolbar: description on its own line, then filter (left) and tools (right) on one row -->
-      <p id="tab-description" class="text-xs text-[#77766b] mb-3"></p>
+      <p id="tab-description" class="text-xs text-[#5f6577] mb-3"></p>
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div class="flex items-center gap-4 min-h-[34px]">
-          <label id="inactive-filter-wrap" class="hidden items-center gap-1.5 text-xs text-[#a85d43] font-medium whitespace-nowrap cursor-pointer">
-            <input id="inactive-filter" type="checkbox" class="accent-[#a85d43]" /> Inactive 60+ days only
+          <label id="inactive-filter-wrap" class="hidden items-center gap-1.5 text-xs text-[#b4532f] font-medium whitespace-nowrap cursor-pointer">
+            <input id="inactive-filter" type="checkbox" class="accent-[#b4532f]" /> Inactive 60+ days only
           </label>
-          <label id="followup-filter-wrap" class="hidden items-center gap-1.5 text-xs text-[#a85d43] font-medium whitespace-nowrap cursor-pointer">
-            <input id="followup-filter" type="checkbox" class="accent-[#a85d43]" /> Follow-ups only
+          <label id="followup-filter-wrap" class="hidden items-center gap-1.5 text-xs text-[#b4532f] font-medium whitespace-nowrap cursor-pointer">
+            <input id="followup-filter" type="checkbox" class="accent-[#b4532f]" /> Follow-ups only
           </label>
         </div>
         <div class="flex items-center gap-2 sm:flex-nowrap flex-wrap">
-          <input id="admin-search" type="text" placeholder="Search…" class="flex-1 sm:flex-none sm:w-56 px-3.5 py-2 rounded-full border border-[#ded8ca] bg-[#fffdf8] text-xs focus:outline-none focus:border-[#29483d]" />
+          <input id="admin-search" type="text" placeholder="Search…" class="flex-1 sm:flex-none sm:w-56 px-3.5 py-2 rounded-full border border-[#e4e6ee] bg-[#ffffff] text-xs focus:outline-none focus:border-[#1e2a4a]" />
           <button id="refresh-btn" type="button" title="Reload the page with the latest data" aria-label="Refresh page" class="bc-btn-outline px-3.5 py-2 text-xs font-medium shrink-0 whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5">
             <svg id="refresh-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
             Refresh
@@ -123,22 +124,22 @@
     <div class="bc-card overflow-hidden">
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse text-xs">
-          <thead id="table-head" class="bg-[#eee9de]/70 border-b border-[#ded8ca] text-[11px] uppercase tracking-wider text-[#77766b]"></thead>
-          <tbody id="table-body" class="divide-y divide-[#ded8ca]"></tbody>
+          <thead id="table-head" class="bg-[#eceff6]/70 border-b border-[#e4e6ee] text-[11px] uppercase tracking-wider text-[#5f6577]"></thead>
+          <tbody id="table-body" class="divide-y divide-[#e4e6ee]"></tbody>
         </table>
       </div>
-      <div id="table-empty" class="hidden py-12 text-center text-xs text-[#77766b]">
+      <div id="table-empty" class="hidden py-12 text-center text-xs text-[#5f6577]">
         No matching records found in this view.
       </div>
     </div>
 
     <!-- Quick links -->
-    <div class="flex flex-wrap items-center justify-between gap-3 pt-2 text-[11px] text-[#77766b]">
+    <div class="flex flex-wrap items-center justify-between gap-3 pt-2 text-[11px] text-[#5f6577]">
       <span>Data: Firebase Firestore (book-and-chai) · Forms: Formspree · Emails: EmailJS</span>
       <span class="flex flex-wrap gap-3">
-        <a href="https://console.firebase.google.com/project/book-and-chai/firestore" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2 hover:text-[#29483d]">Firebase ↗</a>
-        <a href="https://formspree.io/forms/moedglpb/submissions" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2 hover:text-[#29483d]">Formspree ↗</a>
-        <a href="https://dashboard.emailjs.com/admin/history" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2 hover:text-[#29483d]">EmailJS history ↗</a>
+        <a href="https://console.firebase.google.com/project/book-and-chai/firestore" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2 hover:text-[#1e2a4a]">Firebase ↗</a>
+        <a href="https://formspree.io/forms/moedglpb/submissions" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2 hover:text-[#1e2a4a]">Formspree ↗</a>
+        <a href="https://dashboard.emailjs.com/admin/history" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2 hover:text-[#1e2a4a]">EmailJS history ↗</a>
       </span>
     </div>
 

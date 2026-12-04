@@ -3,37 +3,44 @@
 @tailwind utilities;
 
 :root {
-  --bc-paper: #f7f4ec;
-  --bc-paper-deep: #eee9de;
-  --bc-card: #fffdf8;
-  --bc-ink: #202b27;
-  --bc-muted: #77766b;
-  --bc-line: #ded8ca;
-  --bc-green: #29483d;
-  --bc-green-dark: #1d352d;
-  --bc-rust: #a85d43;
-  --bc-shadow: 0 14px 40px rgba(43, 48, 39, 0.07);
+  --bc-paper: #f6f7fa;
+  --bc-paper-deep: #eceff6;
+  --bc-card: #ffffff;
+  --bc-ink: #161b26;
+  --bc-muted: #5f6577;
+  --bc-line: #e4e6ee;
+  --bc-green: #1e2a4a;
+  --bc-green-dark: #121a2e;
+  --bc-rust: #b4532f;
+  --bc-shadow: 0 14px 40px rgba(18, 26, 46, 0.07);
 }
 body {
   background:
-    radial-gradient(ellipse at 8% 5%, rgba(206, 190, 157, 0.17), transparent 32rem),
+    radial-gradient(ellipse at 8% 5%, rgba(224, 165, 38, 0.07), transparent 32rem),
     var(--bc-paper);
   color: var(--bc-ink);
   font-family: "Inter", "Noto Sans JP", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
+/* Matches the public site: Inter for headings and numbers,
+   Newsreader only for the "Book & Chai" wordmark. */
 .font-editorial {
-  font-family: "Newsreader", Georgia, serif;
+  font-family: "Inter", "Noto Sans JP", system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.025em;
 }
+.font-brand { font-family: "Newsreader", Georgia, serif; }
+.brand-dot { display: inline-block; width: .7rem; height: .7rem; border-radius: 999px; background: #e0a526; box-shadow: .38rem 0 0 #1e2a4a; margin-right: .38rem; }
+.admin-badge { background: #fbf3df; color: #8a5a00; border: 1px solid rgba(224, 165, 38, .45); }
 .bc-card {
   background: var(--bc-card);
   border: 1px solid var(--bc-line);
   border-radius: 16px;
-  box-shadow: 0 5px 18px rgba(43, 48, 39, 0.035);
+  box-shadow: 0 5px 18px rgba(18, 26, 46, 0.035);
 }
 .bc-btn-primary {
   background: var(--bc-green);
-  color: #fffdf8;
+  color: #ffffff;
   border-radius: 999px;
   transition: background-color 0.2s ease, transform 0.2s ease;
 }
@@ -77,26 +84,26 @@ body {
   color: var(--bc-muted);
 }
 .tab-btn.active .tab-count {
-  background: rgba(255, 253, 248, 0.2);
-  color: #fffdf8;
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
 }
 .tab-btn.active {
   background: var(--bc-green);
   border-color: var(--bc-green);
-  color: #fffdf8;
+  color: #ffffff;
 }
 .badge-sent {
-  background: rgba(41, 72, 61, 0.1);
-  color: #29483d;
-  border: 1px solid rgba(41, 72, 61, 0.28);
+  background: rgba(30, 42, 74, 0.1);
+  color: #1e2a4a;
+  border: 1px solid rgba(30, 42, 74, 0.28);
 }
 .badge-failed {
-  background: rgba(168, 93, 67, 0.1);
-  color: #a85d43;
-  border: 1px solid rgba(168, 93, 67, 0.3);
+  background: rgba(180, 83, 47, 0.1);
+  color: #b4532f;
+  border: 1px solid rgba(180, 83, 47, 0.3);
 }
 .badge-unknown {
-  background: rgba(119, 118, 107, 0.1);
-  color: #77766b;
-  border: 1px solid rgba(119, 118, 107, 0.25);
+  background: rgba(95, 101, 119, 0.1);
+  color: #5f6577;
+  border: 1px solid rgba(95, 101, 119, 0.25);
 }
