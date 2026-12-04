@@ -163,6 +163,8 @@ import { emailKey } from "./emailKey";
     const openFollowUps = () => store.confirmations.filter((c) => flaggedForFollowUp(c) && !c.followUpResolved);
 
     function rowsFor(tab) {
+      if (tab === "deletions") return deletedBooks();
+      if (tab === "deletedMembers") return deletedMembers();
       if (tab === "confirmations" && document.getElementById("followup-filter").checked) {
         return store.confirmations.filter(flaggedForFollowUp);
       }
@@ -199,7 +201,8 @@ import { emailKey } from "./emailKey";
       set("count-books", store.books.length);
       set("count-requests", store.requests.length);
       set("count-confirmations", store.confirmations.length);
-      set("count-deletions", store.deletions.length);
+      set("count-deletions", delBooks);
+      set("count-deleted-members", delMembers);
 
       renderFollowUpPanel();
     }
@@ -368,34 +371,54 @@ import { emailKey } from "./emailKey";
       } else if (activeTab === "deletions") {
         head.innerHTML = `
           <tr>
-            <th class="py-3 px-4">Type</th>
-            <th class="py-3 px-4">What was removed</th>
-            <th class="py-3 px-4">Details</th>
+            <th class="py-3 px-4">Book</th>
+            <th class="py-3 px-4">Tier</th>
+            <th class="py-3 px-4">Owner</th>
+            <th class="py-3 px-4">Last Status</th>
             <th class="py-3 px-4">Deleted At</th>
           </tr>`;
         const rows = filterRows(rowsFor("deletions"));
         empty.classList.toggle("hidden", rows.length > 0);
-        body.innerHTML = rows.map((d) => {
-          const isMember = d.kind === "member";
-          const typeBadge = isMember
-            ? `<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#a85d43]/10 text-[#a85d43] border border-[#a85d43]/25">Member</span>`
-            : `<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#29483d]/10 text-[#29483d] border border-[#29483d]/25">Book</span>`;
-          const what = isMember
-            ? `<div class="font-medium text-[#1d352d]">${esc(d.name || "—")}</div><div class="text-[11px] text-[#77766b]">${esc(d.memberId)}</div>`
-            : `<div class="font-medium text-[#1d352d]">${esc(d.title)}</div><div class="text-[11px] text-[#77766b]">by ${esc(d.author || "—")}</div>`;
-          const details = isMember
-            ? `<div>${esc(d.email || "—")}</div><div class="text-[11px] text-[#77766b]">${esc(d.city || "")}${d.joinedAt ? " · joined " + fmtDate(d.joinedAt) : ""}</div>`
-            : `<div>${esc(d.owner || "—")} <span class="text-[11px] text-[#77766b]">(${esc(d.ownerMemberId || "")})</span></div><div class="text-[11px] text-[#77766b]">${d.tier === "pass-along" ? "Pass Along" : "Lend · 30d"} · last status ${esc(d.lastStatus || "—")}</div>`;
-          return `
+        body.innerHTML = rows.map((d) => `
           <tr class="hover:bg-[#f7f4ec]/70">
-            <td class="py-3 px-4 whitespace-nowrap">${typeBadge}</td>
-            <td class="py-3 px-4">${what}</td>
-            <td class="py-3 px-4">${details}</td>
+            <td class="py-3 px-4">
+              <div class="font-medium text-[#1d352d]">${esc(d.title)}</div>
+              <div class="text-[11px] text-[#77766b]">by ${esc(d.author || "—")}</div>
+            </td>
+            <td class="py-3 px-4 whitespace-nowrap">${d.tier === "pass-along" ? "Pass Along" : "Lend · 30d"}</td>
+            <td class="py-3 px-4">
+              <div>${esc(d.owner || "—")} <span class="text-[11px] text-[#77766b]">(${esc(d.ownerMemberId || "")})</span></div>
+              <div class="text-[11px] text-[#77766b]">${esc(d.ownerEmail || "")}</div>
+            </td>
+            <td class="py-3 px-4 whitespace-nowrap">${esc(d.lastStatus || "—")}</td>
             <td class="py-3 px-4 text-[#77766b] whitespace-nowrap">${fmtDate(d.deletedAt)}</td>
+          </tr>
+        `).join("");
+      } else if (activeTab === "deletedMembers") {
+        head.innerHTML = `
+          <tr>
+            <th class="py-3 px-4">Member ID</th>
+            <th class="py-3 px-4">Name</th>
+            <th class="py-3 px-4">Email</th>
+            <th class="py-3 px-4">City</th>
+            <th class="py-3 px-4">Joined</th>
+            <th class="py-3 px-4">Deleted At</th>
           </tr>`;
-        }).join("");
+        const rows = filterRows(rowsFor("deletedMembers"));
+        empty.classList.toggle("hidden", rows.length > 0);
+        body.innerHTML = rows.map((d) => `
+          <tr class="hover:bg-[#f7f4ec]/70">
+            <td class="py-3 px-4 font-semibold text-[#a85d43] whitespace-nowrap">${esc(d.memberId)}</td>
+            <td class="py-3 px-4 font-medium">${esc(d.name || "—")}</td>
+            <td class="py-3 px-4">${esc(d.email || "—")}</td>
+            <td class="py-3 px-4">${esc(d.city || "—")}</td>
+            <td class="py-3 px-4 text-[#77766b] whitespace-nowrap">${d.joinedAt ? fmtDate(d.joinedAt) : "—"}</td>
+            <td class="py-3 px-4 text-[#77766b] whitespace-nowrap">${fmtDate(d.deletedAt)}</td>
+          </tr>
+        `).join("");
       }
     }
+
 
 
     document.getElementById("table-body").addEventListener("change", async (e) => {
@@ -434,7 +457,8 @@ import { emailKey } from "./emailKey";
       books: "Books on the public shelf. Change a book's status or remove a listing.",
       requests: "Borrow requests and waitlist entries sent by members.",
       confirmations: "Status updates from members: handoffs, returns and check-in flags that need follow-up.",
-      deletions: "Books and members removed by the organizer, newest first."
+      deletions: "Books removed from the shelf by the organizer, newest first.",
+      deletedMembers: "Members removed by the organizer, newest first. Their email can be used to join again."
     };
 
     function switchTab(tab) {
