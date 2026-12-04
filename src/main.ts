@@ -166,7 +166,8 @@ async function verifyExistingMember(memberIdInput, emailInput = "") {
   const normalizedId = (memberIdInput || "").trim().toUpperCase();
   const normalizedEmail = (emailInput || "").trim().toLowerCase();
 
-  if (!/^BC-[A-Z0-9]{4}-\d{3}$/.test(normalizedId)) {
+  // At least 3 digits, so member numbers past 999 (BC-XXXX-1000) still work.
+  if (!/^BC-[A-Z0-9]{4}-\d{3,}$/.test(normalizedId)) {
     return { valid: false, reason: "not_member" };
   }
 
@@ -1038,6 +1039,9 @@ async function submitBookRequest(event) {
   );
 }
 
+// Next member number from the shared counter, or null if it can't be read.
+// There is deliberately no random fallback: a made-up number could clash
+// with an existing member's ID.
 async function getNextSequentialMemberNumber() {
   if (db && currentUser) {
     try {
@@ -1051,10 +1055,29 @@ async function getNextSequentialMemberNumber() {
       });
       return nextNum;
     } catch (err) {
-      console.warn("Atomic counter fallback (check meta/circle_stats rule):", err);
+      console.error("Member counter error:", err?.code, err?.message, err);
     }
   }
-  return Math.floor(100 + Math.random() * 900);
+  return null;
+}
+
+// Issue a Member ID that isn't already in use. If the counter was reset (or
+// two IDs would otherwise clash), skip forward to the next free number.
+async function issueFreeMemberId(prefix) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const n = await getNextSequentialMemberNumber();
+    if (n === null) return null;
+    const candidate = `BC-${prefix}-${String(n).padStart(3, "0")}`;
+    try {
+      const existing = await getDoc(doc(db, "artifacts", appId, "public", "data", "member_directory", candidate));
+      if (!existing.exists()) return candidate;
+      console.warn("Member ID already in use, trying the next number:", candidate);
+    } catch (err) {
+      console.error("Member ID check error:", err?.code, err?.message, err);
+      return null;
+    }
+  }
+  return null;
 }
 
 // Reserve the email before issuing an ID. member_emails can only be created,
@@ -1141,9 +1164,15 @@ async function submitInviteRequest(event) {
   }
 
   const prefix = (name.replace(/[^A-Za-z]/g, "").toUpperCase() + "READ").slice(0, 4);
-  const nextMemberNumber = await getNextSequentialMemberNumber();
-  const paddedNumber = String(nextMemberNumber).padStart(3, "0");
-  const memberId = `BC-${prefix}-${paddedNumber}`;
+  const memberId = await issueFreeMemberId(prefix);
+  if (!memberId) {
+    showInviteError(t("inv_err_save_failed"), {
+      name,
+      email,
+      message: fillTemplate(t("contact_prefill_join_failed"), { email })
+    });
+    return;
+  }
   lastIssuedMemberId = memberId;
 
   // 1) Activate the ID first. Only email it to the person once it works.
