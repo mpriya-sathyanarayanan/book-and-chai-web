@@ -375,6 +375,18 @@ const I18N = {
     req_warn_log_failed: "The organizer's copy of this request couldn't be saved. Please let us know:",
     err_offline: "You seem to be offline. Please check your internet connection and try again.",
     act_just_now: "just now",
+    share_published: "“{title}” is now on the shelf.",
+    share_invite: "Help the circle grow: share your book with friends who love English books. The link opens straight to it.",
+    share_text: "I just shared “{title}” on Book & Chai, an English book-sharing circle across Japan. Take a look:",
+    share_email_subject: "A book for you on Book & Chai",
+    share_copy: "Copy link",
+    share_native: "Share…",
+    share_email: "Email",
+    share_add_another: "Add another book",
+    share_done: "Done",
+    share_copied_title: "Link copied",
+    share_banner: "A friend shared “{title}” (from {owner}) with you. Book & Chai is a small circle of readers sharing English books across Japan. Members can borrow books like this one.",
+    share_banner_join: "Join the Circle →",
     act_listed: "Added",
     act_requested: "Requested",
     act_waitlisted: "Waitlist joined",
@@ -571,6 +583,18 @@ const I18N = {
     req_warn_log_failed: "運営者用のリクエスト記録を保存できませんでした。こちらからお知らせください：",
     err_offline: "オフラインのようです。インターネット接続を確認してから、もう一度お試しください。",
     act_just_now: "たった今",
+    share_published: "「{title}」を本棚に追加しました。",
+    share_invite: "サークルを広げましょう。英語の本が好きな友だちにシェアしてください。リンクからこの本を直接見られます。",
+    share_text: "日本全国の英語本シェアサークル「Book & Chai」に「{title}」を登録しました。ぜひ見てみてください：",
+    share_email_subject: "Book & Chai でおすすめの本",
+    share_copy: "リンクをコピー",
+    share_native: "シェア…",
+    share_email: "メール",
+    share_add_another: "別の本を追加",
+    share_done: "閉じる",
+    share_copied_title: "リンクをコピーしました",
+    share_banner: "友だちが「{title}」（{owner} さん）をシェアしてくれました。Book & Chai は、日本全国で英語の本をシェアする小さな読書サークルです。メンバーはこのような本を借りられます。",
+    share_banner_join: "サークルに参加 →",
     act_listed: "追加",
     act_requested: "リクエスト",
     act_waitlisted: "順番待ち登録",
@@ -718,7 +742,10 @@ function openModal(id) {
   if (!modal) return;
   modal.classList.remove("hidden");
   modal.classList.add("flex");
-  if (id === "add-book-modal") hideInlineError("add-id-error");
+  if (id === "add-book-modal") {
+    hideInlineError("add-id-error");
+    hideSharePanel();
+  }
 }
 
 function closeModal(id) {
@@ -824,7 +851,7 @@ function renderBooks() {
         : COVER_PALETTES[isPassAlong ? 0 : 1];
 
       return `
-        <article class="py-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+        <article data-book-card="${safeId}" class="py-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4${String(book.id) === sharedBookId && Date.now() < sharedHighlightUntil ? " is-shared" : ""}">
           <div class="flex items-start gap-4 min-w-0 flex-1">
             <div class="w-14 h-20 sm:w-16 sm:h-24 shrink-0 rounded-r-sm rounded-l-xs ${coverClass} book-cover-mini p-2 flex flex-col justify-between text-cream select-none mt-0.5">
               <span class="text-[7px] uppercase tracking-wider opacity-75 line-clamp-1">${escapeHtml(book.genre || "Circle")}</span>
@@ -861,6 +888,7 @@ function renderBooks() {
       `;
     })
     .join("");
+  highlightSharedBook();
 }
 
 function openRequestModal(bookId) {
@@ -1542,9 +1570,75 @@ async function submitNewBook(event) {
     }
   }
 
-  showToast("Book Published", `"${title}" has been added to the bookshelf.`);
   event.target.reset();
-  closeModal("add-book-modal");
+  showSharePanel(bookId, title);
+}
+
+// ---------- sharing ----------
+// Link to one book: opens the shelf and highlights it (see highlightSharedBook).
+function bookShareUrl(bookId) {
+  const url = new URL(window.location.pathname, window.location.origin);
+  url.searchParams.set("book", bookId);
+  return url.toString();
+}
+
+function showSharePanel(bookId, title) {
+  const url = bookShareUrl(bookId);
+  const text = fillTemplate(t("share_text"), { title });
+  document.getElementById("add-book-form").classList.add("hidden");
+  document.getElementById("add-shared-box").classList.remove("hidden");
+  document.getElementById("add-shared-title").textContent = fillTemplate(t("share_published"), { title });
+  document.getElementById("add-share-url").value = url;
+
+  const enc = encodeURIComponent;
+  document.getElementById("share-line").href = `https://line.me/R/share?text=${enc(`${text} ${url}`)}`;
+  document.getElementById("share-whatsapp").href = `https://wa.me/?text=${enc(`${text} ${url}`)}`;
+  document.getElementById("share-x").href = `https://twitter.com/intent/tweet?text=${enc(text)}&url=${enc(url)}`;
+  document.getElementById("share-email").href = `mailto:?subject=${enc(t("share_email_subject"))}&body=${enc(`${text}\n\n${url}`)}`;
+
+  const nativeBtn = document.getElementById("share-native-btn");
+  nativeBtn.classList.toggle("hidden", typeof navigator.share !== "function");
+  nativeBtn.onclick = () => navigator.share({ title: "Book & Chai", text, url }).catch(() => {});
+  document.getElementById("share-copy-btn").onclick = () => copyText(url);
+}
+
+function hideSharePanel() {
+  document.getElementById("add-shared-box")?.classList.add("hidden");
+  document.getElementById("add-book-form")?.classList.remove("hidden");
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const tmp = document.createElement("textarea");
+    tmp.value = text;
+    document.body.appendChild(tmp);
+    tmp.select();
+    document.execCommand("copy");
+    tmp.remove();
+  }
+  showToast(t("share_copied_title"), text);
+}
+
+// Someone opened a shared link (?book=ID): once the shelf loads, scroll to
+// that book, highlight it, and welcome them with a Join link.
+const sharedBookId = new URLSearchParams(window.location.search).get("book");
+let sharedBookShown = false;
+let sharedHighlightUntil = 0; // kept through shelf refreshes until this time
+function highlightSharedBook() {
+  if (!sharedBookId || sharedBookShown) return;
+  const book = books.find((b) => String(b.id) === sharedBookId);
+  if (!book) return;
+  const card = [...document.querySelectorAll("[data-book-card]")].find((el) => el.dataset.bookCard === sharedBookId);
+  if (!card) return;
+  sharedBookShown = true;
+  document.getElementById("shared-banner-text").textContent = fillTemplate(t("share_banner"), { title: book.title, owner: book.owner });
+  document.getElementById("shared-banner").classList.remove("hidden");
+  sharedHighlightUntil = Date.now() + 6000;
+  card.classList.add("is-shared");
+  card.scrollIntoView({ behavior: "smooth", block: "center" });
+  setTimeout(() => renderBooks(), 6100); // re-render without the highlight
 }
 
 function openConfirmStatusModal(bookId) {
@@ -1824,6 +1918,7 @@ window.addEventListener("click", (e) => {
 });
 
 window.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("share-add-another")?.addEventListener("click", hideSharePanel);
   // Refresh relative times ("5 minutes ago") once a minute.
   setInterval(() => renderBooks(), 60000);
   document.getElementById("books-list")?.addEventListener("click", (e) => {

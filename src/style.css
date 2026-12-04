@@ -233,7 +233,13 @@ h3.font-editorial { letter-spacing: -.025em !important; }
   border-radius: 16px;
   background: var(--bc-card);
   box-shadow: 0 5px 18px rgba(43,48,39,.035);
-  transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease;
+  transition: transform .22s ease, box-shadow .6s ease, border-color .6s ease, background-color .6s ease;
+}
+/* The book someone opened from a shared link */
+#books-list article.is-shared {
+  border-color: var(--bc-rust);
+  background: #fff6ef;
+  box-shadow: 0 0 0 3px rgba(168, 93, 67, 0.22);
 }
 #books-list article:hover {
   transform: translateY(-3px);
