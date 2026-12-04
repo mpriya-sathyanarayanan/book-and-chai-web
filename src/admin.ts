@@ -14,6 +14,7 @@ import { emailKey } from "./emailKey";
       collection,
       doc,
       setDoc,
+      getDoc,
       updateDoc,
       deleteDoc,
       onSnapshot
@@ -102,21 +103,40 @@ import { emailKey } from "./emailKey";
       return emailBadge + fsNote;
     }
 
-    // Members who joined before the one-email-per-member check have no
-    // member_emails entry; add one so their email can't be reused.
-    let emailsBackfilled = false;
+    // Keep the lookup records in step with the members list, once per visit:
+    // - member_directory: what the site checks Member IDs against. If an active
+    //   member is missing here, their ID is rejected as "not found".
+    // - member_emails: stops the same email joining twice.
+    let memberRecordsSynced = false;
     async function backfillMemberEmails(members) {
-      if (emailsBackfilled) return;
-      emailsBackfilled = true;
+      if (memberRecordsSynced) return;
+      memberRecordsSynced = true;
+      let repaired = 0;
       for (const m of members) {
+        const memberId = m.memberId || m.id;
+        try {
+          const dirRef = doc(db, "artifacts", APP_ID, "public", "data", "member_directory", memberId);
+          if (!(await getDoc(dirRef)).exists()) {
+            await setDoc(dirRef, {
+              memberId,
+              email: (m.email || "").trim().toLowerCase(),
+              name: m.name || "",
+              createdAt: m.createdAt || Date.now()
+            });
+            repaired++;
+          }
+        } catch (err) {
+          console.error("member_directory repair error for", memberId, err);
+        }
         if (!m.email) continue;
         try {
           const ref = doc(db, "artifacts", APP_ID, "public", "data", "member_emails", await emailKey(m.email));
           await setDoc(ref, { createdAt: m.createdAt || Date.now() });
         } catch (err) {
-          console.error("member_emails backfill error for", m.id, err);
+          console.error("member_emails backfill error for", memberId, err);
         }
       }
+      if (repaired) showToast(`Restored ${repaired} member ID${repaired > 1 ? "s" : ""} so they can be verified again.`);
     }
 
     function startListeners() {
