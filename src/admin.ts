@@ -163,8 +163,6 @@ import { emailKey } from "./emailKey";
     const openFollowUps = () => store.confirmations.filter((c) => flaggedForFollowUp(c) && !c.followUpResolved);
 
     function rowsFor(tab) {
-      if (tab === "deletions") return deletedBooks();
-      if (tab === "deletedMembers") return deletedMembers();
       if (tab === "confirmations" && document.getElementById("followup-filter").checked) {
         return store.confirmations.filter(flaggedForFollowUp);
       }
@@ -183,17 +181,25 @@ import { emailKey } from "./emailKey";
       set("kpi-books-total", store.books.length + delBooks);
       set("kpi-books", store.books.length);
       set("kpi-available", store.books.filter((b) => b.status === "Available").length);
+      set("kpi-books-out", store.books.filter((b) => b.status !== "Available").length);
       set("kpi-books-deleted", delBooks);
       set("kpi-requests", store.requests.length);
       set("kpi-confirmations", store.confirmations.length);
       set("kpi-followups", followUps);
+      const fuBtn = document.getElementById("kpi-followups-btn");
+      const open = followUps > 0;
+      fuBtn.style.borderColor = open ? "rgba(168,93,67,.55)" : "";
+      fuBtn.style.background = open ? "rgba(168,93,67,.06)" : "";
+      for (const id of ["kpi-followups-label", "kpi-followups", "kpi-followups-unit", "kpi-followups-hint"]) {
+        document.getElementById(id).style.color = open ? "#a85d43" : "#29483d";
+      }
+      set("kpi-followups-hint", open ? "Click to review →" : "All clear ✓");
 
       set("count-members", store.members.length);
       set("count-books", store.books.length);
       set("count-requests", store.requests.length);
       set("count-confirmations", store.confirmations.length);
-      set("count-deletions", delBooks);
-      set("count-deleted-members", delMembers);
+      set("count-deletions", store.deletions.length);
 
       renderFollowUpPanel();
     }
@@ -205,8 +211,8 @@ import { emailKey } from "./emailKey";
       document.getElementById("followup-list").innerHTML = items.map((c) => `
         <li class="py-2.5 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <span class="font-medium text-[#1d352d]">${esc(c.bookTitle)}</span>
-            <span class="text-[#77766b]"> · status shown: ${esc(c.newStatus || "—")} · flagged by ${esc(c.verifiedByEmail || "—")} (${esc(c.memberId || "")}) · ${fmtDate(c.confirmedAt)}</span>
+            <p><span class="font-semibold text-[#1d352d]">${esc(c.bookTitle)}</span> <span class="text-[#77766b]">— shelf shows “${esc(c.newStatus || "—")}”</span></p>
+            <p class="text-[11px] text-[#77766b] mt-0.5">Flagged by ${esc(c.memberId || "—")} (${esc(c.verifiedByEmail || "no email")}) on ${fmtDate(c.confirmedAt)}</p>
           </div>
           <button data-resolve-followup="${esc(c.id)}" class="bc-btn-outline px-2.5 py-1 text-[11px] font-medium cursor-pointer">Mark resolved</button>
         </li>`).join("");
@@ -362,55 +368,35 @@ import { emailKey } from "./emailKey";
       } else if (activeTab === "deletions") {
         head.innerHTML = `
           <tr>
-            <th class="py-3 px-4">Deleted Book</th>
-            <th class="py-3 px-4">Tier</th>
-            <th class="py-3 px-4">Owner</th>
-            <th class="py-3 px-4">Last Status</th>
-            <th class="py-3 px-4">Source</th>
+            <th class="py-3 px-4">Type</th>
+            <th class="py-3 px-4">What was removed</th>
+            <th class="py-3 px-4">Details</th>
             <th class="py-3 px-4">Deleted At</th>
           </tr>`;
-        const rows = filterRows(deletedBooks());
+        const rows = filterRows(rowsFor("deletions"));
         empty.classList.toggle("hidden", rows.length > 0);
-        body.innerHTML = rows.map((d) => `
+        body.innerHTML = rows.map((d) => {
+          const isMember = d.kind === "member";
+          const typeBadge = isMember
+            ? `<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#a85d43]/10 text-[#a85d43] border border-[#a85d43]/25">Member</span>`
+            : `<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#29483d]/10 text-[#29483d] border border-[#29483d]/25">Book</span>`;
+          const what = isMember
+            ? `<div class="font-medium text-[#1d352d]">${esc(d.name || "—")}</div><div class="text-[11px] text-[#77766b]">${esc(d.memberId)}</div>`
+            : `<div class="font-medium text-[#1d352d]">${esc(d.title)}</div><div class="text-[11px] text-[#77766b]">by ${esc(d.author || "—")}</div>`;
+          const details = isMember
+            ? `<div>${esc(d.email || "—")}</div><div class="text-[11px] text-[#77766b]">${esc(d.city || "")}${d.joinedAt ? " · joined " + fmtDate(d.joinedAt) : ""}</div>`
+            : `<div>${esc(d.owner || "—")} <span class="text-[11px] text-[#77766b]">(${esc(d.ownerMemberId || "")})</span></div><div class="text-[11px] text-[#77766b]">${d.tier === "pass-along" ? "Pass Along" : "Lend · 30d"} · last status ${esc(d.lastStatus || "—")}</div>`;
+          return `
           <tr class="hover:bg-[#f7f4ec]/70">
-            <td class="py-3 px-4">
-              <div class="font-medium text-[#1d352d]">${esc(d.title)}</div>
-              <div class="text-[11px] text-[#77766b]">by ${esc(d.author || "—")}</div>
-            </td>
-            <td class="py-3 px-4 whitespace-nowrap">${d.tier === "pass-along" ? "Pass Along" : "Lend · 30d"}</td>
-            <td class="py-3 px-4">
-              <div>${esc(d.owner || "—")} <span class="text-[11px] text-[#77766b]">(${esc(d.ownerMemberId || "")})</span></div>
-              <div class="text-[11px] text-[#77766b]">${esc(d.ownerEmail || "")}</div>
-            </td>
-            <td class="py-3 px-4 whitespace-nowrap">${esc(d.lastStatus || "—")}</td>
-            <td class="py-3 px-4 text-[#77766b] whitespace-nowrap">${esc(d.deletedVia || "Admin Dashboard")}</td>
+            <td class="py-3 px-4 whitespace-nowrap">${typeBadge}</td>
+            <td class="py-3 px-4">${what}</td>
+            <td class="py-3 px-4">${details}</td>
             <td class="py-3 px-4 text-[#77766b] whitespace-nowrap">${fmtDate(d.deletedAt)}</td>
-          </tr>
-        `).join("");
-      } else if (activeTab === "deletedMembers") {
-        head.innerHTML = `
-          <tr>
-            <th class="py-3 px-4">Member ID</th>
-            <th class="py-3 px-4">Name</th>
-            <th class="py-3 px-4">Email</th>
-            <th class="py-3 px-4">City</th>
-            <th class="py-3 px-4">Joined</th>
-            <th class="py-3 px-4">Deleted At</th>
           </tr>`;
-        const rows = filterRows(deletedMembers());
-        empty.classList.toggle("hidden", rows.length > 0);
-        body.innerHTML = rows.map((d) => `
-          <tr class="hover:bg-[#f7f4ec]/70">
-            <td class="py-3 px-4 font-semibold text-[#a85d43] whitespace-nowrap">${esc(d.memberId)}</td>
-            <td class="py-3 px-4 font-medium">${esc(d.name || "—")}</td>
-            <td class="py-3 px-4">${esc(d.email || "—")}</td>
-            <td class="py-3 px-4">${esc(d.city || "—")}</td>
-            <td class="py-3 px-4 text-[#77766b] whitespace-nowrap">${fmtDate(d.joinedAt)}</td>
-            <td class="py-3 px-4 text-[#77766b] whitespace-nowrap">${fmtDate(d.deletedAt)}</td>
-          </tr>
-        `).join("");
+        }).join("");
       }
     }
+
 
     document.getElementById("table-body").addEventListener("change", async (e) => {
       const select = e.target.closest(".book-status-select");
@@ -443,18 +429,28 @@ import { emailKey } from "./emailKey";
       }
     });
 
+    const TAB_DESCRIPTIONS = {
+      members: "Everyone currently in the circle. Deleting a member removes their ID and lets their email join again.",
+      books: "Books on the public shelf. Change a book's status or remove a listing.",
+      requests: "Borrow requests and waitlist entries sent by members.",
+      confirmations: "Status updates from members: handoffs, returns and check-in flags that need follow-up.",
+      deletions: "Books and members removed by the organizer, newest first."
+    };
+
     function switchTab(tab) {
       document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
       activeTab = tab;
       const wrap = document.getElementById("followup-filter-wrap");
       wrap.classList.toggle("hidden", tab !== "confirmations");
       wrap.classList.toggle("flex", tab === "confirmations");
+      document.getElementById("tab-description").textContent = TAB_DESCRIPTIONS[tab] || "";
       renderTable();
     }
 
     document.getElementById("kpi-followups-btn").addEventListener("click", () => {
       document.getElementById("followup-filter").checked = true;
       switchTab("confirmations");
+      document.getElementById("tab-description").scrollIntoView({ behavior: "smooth", block: "start" });
     });
     document.getElementById("followup-filter").addEventListener("change", renderTable);
 
@@ -595,5 +591,6 @@ import { emailKey } from "./emailKey";
       gate.classList.add("hidden");
       dash.classList.remove("hidden");
       controls.classList.remove("hidden");
+      switchTab(activeTab);
       startListeners();
     });
