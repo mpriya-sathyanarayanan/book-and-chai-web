@@ -1,6 +1,6 @@
 # Book & Chai — Technical Guide (Latest)
 
-> **Last synced with main:** `c89bf13` (2026-12-04, after PR #13 "Share a book")
+> **Last synced with main:** `5767754` (2026-12-05, after PR #15 "Admin: align the toolbar")
 > This guide is kept up to date from the code on `main`. It replaces the older
 > *Project Documentation & Architecture Guide* and the tech tab of the *Home Wiki*,
 > which describe the earlier single-file site and are kept only for history.
@@ -122,14 +122,15 @@ the server couldn't be reached are kept separate from "Member not found".
 - **Summary cards:** Members, Books on the shelf, Requests and status updates, and **Needs follow-up** (red when something is open, "All clear ✓" otherwise).
 - **"Needs your attention" box:** open check-in flags, each with a **Mark resolved** button.
 - **Tabs:** Members · Books · Requests · Status Updates · Deleted Books · Deleted Members, with count badges.
-- **Filters:** "Follow-ups only" on Status Updates and "Inactive 60+ days only" on Books. There's a **Last Activity** column, and books idle for 60+ days get an "Inactive N days" badge.
+- **Toolbar under the tabs:** a one-line description of the tab, then one row with that tab's filter on the left and **Search**, **↻ Refresh** and **Export CSV** on the right.
+- **Filters:** each appears only on the tab it filters: "Follow-ups only" on Status Updates (clicking the **Needs follow-up** card turns it on) and "Inactive 60+ days only" on Books. There's a **Last Activity** column, and books idle for 60+ days get an "Inactive N days" badge.
 - **Delete member:** logged in Deleted Members and frees their email. It lists the member's books and asks whether to remove them; books that are kept get an **"Owner removed"** badge.
 - **Automatic tidy-up**, once per visit, with a "Housekeeping" toast:
   - rebuilds missing `member_directory` entries
   - converts old plain-email entries to hashes
   - clears old borrower emails from books
   - releases email reservations that no active member owns and that are older than 10 minutes
-- **↻ Refresh button**, plus footer links to Firebase, Formspree and EmailJS.
+- **↻ Refresh button** reloads the whole page with the latest data, like a hard refresh, and you stay signed in. Footer links go to Firebase, Formspree and EmailJS.
 
 ## 7. Security model and known limits
 
@@ -152,6 +153,7 @@ npm run build             # type-check + production build into dist/
 - **Deploy:** push or merge to `main`. GitHub Actions (`deploy.yml`) builds with the Actions variables and publishes to Pages. In Pages settings, the source must stay **GitHub Actions**; "Deploy from a branch" races the build and can serve raw source.
 - **How changes ship:** feature branch → pull request → merge → automatic deploy.
 - **Rules:** `firebase deploy --only firestore:rules`, signed in as the circle account. Publish rules **before** merging code that depends on them.
+- **These Drive docs:** a copy of each lives in the repo under `docs/drive/`, and `docs/drive/SYNC.md` records the last commit they were checked against. A project skill (`.claude/skills/update-drive-docs`) re-checks them against `main` and uploads each as a new version of the same Drive file.
 
 ## 9. Not yet tested end to end
 
