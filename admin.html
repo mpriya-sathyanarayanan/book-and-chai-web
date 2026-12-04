@@ -97,22 +97,24 @@
         <button class="tab-btn" data-tab="deletedMembers">Deleted Members <span class="tab-count" id="count-deleted-members">0</span></button>
       </div>
 
-      <!-- Toolbar: description on the left, tools on the right -->
-      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <p id="tab-description" class="text-xs text-[#77766b]"></p>
-        <div class="flex flex-wrap items-center gap-2 md:justify-end">
-          <label id="inactive-filter-wrap" class="hidden items-center gap-1.5 text-xs text-[#a85d43] font-medium whitespace-nowrap cursor-pointer mr-1">
+      <!-- Toolbar: description on its own line, then filter (left) and tools (right) on one row -->
+      <p id="tab-description" class="text-xs text-[#77766b] mb-3"></p>
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-4 min-h-[34px]">
+          <label id="inactive-filter-wrap" class="hidden items-center gap-1.5 text-xs text-[#a85d43] font-medium whitespace-nowrap cursor-pointer">
             <input id="inactive-filter" type="checkbox" class="accent-[#a85d43]" /> Inactive 60+ days only
           </label>
-          <label id="followup-filter-wrap" class="hidden items-center gap-1.5 text-xs text-[#a85d43] font-medium whitespace-nowrap cursor-pointer mr-1">
+          <label id="followup-filter-wrap" class="hidden items-center gap-1.5 text-xs text-[#a85d43] font-medium whitespace-nowrap cursor-pointer">
             <input id="followup-filter" type="checkbox" class="accent-[#a85d43]" /> Follow-ups only
           </label>
-          <input id="admin-search" type="text" placeholder="Search…" class="w-full sm:w-56 px-3.5 py-2 rounded-full border border-[#ded8ca] bg-[#fffdf8] text-xs focus:outline-none focus:border-[#29483d]" />
-          <button id="refresh-btn" type="button" title="Reload the page with the latest data" aria-label="Refresh page" class="bc-btn-outline px-3.5 py-2 text-xs font-medium shrink-0 cursor-pointer inline-flex items-center gap-1.5">
+        </div>
+        <div class="flex items-center gap-2 sm:flex-nowrap flex-wrap">
+          <input id="admin-search" type="text" placeholder="Search…" class="flex-1 sm:flex-none sm:w-56 px-3.5 py-2 rounded-full border border-[#ded8ca] bg-[#fffdf8] text-xs focus:outline-none focus:border-[#29483d]" />
+          <button id="refresh-btn" type="button" title="Reload the page with the latest data" aria-label="Refresh page" class="bc-btn-outline px-3.5 py-2 text-xs font-medium shrink-0 whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5">
             <svg id="refresh-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
             Refresh
           </button>
-          <button id="export-csv-btn" class="bc-btn-outline px-3.5 py-2 text-xs font-medium shrink-0 cursor-pointer">Export CSV</button>
+          <button id="export-csv-btn" class="bc-btn-outline px-3.5 py-2 text-xs font-medium shrink-0 whitespace-nowrap cursor-pointer">Export CSV</button>
         </div>
       </div>
     </div>
