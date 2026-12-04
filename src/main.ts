@@ -1089,16 +1089,42 @@ async function issueFreeMemberId(prefix) {
 // never read, by visitors, so an existing email shows up as a denied create and
 // nobody can look up who is registered.
 async function claimMemberEmail(email) {
-  if (!db || !currentUser) return "error";
+  if (!db || !(await ensureSignedIn())) return "error";
   try {
     const ref = doc(db, "artifacts", appId, "public", "data", "member_emails", await emailKey(email));
     await setDoc(ref, { createdAt: Date.now() });
     return "new";
   } catch (err) {
-    if (err?.code === "permission-denied") return "taken";
-    console.error("Email reservation error:", err);
+    if (err?.code === "permission-denied") {
+      // A refusal means "already registered" only if this visitor is properly
+      // signed in. Check with a read every signed-in visitor is allowed; if that
+      // fails too, it's a sign-in/connection problem, not a taken email.
+      try {
+        await getDoc(doc(db, "artifacts", appId, "public", "data", "meta", "circle_stats"));
+        return "taken";
+      } catch (checkErr) {
+        console.error("Email reservation refused and sign-in check failed:", checkErr?.code, checkErr?.message);
+        return "error";
+      }
+    }
+    console.error("Email reservation error:", err?.code, err?.message, err);
     return "error";
   }
+}
+
+// Make sure this visitor has an anonymous sign-in before writing.
+async function ensureSignedIn() {
+  if (!auth) return false;
+  if (!auth.currentUser) {
+    try {
+      await signInAnonymously(auth);
+    } catch (err) {
+      console.error("Anonymous sign-in error:", err?.code, err?.message);
+      return false;
+    }
+  }
+  currentUser = auth.currentUser;
+  return Boolean(currentUser);
 }
 
 const ALL_MODAL_IDS = ["request-modal", "add-book-modal", "invite-modal", "confirm-status-modal", "contact-modal", "mail-modal"];
