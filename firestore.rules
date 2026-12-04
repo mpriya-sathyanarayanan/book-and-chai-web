@@ -46,20 +46,21 @@ service cloud.firestore {
     }
 
     // ---------- member counter ----------
-    // Anyone signed in may only bump the counter by exactly 1.
-    // bumpedAt is stamped with the server clock (request.time).
-    // TRANSITION (phase 1): bumpedAt is accepted but not yet required; phase 2
-    // requires it and refuses bumps less than 3 seconds apart.
+    // Anyone signed in may only bump the counter by exactly 1, stamped with the
+    // server clock (bumpedAt == request.time), and at most once every 3 seconds
+    // so a script can't run the member numbers up.
     match /artifacts/book-and-chai-japan/public/data/meta/circle_stats {
       allow read: if isSignedIn();
       allow create: if isSignedIn()
         && request.resource.data.keys().hasOnly(['memberCount', 'updatedAt', 'bumpedAt'])
-        && request.resource.data.memberCount == 1;
+        && request.resource.data.memberCount == 1
+        && request.resource.data.bumpedAt == request.time;
       allow update: if isAdmin() || (isSignedIn()
         && request.resource.data.keys().hasOnly(['memberCount', 'updatedAt', 'bumpedAt'])
         && request.resource.data.memberCount == resource.data.memberCount + 1
-        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['bumpedAt'])
-            || request.resource.data.bumpedAt == request.time));
+        && request.resource.data.bumpedAt == request.time
+        && (!('bumpedAt' in resource.data)
+            || request.time > resource.data.bumpedAt + duration.value(3, 's')));
       allow delete: if isAdmin();
     }
 
