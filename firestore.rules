@@ -89,6 +89,17 @@ service cloud.firestore {
       allow list, update, delete: if isAdmin();
     }
 
+    // ---------- one membership per email ----------
+    // Document ID = SHA-256 of the lowercased email. Visitors can only create a
+    // new entry (an existing email makes the create fail); nobody but the admin
+    // can read, so the list of registered emails can't be looked up.
+    match /artifacts/book-and-chai-japan/public/data/member_emails/{emailHash} {
+      allow create: if isAdmin() || (isSignedIn()
+        && emailHash.matches('^[0-9a-f]{64}$')
+        && request.resource.data.keys().hasOnly(['createdAt']));
+      allow read, update, delete: if isAdmin();
+    }
+
     // ---------- requests ----------
     match /artifacts/book-and-chai-japan/public/data/requests/{reqId} {
       allow create: if isSignedIn()

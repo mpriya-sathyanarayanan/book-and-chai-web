@@ -82,8 +82,8 @@ header a.font-editorial {
   border-radius: 999px !important;
   padding: .55rem .9rem !important;
 }
-#lang-btn-en { background: var(--bc-green) !important; color: #fffdf8 !important; }
-#lang-btn-ja, #nav-menu-btn { background: rgba(255,253,248,.8) !important; }
+#lang-btn-en, #lang-btn-ja, #nav-menu-btn { background: rgba(255,253,248,.8) !important; }
+#lang-btn-en.is-active, #lang-btn-ja.is-active { background: var(--bc-green) !important; color: #fffdf8 !important; }
 #nav-menu-drawer {
   border-radius: 14px !important;
   border-color: var(--bc-line) !important;

@@ -3,6 +3,7 @@ import "./style.css";
 import emailjs from "@emailjs/browser";
 import { initializeApp } from "firebase/app";
 import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "firebase/auth";
+import { emailKey } from "./emailKey";
 import {
   getFirestore,
   collection,
@@ -125,12 +126,22 @@ function showInlineError(containerId, textId, message, showJoinLink = false) {
   if (joinBtn) {
     joinBtn.classList.toggle("hidden", !showJoinLink);
   }
+  // Avoid showing "Join Circle" twice: hide the top link while the error offers one.
+  toggleTopJoinLink(container, !showJoinLink);
   container.classList.remove("hidden");
 }
 
 function hideInlineError(containerId) {
   const container = document.getElementById(containerId);
-  if (container) container.classList.add("hidden");
+  if (!container) return;
+  container.classList.add("hidden");
+  toggleTopJoinLink(container, true);
+}
+
+function toggleTopJoinLink(container, visible) {
+  const form = container.closest("form");
+  const topLink = form?.querySelector("[data-i18n='add_get_id_link']");
+  if (topLink) topLink.classList.toggle("hidden", !visible);
 }
 
 async function verifyExistingMember(memberIdInput, emailInput = "") {
@@ -269,6 +280,8 @@ const I18N = {
     add_ph_note: "e.g., Paperback, clean copy — happy to ship nationwide.",
     add_btn_submit: "Publish to Bookshelf",
     err_member_not_found: "Member not found. Please join the circle first:",
+    inv_err_exists: "We couldn't create a new Member ID with this email. If you've joined before, please use the Member ID from your original welcome email, or contact the circle organizer for help.",
+    inv_err_unavailable: "We couldn't complete your registration right now. Please try again in a moment.",
     err_member_email_mismatch: "This email does not match the registered Member Invite ID.",
     inv_eyebrow: "Closed-Circle Entry",
     inv_title: "Join the Circle",
@@ -445,6 +458,8 @@ const I18N = {
     add_ph_note: "例：ハードカバー・状態良好。全国郵送対応可能です。",
     add_btn_submit: "本棚に公開する",
     err_member_not_found: "メンバーが見つかりません。先にこちらから参加してください：",
+    inv_err_exists: "このメールアドレスでは新しいメンバーIDを発行できませんでした。以前に参加済みの場合は、最初のウェルカムメールに記載のメンバーIDをご利用いただくか、サークル運営者までお問い合わせください。",
+    inv_err_unavailable: "現在、登録を完了できませんでした。しばらくしてから再度お試しください。",
     err_member_email_mismatch: "入力されたメールアドレスがメンバー招待IDの登録情報と一致しません。",
     inv_eyebrow: "招待制サークル参加",
     inv_title: "サークルに参加する",
@@ -530,13 +545,12 @@ function setLanguage(lang) {
   const btnEn = document.getElementById("lang-btn-en");
   const btnJa = document.getElementById("lang-btn-ja");
   if (btnEn && btnJa) {
-    if (currentLang === "en") {
-      btnEn.className = "px-2.5 py-1 text-[11px] font-medium bg-ink text-cream transition-colors cursor-pointer";
-      btnJa.className = "px-2.5 py-1 text-[11px] font-medium text-sepia hover:text-ink transition-colors cursor-pointer";
-    } else {
-      btnJa.className = "px-2.5 py-1 text-[11px] font-medium bg-ink text-cream transition-colors cursor-pointer";
-      btnEn.className = "px-2.5 py-1 text-[11px] font-medium text-sepia hover:text-ink transition-colors cursor-pointer";
-    }
+    const activeCls = "px-2.5 py-1 text-[11px] font-medium bg-ink text-cream transition-colors cursor-pointer is-active";
+    const idleCls = "px-2.5 py-1 text-[11px] font-medium text-sepia hover:text-ink transition-colors cursor-pointer";
+    btnEn.className = currentLang === "en" ? activeCls : idleCls;
+    btnJa.className = currentLang === "ja" ? activeCls : idleCls;
+    btnEn.setAttribute("aria-pressed", String(currentLang === "en"));
+    btnJa.setAttribute("aria-pressed", String(currentLang === "ja"));
   }
 
   document.querySelectorAll("[data-i18n]").forEach((el) => {
@@ -581,6 +595,7 @@ function openModal(id) {
   if (!modal) return;
   modal.classList.remove("hidden");
   modal.classList.add("flex");
+  if (id === "add-book-modal") hideInlineError("add-id-error");
 }
 
 function closeModal(id) {
@@ -987,6 +1002,29 @@ async function getNextSequentialMemberNumber() {
   return Math.floor(100 + Math.random() * 900);
 }
 
+// Reserve the email before issuing an ID. member_emails can only be created,
+// never read, by visitors, so an existing email shows up as a denied create and
+// nobody can look up who is registered.
+async function claimMemberEmail(email) {
+  if (!db || !currentUser) return "error";
+  try {
+    const ref = doc(db, "artifacts", appId, "public", "data", "member_emails", await emailKey(email));
+    await setDoc(ref, { createdAt: Date.now() });
+    return "new";
+  } catch (err) {
+    if (err?.code === "permission-denied") return "taken";
+    console.error("Email reservation error:", err);
+    return "error";
+  }
+}
+
+function showInviteError(message) {
+  const el = document.getElementById("inv-error");
+  if (!el) return;
+  el.textContent = message;
+  el.classList.toggle("hidden", !message);
+}
+
 async function submitInviteRequest(event) {
   event.preventDefault();
   const name = document.getElementById("inv-name").value.trim();
@@ -995,6 +1033,16 @@ async function submitInviteRequest(event) {
   const city = document.getElementById("inv-city").value.trim();
   const vouch = document.getElementById("inv-vouch").value.trim();
   const bookIdea = document.getElementById("inv-book").value.trim();
+
+  const submitBtn = document.querySelector("#inv-form button[type='submit']");
+  showInviteError("");
+  if (submitBtn) submitBtn.disabled = true;
+  const claim = await claimMemberEmail(email);
+  if (submitBtn) submitBtn.disabled = false;
+  if (claim !== "new") {
+    showInviteError(t(claim === "taken" ? "inv_err_exists" : "inv_err_unavailable"));
+    return;
+  }
 
   const prefix = (name.replace(/[^A-Za-z]/g, "").toUpperCase() + "READ").slice(0, 4);
   const nextMemberNumber = await getNextSequentialMemberNumber();

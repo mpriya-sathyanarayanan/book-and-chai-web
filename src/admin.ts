@@ -1,5 +1,6 @@
 // @ts-nocheck  -- migrated from the single-file admin page; add types gradually
 import "./admin.css";
+import { emailKey } from "./emailKey";
     import { initializeApp } from "firebase/app";
     import {
       getAuth,
@@ -101,6 +102,23 @@ import "./admin.css";
       return emailBadge + fsNote;
     }
 
+    // Members who joined before the one-email-per-member check have no
+    // member_emails entry; add one so their email can't be reused.
+    let emailsBackfilled = false;
+    async function backfillMemberEmails(members) {
+      if (emailsBackfilled) return;
+      emailsBackfilled = true;
+      for (const m of members) {
+        if (!m.email) continue;
+        try {
+          const ref = doc(db, "artifacts", APP_ID, "public", "data", "member_emails", await emailKey(m.email));
+          await setDoc(ref, { createdAt: m.createdAt || Date.now() });
+        } catch (err) {
+          console.error("member_emails backfill error for", m.id, err);
+        }
+      }
+    }
+
     function startListeners() {
       stopListeners();
       const base = ["artifacts", APP_ID, "public", "data"];
@@ -114,6 +132,7 @@ import "./admin.css";
             snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
             rows.sort((a, b) => (b[sortField] || b.createdAt || 0) - (a[sortField] || a.createdAt || 0));
             store[colName] = rows;
+            if (colName === "members") backfillMemberEmails(rows);
             updateKPIs();
             renderTable();
           },
@@ -351,6 +370,10 @@ import "./admin.css";
       try {
         await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "member_directory", memberId));
         await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "members", memberId));
+        if (member?.email) {
+          // Free the email so this person can join again later.
+          await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "member_emails", await emailKey(member.email)));
+        }
         showToast(`Member ${memberId} deleted.`);
       } catch (err) {
         showToast(`Failed to delete member: ${err.message}`);
