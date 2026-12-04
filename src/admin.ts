@@ -169,6 +169,7 @@ import "./admin.css";
             <th class="py-3 px-4">Vouch / Book Idea</th>
             <th class="py-3 px-4">Welcome Email</th>
             <th class="py-3 px-4">Joined</th>
+            <th class="py-3 px-4 text-right">Actions</th>
           </tr>`;
         const rows = filterRows(store.members);
         empty.classList.toggle("hidden", rows.length > 0);
@@ -187,6 +188,9 @@ import "./admin.css";
             </td>
             <td class="py-3 px-4 whitespace-nowrap">${emailStatusBadge(m.welcomeEmailSent, m.welcomeEmailError, m.formspreeLogged)}</td>
             <td class="py-3 px-4 text-[#77766b] whitespace-nowrap">${fmtDate(m.createdAt)}</td>
+            <td class="py-3 px-4 text-right whitespace-nowrap">
+              <button data-delete-member="${esc(m.id)}" class="text-[#a85d43] hover:underline cursor-pointer">Delete</button>
+            </td>
           </tr>
         `).join("");
       } else if (activeTab === "books") {
@@ -331,6 +335,22 @@ import "./admin.css";
         showToast(`Book status updated to ${newStatus}`);
       } catch (err) {
         showToast(`Failed to update status: ${err.message}`);
+      }
+    });
+
+    document.getElementById("table-body").addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-delete-member]");
+      if (!btn) return;
+      const memberId = btn.dataset.deleteMember;
+      const member = store.members.find((m) => String(m.id) === String(memberId));
+      const label = member?.name ? `${member.name} (${memberId})` : memberId;
+      if (!confirm(`Delete member ${label} permanently? Their member ID will stop working for listing or requesting books.`)) return;
+      try {
+        await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "member_directory", memberId));
+        await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "members", memberId));
+        showToast(`Member ${memberId} deleted.`);
+      } catch (err) {
+        showToast(`Failed to delete member: ${err.message}`);
       }
     });
 
