@@ -498,12 +498,14 @@ import { emailKey } from "./emailKey";
     });
     document.getElementById("followup-filter").addEventListener("change", renderTable);
 
+    // Full reload like a hard refresh: a unique ?r= makes the browser fetch the
+    // latest page instead of a cached copy (assets are content-hashed, so they
+    // update with it). Sign-in is kept, and the member record repair runs again.
     document.getElementById("refresh-btn").addEventListener("click", () => {
-      const icon = document.getElementById("refresh-icon");
-      icon.classList.add("animate-spin");
-      startListeners(); // stops the old listeners and reloads every collection
-      setTimeout(() => icon.classList.remove("animate-spin"), 800);
-      showToast("Data refreshed from the database.");
+      document.getElementById("refresh-icon").classList.add("animate-spin");
+      const url = new URL(window.location.href);
+      url.searchParams.set("r", String(Date.now()));
+      window.location.replace(url.toString());
     });
 
     document.getElementById("table-body").addEventListener("click", async (e) => {
