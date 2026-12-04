@@ -66,6 +66,33 @@ if (hasEnvConfig || hasManualConfig) {
 
 let books = [];
 
+// Offline, the database client queues writes and waits instead of failing, so
+// a form could look stuck. Check the connection first, and give up on a save
+// that takes too long. (Queued writes live only in this page, so asking the
+// person to reload also discards any half-finished save.)
+const SAVE_TIMEOUT_MS = 15000;
+
+function isOffline() {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
+function withTimeout(promise, ms = SAVE_TIMEOUT_MS) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error("Timed out waiting for the database");
+      err.code = "timeout";
+      reject(err);
+    }, ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+// Message for a failed save: a timeout gets "reload and try again".
+function saveErrorText(err) {
+  return t(err?.code === "timeout" ? "err_timeout" : "err_save_failed");
+}
+
 // Book data comes from the database and can be written by any member, so it
 // must never be inserted into the page as raw HTML.
 function escapeHtml(val) {
@@ -192,8 +219,9 @@ async function verifyExistingMember(memberIdInput, emailInput = "") {
     }
     return { valid: true, member: memberData };
   } catch (err) {
-    console.error("Member verification error:", err);
-    return { valid: false, reason: "not_member" };
+    // Couldn't reach the server: don't tell a real member they aren't one.
+    console.error("Member verification error:", err?.code, err?.message, err);
+    return { valid: false, reason: "connection" };
   }
 }
 
@@ -309,6 +337,9 @@ const I18N = {
     inv_warn_record_failed: "Your Member ID is active, but your details didn't reach the organizer. Please send us your ID:",
     err_save_failed: "We couldn't save this right now. Nothing was changed — please try again in a moment.",
     req_warn_log_failed: "The organizer's copy of this request couldn't be saved. Please let us know:",
+    err_offline: "You seem to be offline. Please check your internet connection and try again.",
+    err_connection: "We couldn't reach the server to check your Member ID. Please check your connection and try again.",
+    err_timeout: "The connection is too slow or was interrupted. Please reload the page and try again.",
     contact_link: "Contact us →",
     contact_prefill_join_exists: "I tried to join with {email}, but the site said it couldn't create a new Member ID.",
     contact_prefill_join_failed: "I tried to join with {email}, but the registration couldn't be completed.",
@@ -496,6 +527,9 @@ const I18N = {
     inv_warn_record_failed: "メンバーIDは有効ですが、登録内容が運営者に届きませんでした。上記のIDをこちらからお知らせください：",
     err_save_failed: "現在保存できませんでした。変更は行われていません。しばらくしてから再度お試しください。",
     req_warn_log_failed: "運営者用のリクエスト記録を保存できませんでした。こちらからお知らせください：",
+    err_offline: "オフラインのようです。インターネット接続を確認してから、もう一度お試しください。",
+    err_connection: "メンバーIDを確認するためにサーバーへ接続できませんでした。接続を確認してから、もう一度お試しください。",
+    err_timeout: "接続が遅いか、途中で切れました。ページを再読み込みしてから、もう一度お試しください。",
     contact_link: "お問い合わせ →",
     contact_prefill_join_exists: "{email} で参加しようとしましたが、新しいメンバーIDを発行できないと表示されました。",
     contact_prefill_join_failed: "{email} で参加しようとしましたが、登録を完了できませんでした。",
@@ -847,10 +881,16 @@ async function submitBookRequest(event) {
   const handoff = document.getElementById("req-handoff").value;
   const station = document.getElementById("req-station").value.trim() || "Japan Post Mail";
 
+  if (isOffline()) {
+    showInlineError("req-id-error", "req-id-error-text", t("err_offline"), false);
+    return;
+  }
   const memberCheck = await verifyExistingMember(requesterMemberId, contact);
   if (!memberCheck.valid) {
     if (memberCheck.reason === "email_mismatch") {
       showInlineError("req-id-error", "req-id-error-text", t("err_member_email_mismatch"), false);
+    } else if (memberCheck.reason === "connection" || memberCheck.reason === "offline") {
+      showInlineError("req-id-error", "req-id-error-text", t("err_connection"), false);
     } else {
       showInlineError("req-id-error", "req-id-error-text", t("err_member_not_found"), true);
     }
@@ -873,10 +913,10 @@ async function submitBookRequest(event) {
   if (wasAvailable) {
     try {
       const bookRef = doc(db, "artifacts", appId, "public", "data", "books", String(book.id));
-      await updateDoc(bookRef, { status: "Requested" });
+      await withTimeout(updateDoc(bookRef, { status: "Requested" }));
     } catch (err) {
       console.error("Cloud status update error:", err?.code, err?.message, err);
-      showInlineError("req-id-error", "req-id-error-text", t("err_save_failed"), false);
+      showInlineError("req-id-error", "req-id-error-text", saveErrorText(err), false);
       return;
     }
     book.status = "Requested";
@@ -969,7 +1009,7 @@ async function submitBookRequest(event) {
     try {
       const reqId = `${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
       const reqRef = doc(db, "artifacts", appId, "public", "data", "requests", reqId);
-      await setDoc(reqRef, {
+      await withTimeout(setDoc(reqRef, {
         bookId: String(book.id),
         bookTitle: book.title,
         tier: book.tier || "lend",
@@ -985,7 +1025,7 @@ async function submitBookRequest(event) {
         requestEmailError: emailErrorReason,
         formspreeLogged,
         createdAt: nowTs
-      });
+      }));
     } catch (err) {
       console.error("Cloud request log error:", err?.code, err?.message, err);
       requestLogFailed = true;
@@ -1050,13 +1090,13 @@ async function getNextSequentialMemberNumber() {
   const statsRef = doc(db, "artifacts", appId, "public", "data", "meta", "circle_stats");
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      return await runTransaction(db, async (tx) => {
+      return await withTimeout(runTransaction(db, async (tx) => {
         const snap = await tx.get(statsRef);
         const currentCount = snap.exists() ? Number(snap.data().memberCount || 0) : 0;
         const updated = currentCount + 1;
         tx.set(statsRef, { memberCount: updated, updatedAt: Date.now(), bumpedAt: serverTimestamp() }, { merge: true });
         return updated;
-      });
+      }));
     } catch (err) {
       console.error("Member counter error:", err?.code, err?.message, err);
       if (err?.code !== "permission-denied" || attempt === 2) break;
@@ -1092,9 +1132,10 @@ async function claimMemberEmail(email) {
   if (!db || !(await ensureSignedIn())) return "error";
   try {
     const ref = doc(db, "artifacts", appId, "public", "data", "member_emails", await emailKey(email));
-    await setDoc(ref, { createdAt: Date.now() });
+    await withTimeout(setDoc(ref, { createdAt: Date.now() }));
     return "new";
   } catch (err) {
+    if (err?.code === "timeout") return "timeout";
     if (err?.code === "permission-denied") {
       // A refusal means "already registered" only if this visitor is properly
       // signed in. Check with a read every signed-in visitor is allowed; if that
@@ -1178,11 +1219,17 @@ async function submitInviteRequest(event) {
 
   const submitBtn = document.querySelector("#inv-form button[type='submit']");
   showInviteError("");
+  if (isOffline()) {
+    showInviteError(t("err_offline"));
+    return;
+  }
   if (submitBtn) submitBtn.disabled = true;
   const claim = await claimMemberEmail(email);
   if (submitBtn) submitBtn.disabled = false;
   if (claim !== "new") {
-    if (claim === "taken") {
+    if (claim === "timeout") {
+      showInviteError(t("err_timeout"));
+    } else if (claim === "taken") {
       showInviteError(t("inv_err_exists"), {
         name,
         email,
@@ -1210,7 +1257,7 @@ async function submitInviteRequest(event) {
   try {
     if (!db || !currentUser) throw new Error(!db ? "database not configured" : "not signed in to database");
     const dirRef = doc(db, "artifacts", appId, "public", "data", "member_directory", memberId);
-    await setDoc(dirRef, { memberId, emailHash: await emailKey(email), name, createdAt: Date.now() });
+    await withTimeout(setDoc(dirRef, { memberId, emailHash: await emailKey(email), name, createdAt: Date.now() }));
   } catch (err) {
     console.error("Member directory save error:", err?.code, err?.message, err);
     showInviteError(t("inv_err_save_failed"), {
@@ -1272,7 +1319,7 @@ async function submitInviteRequest(event) {
   {
     try {
       const memberRef = doc(db, "artifacts", appId, "public", "data", "members", memberId);
-      await setDoc(memberRef, {
+      await withTimeout(setDoc(memberRef, {
         memberId,
         name,
         email,
@@ -1284,7 +1331,7 @@ async function submitInviteRequest(event) {
         welcomeEmailError: autoEmailErr,
         formspreeLogged,
         createdAt: Date.now()
-      });
+      }));
     } catch (err) {
       console.error("Cloud member save error:", err?.code, err?.message, err);
       cloudSaveErr = err?.code || err?.message || "save failed";
@@ -1356,10 +1403,16 @@ async function submitNewBook(event) {
   const memberId = document.getElementById("new-member-id").value.trim().toUpperCase();
   const ownerEmail = document.getElementById("new-owner-email").value.trim().toLowerCase();
 
+  if (isOffline()) {
+    showInlineError("add-id-error", "add-id-error-text", t("err_offline"), false);
+    return;
+  }
   const memberCheck = await verifyExistingMember(memberId, ownerEmail);
   if (!memberCheck.valid) {
     if (memberCheck.reason === "email_mismatch") {
       showInlineError("add-id-error", "add-id-error-text", t("err_member_email_mismatch"), false);
+    } else if (memberCheck.reason === "connection" || memberCheck.reason === "offline") {
+      showInlineError("add-id-error", "add-id-error-text", t("err_connection"), false);
     } else {
       showInlineError("add-id-error", "add-id-error-text", t("err_member_not_found"), true);
     }
@@ -1400,10 +1453,10 @@ async function submitNewBook(event) {
   // Save first; the live shelf listener shows the book once it's stored.
   try {
     if (!db || !currentUser) throw new Error("database unavailable");
-    await setDoc(doc(db, "artifacts", appId, "public", "data", "books", bookId), newBook);
+    await withTimeout(setDoc(doc(db, "artifacts", appId, "public", "data", "books", bookId), newBook));
   } catch (err) {
     console.error("Cloud new book error:", err?.code, err?.message, err);
-    showInlineError("add-id-error", "add-id-error-text", t("err_save_failed"), false);
+    showInlineError("add-id-error", "add-id-error-text", saveErrorText(err), false);
     return;
   }
 
@@ -1483,10 +1536,16 @@ async function submitConfirmStatus(event) {
   const book = books.find((b) => String(b.id) === bookId);
   if (!book) return;
 
+  if (isOffline()) {
+    showInlineError("confirm-error", "confirm-error-text", t("err_offline"), false);
+    return;
+  }
   const memberCheck = await verifyExistingMember(memberIdInput, emailInput);
   if (!memberCheck.valid) {
     if (memberCheck.reason === "email_mismatch") {
       showInlineError("confirm-error", "confirm-error-text", t("err_member_email_mismatch"), false);
+    } else if (memberCheck.reason === "connection" || memberCheck.reason === "offline") {
+      showInlineError("confirm-error", "confirm-error-text", t("err_connection"), false);
     } else {
       showInlineError("confirm-error", "confirm-error-text", t("err_member_not_found"), true);
     }
@@ -1530,7 +1589,7 @@ async function submitConfirmStatus(event) {
   const nowTs = Date.now();
   const saveFailed = (err, what) => {
     console.error(what, err?.code, err?.message, err);
-    showInlineError("confirm-error", "confirm-error-text", t("err_save_failed"), false);
+    showInlineError("confirm-error", "confirm-error-text", saveErrorText(err), false);
   };
 
   if (!db || !currentUser) {
@@ -1540,7 +1599,7 @@ async function submitConfirmStatus(event) {
   if (!isCheckInFlag) {
     try {
       const bookRef = doc(db, "artifacts", appId, "public", "data", "books", String(book.id));
-      await updateDoc(bookRef, updated);
+      await withTimeout(updateDoc(bookRef, updated));
     } catch (err) {
       saveFailed(err, "Cloud status sync error:");
       return;
@@ -1553,7 +1612,7 @@ async function submitConfirmStatus(event) {
     try {
       const confId = `${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
       const confRef = doc(db, "artifacts", appId, "public", "data", "confirmations", confId);
-      await setDoc(confRef, {
+      await withTimeout(setDoc(confRef, {
         bookId: String(book.id),
         bookTitle: book.title,
         tier: book.tier || "lend",
@@ -1565,7 +1624,7 @@ async function submitConfirmStatus(event) {
         memberId: memberIdInput,
         recipientEmail,
         confirmedAt: nowTs
-      });
+      }));
     } catch (err) {
       // For a check-in flag this record IS the action, so report the failure.
       if (isCheckInFlag) {
