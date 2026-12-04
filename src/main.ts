@@ -181,9 +181,17 @@ async function verifyExistingMember(memberIdInput, emailInput = "") {
       return { valid: false, reason: "not_member" };
     }
     const memberData = dirSnap.data() || {};
-    const storedEmail = (memberData.email || "").trim().toLowerCase();
-    if (normalizedEmail && storedEmail && storedEmail !== normalizedEmail) {
-      return { valid: false, reason: "email_mismatch" };
+    // The directory stores a SHA-256 of the email, never the address itself.
+    // (Older entries may still hold a plain email until the admin page converts them.)
+    if (normalizedEmail) {
+      const storedHash = memberData.emailHash || "";
+      const legacyEmail = (memberData.email || "").trim().toLowerCase();
+      if (storedHash && storedHash !== (await emailKey(normalizedEmail))) {
+        return { valid: false, reason: "email_mismatch" };
+      }
+      if (!storedHash && legacyEmail && legacyEmail !== normalizedEmail) {
+        return { valid: false, reason: "email_mismatch" };
+      }
     }
     return { valid: true, member: memberData };
   } catch (err) {
@@ -1147,7 +1155,7 @@ async function submitInviteRequest(event) {
   try {
     if (!db || !currentUser) throw new Error(!db ? "database not configured" : "not signed in to database");
     const dirRef = doc(db, "artifacts", appId, "public", "data", "member_directory", memberId);
-    await setDoc(dirRef, { memberId, email, name, createdAt: Date.now() });
+    await setDoc(dirRef, { memberId, emailHash: await emailKey(email), name, createdAt: Date.now() });
   } catch (err) {
     console.error("Member directory save error:", err?.code, err?.message, err);
     showInviteError(t("inv_err_save_failed"), {
@@ -1327,7 +1335,7 @@ async function submitNewBook(event) {
     owner,
     ownerEmail,
     ownerMemberId: memberId,
-    borrowerEmail: "",
+    borrowerEmail: "", // kept empty: borrower emails live only in the admin-only status updates
     status: "Available",
     coverBg,
     note,
@@ -1443,18 +1451,18 @@ async function submitConfirmStatus(event) {
   hideInlineError("confirm-error");
 
   // Work out the new values without touching the shelf until they're saved.
+  // Borrower emails are recorded only in the admin-only confirmation, so the
+  // public book always gets borrowerEmail: "" (this also clears older values).
   const updated = {
     status: book.status,
     owner: book.owner,
     ownerEmail: book.ownerEmail,
     ownerMemberId: book.ownerMemberId,
-    borrowerEmail: book.borrowerEmail || ""
+    borrowerEmail: ""
   };
+  const recipientEmail = action === "mark-borrowed" ? recipientEmailInput : "";
   if (action === "mark-borrowed") {
     updated.status = "Borrowed";
-    if (recipientEmailInput) {
-      updated.borrowerEmail = recipientEmailInput;
-    }
   } else if (action === "mark-available") {
     updated.status = "Available";
     if (!isLendBook && !(ownerEmailMatch && ownerIdMatch)) {
@@ -1462,7 +1470,6 @@ async function submitConfirmStatus(event) {
       updated.ownerEmail = emailInput;
       updated.ownerMemberId = memberIdInput;
     }
-    updated.borrowerEmail = "";
   }
 
   const nowTs = Date.now();
@@ -1501,7 +1508,7 @@ async function submitConfirmStatus(event) {
         newStatus: book.status,
         verifiedByEmail: emailInput,
         memberId: memberIdInput,
-        recipientEmail: book.borrowerEmail || "",
+        recipientEmail,
         confirmedAt: nowTs
       });
     } catch (err) {
@@ -1525,7 +1532,7 @@ async function submitConfirmStatus(event) {
           newStatus: book.status,
           verifiedByEmail: emailInput,
           memberId: memberIdInput,
-          recipientEmail: book.borrowerEmail || "Not specified"
+          recipientEmail: recipientEmail || "Not specified"
         })
       });
     } catch (err) {
