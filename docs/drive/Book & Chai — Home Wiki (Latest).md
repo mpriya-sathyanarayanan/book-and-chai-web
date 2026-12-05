@@ -62,7 +62,7 @@ Available again, and it becomes theirs to pass on.
 - **EmailJS** sends the **welcome email** (with the Member ID) and the **book request email** to the owner, with a copy to the requester.
 - **Formspree** receives **Contact form** messages.
 - **Look:** since 5 Dec 2026 the site uses the "Midnight & Saffron" design: white pages, indigo buttons, saffron-gold accents, terracotta for Lend books and errors. The same look is used on the organizer page.
-- **Homepage, top to bottom:** hero with the explainer video (English; Japanese coming soon) → How it works → Two-Tier Shelf → Community Bookshelf → Book Lovers' Pledge → Mail & Handoff → FAQ → Join banner → footer. The **Menu** in the header follows the same order.
+- **Homepage, top to bottom:** hero with the 29-second intro video (English and Japanese versions) → How it works → Two-Tier Shelf → Community Bookshelf → Book Lovers' Pledge → Mail & Handoff → FAQ → Join banner → footer. The **Menu** in the header follows the same order.
 - **Book covers** come from **Open Library** automatically when it has the book. Books without a cover show an indigo (Pass Along) or terracotta (Lend) block.
 - **Sharing:** every book card has a share icon that copies the book's link. After adding a book, the member also gets a link to copy (or, on phones, a **Share…** button) and posts it wherever they like: LINE, a group chat, social media. Links show a title and description preview, but no image yet.
 - **Contact:** the Menu, the FAQ box and the footer open the contact form; the footer also shows the circle email and Instagram.
