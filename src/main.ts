@@ -526,7 +526,7 @@ const I18N = {
     nav_how: "使い方",
     nav_faq: "よくある質問",
     hero_member_q: "すでにメンバーの方は",
-    video_caption: "1分でわかる Book & Chai",
+    video_caption: "30秒でわかる Book & Chai",
     video_play: "Book & Chai の動画を再生",
     video_soon_badge: "動画は近日公開",
     video_soon_title: "Book & Chai へようこそ",
@@ -1024,8 +1024,8 @@ const YOUTUBE_CHANNEL_URL = "";
 // Videos hosted with the site (in public/video/), used until a YouTube ID is set
 // for that language. Each language only shows its own video: no fallback.
 const LOCAL_VIDEOS = {
-  en: { src: "video/book-and-chai-intro-en.mp4", poster: "video/book-and-chai-intro-en-poster.jpg", captions: "video/book-and-chai-intro-en.vtt" },
-  ja: null
+  en: { src: "video/book-and-chai-intro-en.mp4", poster: "video/book-and-chai-intro-en-poster.jpg", captions: "video/book-and-chai-intro-en.vtt", lang: "en", label: "English" },
+  ja: { src: "video/book-and-chai-intro-ja.mp4", poster: "video/book-and-chai-intro-ja-poster.jpg", captions: "video/book-and-chai-intro-ja.vtt", lang: "ja", label: "日本語" }
 };
 
 function renderLocalVideo(slot, video) {
@@ -1037,7 +1037,7 @@ function renderLocalVideo(slot, video) {
   slot.innerHTML = `
     <video class="video-local" controls playsinline preload="none" poster="${base}${video.poster}">
       <source src="${base}${video.src}" type="video/mp4" />
-      <track kind="captions" src="${base}${video.captions}" srclang="en" label="English" />
+      <track kind="captions" src="${base}${video.captions}" srclang="${video.lang}" label="${video.label}" />
     </video>`;
 }
 
