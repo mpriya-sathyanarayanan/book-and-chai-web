@@ -279,7 +279,7 @@ const I18N = {
     nav_how: "How it works",
     nav_faq: "FAQ",
     hero_member_q: "Already a member?",
-    video_caption: "Watch: what Book & Chai is, in a minute",
+    video_caption: "Watch: Book & Chai in 30 seconds",
     video_play: "Play the Book & Chai video",
     video_soon_badge: "Video coming soon",
     video_soon_title: "Meet Book & Chai",
@@ -1024,7 +1024,7 @@ const YOUTUBE_CHANNEL_URL = "";
 // Videos hosted with the site (in public/video/), used until a YouTube ID is set
 // for that language. Each language only shows its own video: no fallback.
 const LOCAL_VIDEOS = {
-  en: { src: "video/book-and-chai-en.mp4", poster: "video/book-and-chai-en-poster.jpg", captions: "video/book-and-chai-en.vtt" },
+  en: { src: "video/book-and-chai-intro-en.mp4", poster: "video/book-and-chai-intro-en-poster.jpg", captions: "video/book-and-chai-intro-en.vtt" },
   ja: null
 };
 
