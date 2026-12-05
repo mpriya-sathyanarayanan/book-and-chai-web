@@ -18,6 +18,24 @@ Pages: `/book-and-chai/` (members) and `/book-and-chai/admin.html` (organizer).
 npm run build && npm run preview
 ```
 
+## Tests
+
+```bash
+npm test               # run once
+npm run test:watch     # re-run on every change
+```
+
+Unit tests in `tests/` cover every form on the member site: Join the Circle, Add Book,
+Request / Waitlist, Confirm Status and Contact. They load the real `index.html` and
+`src/main.ts` in a simulated browser (jsdom), with Firebase, EmailJS and network calls
+replaced by in-memory fakes (`tests/fakes.ts`). Nothing touches the real database or
+sends real emails. Each test checks which collections a form writes to, what it saves,
+which emails it sends and what the visitor sees; for example, Add Book must only ever
+write to `books`.
+
+- **Pull requests:** `.github/workflows/test.yml` runs the tests (and the build) on every PR to `main`, so a failure shows on the PR before merging.
+- **Deploys:** `.github/workflows/deploy.yml` runs the tests before building. If any test fails, the build fails, the deploy is skipped, and the live site stays on the last good version.
+
 ## Deploy (GitHub Pages)
 
 1. Repo -> Settings -> Pages -> Source: **GitHub Actions**.
@@ -32,4 +50,5 @@ Note: `VITE_*` values are bundled into the public site, so `.env` separates envi
 index.html, admin.html     page markup
 src/main.ts, src/style.css member site logic and styles
 src/admin.ts, src/admin.css organizer dashboard
+tests/                     unit tests for the member site's forms (Vitest + jsdom)
 ```
