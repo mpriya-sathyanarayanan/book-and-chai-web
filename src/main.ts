@@ -875,8 +875,9 @@ function resetFilters() {
 // Looked up once per title/author and remembered in this browser, so the
 // shelf doesn't ask Open Library again on every visit. Misses are retried
 // after a week. If no cover is found, the coloured block stays.
-const COVER_CACHE_KEY = "bc_covers_v1";
-const COVER_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
+// v2: smarter matching, so misses saved by the first version are looked up again.
+const COVER_CACHE_KEY = "bc_covers_v2";
+const COVER_RETRY_MS = 3 * 24 * 60 * 60 * 1000;
 let coverCache = {};
 try {
   coverCache = JSON.parse(localStorage.getItem(COVER_CACHE_KEY) || "{}") || {};
@@ -890,14 +891,73 @@ function coverKeyFor(book) {
   return `${(book.title || "").trim().toLowerCase()}|${(book.author || "").trim().toLowerCase()}`;
 }
 
-async function findCoverId(title, author) {
-  const params = new URLSearchParams({ title, limit: "1", fields: "cover_i" });
+// Lowercase, no accents or punctuation: "Héctor García" -> "hector garcia".
+function normText(str) {
+  return (str || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// "Ikigai: The Japanese secret…" -> "Ikigai" (hyphens inside words are kept).
+function mainTitle(title) {
+  return (title || "").split(/:| \(| - | – | — /)[0].trim();
+}
+
+// First author only, without titles: "Dr. Steven R Gundry, MD" -> "steven r gundry".
+function cleanAuthor(author) {
+  const first = (author || "").split(/,|&|\/| and /i)[0];
+  return normText(first)
+    .split(" ")
+    .filter((w) => !["dr", "prof", "md", "phd", "mr", "mrs", "ms"].includes(w))
+    .join(" ");
+}
+
+async function searchCovers(title, author) {
+  const params = new URLSearchParams({ title, limit: "10", fields: "cover_i,title,author_name" });
   if (author) params.set("author", author);
   const res = await fetch(`https://openlibrary.org/search.json?${params}`, { signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error(`Open Library ${res.status}`);
-  const data = await res.json();
-  const id = data?.docs?.[0]?.cover_i;
-  return Number.isInteger(id) && id > 0 ? id : null;
+  return (await res.json())?.docs || [];
+}
+
+// Only accept a result whose title and author match the book, so another
+// book's cover can't be used by mistake.
+function pickCover(docs, wantTitle, wantAuthor) {
+  const lastName = wantAuthor.split(" ").pop() || "";
+  for (const d of docs) {
+    if (!Number.isInteger(d.cover_i) || d.cover_i <= 0) continue;
+    const title = normText(d.title);
+    if (!(title === wantTitle || title.startsWith(wantTitle + " "))) continue;
+    const authors = (d.author_name || []).map(normText);
+    if (lastName && !authors.some((a) => a.split(" ").includes(lastName))) continue;
+    return d.cover_i;
+  }
+  return null;
+}
+
+async function findCoverId(book) {
+  const full = (book.title || "").trim();
+  const short = mainTitle(full);
+  const author = cleanAuthor(book.author);
+  const wantTitle = normText(short);
+  const tries = [
+    [full, author],
+    [short, author],
+    [short, ""]
+  ];
+  const seen = new Set();
+  for (const [title, auth] of tries) {
+    const key = `${title}|${auth}`;
+    if (!title || seen.has(key)) continue;
+    seen.add(key);
+    const id = pickCover(await searchCovers(title, auth), wantTitle, author);
+    if (id) return id;
+  }
+  return null;
 }
 
 function loadCovers(list) {
@@ -910,10 +970,7 @@ function loadCovers(list) {
     // One request at a time, to be polite to Open Library.
     coverQueue = coverQueue.then(async () => {
       try {
-        const title = (book.title || "").trim();
-        // Authors are often typed with extra names or titles; fall back to the title alone.
-        const firstAuthor = (book.author || "").split(/[,&]/)[0].trim();
-        const id = (await findCoverId(title, firstAuthor)) || (await findCoverId(title, ""));
+        const id = await findCoverId(book);
         coverCache[key] = { u: id ? `https://covers.openlibrary.org/b/id/${id}-M.jpg` : "", t: Date.now() };
         localStorage.setItem(COVER_CACHE_KEY, JSON.stringify(coverCache));
         if (id) applyCover(key);
