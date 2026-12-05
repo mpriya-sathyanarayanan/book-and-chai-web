@@ -1,0 +1,26 @@
+name: Tests
+
+# Runs the unit tests on every pull request, so a failing form shows up on
+# the PR before it's merged. (deploy.yml runs them again before deploying.)
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install
+        run: npm ci
+      - name: Unit tests (forms)
+        run: npm test
+      - name: Type check and build
+        run: npm run build

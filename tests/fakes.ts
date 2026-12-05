@@ -1,0 +1,155 @@
+// In-memory stand-ins for Firebase (app, auth, Firestore), EmailJS and fetch.
+// tests/setup.ts wires them in with vi.mock, so src/main.ts runs unchanged.
+import { vi } from "vitest";
+
+export type Write = { op: "set" | "update"; path: string; data: Record<string, unknown> };
+
+type Listener = { path: string; cb: (snap: unknown) => void };
+
+export const fake = {
+  store: new Map<string, Record<string, unknown>>(),
+  writes: [] as Write[],
+  listeners: [] as Listener[],
+  /** Return an error to make a write fail, e.g. (op, path) => path.includes("/books/") ? err : null */
+  failWrite: null as null | ((op: string, path: string) => unknown),
+  emails: [] as { serviceId: string; templateId: string; params: Record<string, unknown> }[],
+  fetches: [] as { url: string; body: unknown }[]
+};
+
+const DATA = "artifacts/book-and-chai-japan/public/data";
+export const pathOf = (collection: string, id: string) => `${DATA}/${collection}/${id}`;
+
+/** Collection name of a write path: ".../data/books/123" -> "books" */
+export const collectionOf = (path: string) => path.slice(DATA.length + 1).split("/")[0];
+
+export function resetFake(seed: Record<string, Record<string, unknown>> = {}) {
+  fake.store = new Map(Object.entries(seed).map(([k, v]) => [k, structuredClone(v)]));
+  fake.writes = [];
+  fake.failWrite = null;
+  fake.emails = [];
+  fake.fetches = [];
+  notifyAll();
+}
+
+/** Change stored data directly (as if someone else did) and refresh the page's live listeners. */
+export function putDoc(path: string, data: Record<string, unknown>) {
+  fake.store.set(path, structuredClone(data));
+  notifyAll();
+}
+
+function childrenOf(colPath: string) {
+  const out: { id: string; data: Record<string, unknown> }[] = [];
+  for (const [path, data] of fake.store) {
+    const rest = path.startsWith(colPath + "/") ? path.slice(colPath.length + 1) : null;
+    if (rest && !rest.includes("/")) out.push({ id: rest, data });
+  }
+  return out;
+}
+
+function notifyAll() {
+  for (const l of fake.listeners) {
+    const docs = childrenOf(l.path);
+    l.cb({ forEach: (fn: (d: unknown) => void) => docs.forEach((d) => fn({ id: d.id, data: () => structuredClone(d.data) })) });
+  }
+}
+
+function denied() {
+  const err = new Error("Missing or insufficient permissions.") as Error & { code: string };
+  err.code = "permission-denied";
+  return err;
+}
+
+function write(op: "set" | "update", path: string, data: Record<string, unknown>, merge = false) {
+  const injected = fake.failWrite?.(op, path);
+  if (injected) throw injected;
+  const existing = fake.store.get(path);
+  // Like the real rules: member_emails can only be created, never overwritten.
+  if (op === "set" && existing && collectionOf(path) === "member_emails") throw denied();
+  if (op === "update" && !existing) {
+    const err = new Error("No document to update") as Error & { code: string };
+    err.code = "not-found";
+    throw err;
+  }
+  fake.store.set(path, op === "update" || merge ? { ...existing, ...data } : { ...data });
+  fake.writes.push({ op, path, data: structuredClone(data) });
+}
+
+type Ref = { path: string; id: string };
+
+export const firestoreModule = {
+  getFirestore: () => ({ fake: true }),
+  collection: (_db: unknown, ...segs: string[]): Ref => ({ path: segs.join("/"), id: segs[segs.length - 1] }),
+  doc: (_db: unknown, ...segs: string[]): Ref => ({ path: segs.join("/"), id: segs[segs.length - 1] }),
+  getDoc: async (ref: Ref) => {
+    const data = fake.store.get(ref.path);
+    return { id: ref.id, exists: () => Boolean(data), data: () => (data ? structuredClone(data) : undefined) };
+  },
+  getDocs: async (ref: Ref) => {
+    const docs = childrenOf(ref.path);
+    return { forEach: (fn: (d: unknown) => void) => docs.forEach((d) => fn({ id: d.id, data: () => d.data })) };
+  },
+  setDoc: async (ref: Ref, data: Record<string, unknown>, opts?: { merge?: boolean }) => {
+    write("set", ref.path, data, Boolean(opts?.merge));
+    notifyAll();
+  },
+  updateDoc: async (ref: Ref, data: Record<string, unknown>) => {
+    write("update", ref.path, data);
+    notifyAll();
+  },
+  runTransaction: async (_db: unknown, fn: (tx: unknown) => Promise<unknown>) => {
+    const tx = {
+      get: (ref: Ref) => firestoreModule.getDoc(ref),
+      set: (ref: Ref, data: Record<string, unknown>, opts?: { merge?: boolean }) => write("set", ref.path, data, Boolean(opts?.merge)),
+      update: (ref: Ref, data: Record<string, unknown>) => write("update", ref.path, data)
+    };
+    const result = await fn(tx);
+    notifyAll();
+    return result;
+  },
+  serverTimestamp: () => ({ __serverTimestamp: true }),
+  onSnapshot: (ref: Ref, cb: (snap: unknown) => void) => {
+    const l = { path: ref.path, cb };
+    fake.listeners.push(l);
+    const docs = childrenOf(ref.path);
+    cb({ forEach: (fn: (d: unknown) => void) => docs.forEach((d) => fn({ id: d.id, data: () => structuredClone(d.data) })) });
+    return () => {
+      fake.listeners = fake.listeners.filter((x) => x !== l);
+    };
+  }
+};
+
+const authState = { currentUser: null as null | { uid: string } };
+export const authModule = {
+  getAuth: () => authState,
+  signInAnonymously: async (auth: typeof authState) => {
+    auth.currentUser = { uid: "anon-test" };
+    return { user: auth.currentUser };
+  },
+  signInWithCustomToken: async (auth: typeof authState) => {
+    auth.currentUser = { uid: "token-test" };
+    return { user: auth.currentUser };
+  },
+  onAuthStateChanged: () => () => {}
+};
+
+export const appModule = { initializeApp: () => ({ name: "[DEFAULT]" }) };
+
+export const emailjsModule = {
+  default: {
+    init: vi.fn(),
+    send: vi.fn(async (serviceId: string, templateId: string, params: Record<string, unknown>) => {
+      fake.emails.push({ serviceId, templateId, params });
+      return { status: 200, text: "OK" };
+    })
+  }
+};
+
+/** fetch: Open Library answers "no results"; everything else (Formspree) succeeds. */
+export async function fakeFetch(url: string | URL, init?: RequestInit) {
+  const href = String(url);
+  if (href.includes("openlibrary.org")) {
+    return new Response(JSON.stringify({ docs: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
+  }
+  fake.fetches.push({ url: href, body: init?.body ? JSON.parse(String(init.body)) : null });
+  return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } });
+}
