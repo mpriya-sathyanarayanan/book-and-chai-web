@@ -1,6 +1,6 @@
 # ☕ Book & Chai — Circle Home Wiki (Latest)
 
-> **Last synced with main:** `af9354b` (2026-12-05, after PR #17 "Share panel: remove the LINE, WhatsApp, X and Email buttons")
+> **Last synced with main:** `96f868a` (2026-12-05, after PR #21 "Match Open Library covers more reliably")
 > This is the current wiki. The older *Home Wiki (Notion/Confluence Template)* is kept
 > for history. For full technical detail, see **Book & Chai — Technical Guide (Latest)**
 > in *01 — Architecture & Tech Stack*.
@@ -19,6 +19,7 @@
 | Formspree inbox | https://formspree.io | Contact form messages (other form logs are optional and off by default) |
 | Circle Gmail | bookandchai.circle@gmail.com | Central inbox with Book&Chai labels; also the only admin account |
 | Instagram | @bookandchai.circle | Community updates, book highlights, meetup invites |
+| Design backups | GitHub tags `ui-v1-classic` (old green & cream) and `ui-v2-midnight-saffron` (current) | Either design can be restored with one pull request |
 
 ---
 
@@ -27,8 +28,7 @@
 ### Why Book & Chai exists
 English books in Japan are precious: often carried across oceans in suitcases or ordered
 at high import costs. Book & Chai is a small, vouched, closed-circle English reading
-community across Japan, rooted in the Indian expat community and warm to all
-open-minded book lovers.
+community across Japan, open to every open-minded book lover, wherever they're from.
 
 ### The Two-Tier Shelf
 
@@ -61,15 +61,19 @@ Available again, and it becomes theirs to pass on.
 - **Firebase Firestore** stores books, members, requests and status updates. Visitors sign in anonymously behind the scenes. The **security rules** (`firestore.rules`) decide what anyone can read or change, and they're published separately with the Firebase command-line tool.
 - **EmailJS** sends the **welcome email** (with the Member ID) and the **book request email** to the owner, with a copy to the requester.
 - **Formspree** receives **Contact form** messages.
-- **Sharing:** after adding a book, a member gets a link to copy (or, on phones, a **Share…** button) and posts it wherever they like: LINE, a group chat, social media. Links show a title and description preview, but no image yet.
+- **Look:** since 5 Dec 2026 the site uses the "Midnight & Saffron" design: white pages, indigo buttons, saffron-gold accents, terracotta for Lend books and errors. The same look is used on the organizer page.
+- **Homepage, top to bottom:** hero with the explainer video (English; Japanese coming soon) → How it works → Two-Tier Shelf → Community Bookshelf → Book Lovers' Pledge → Mail & Handoff → FAQ → Join banner → footer. The **Menu** in the header follows the same order.
+- **Book covers** come from **Open Library** automatically when it has the book. Books without a cover show an indigo (Pass Along) or terracotta (Lend) block.
+- **Sharing:** every book card has a share icon that copies the book's link. After adding a book, the member also gets a link to copy (or, on phones, a **Share…** button) and posts it wherever they like: LINE, a group chat, social media. Links show a title and description preview, but no image yet.
+- **Contact:** the Menu, the FAQ box and the footer open the contact form; the footer also shows the circle email and Instagram.
 
 ### Member journey
 1. **Join Circle** → fill in the form → the Member ID appears on screen and arrives by email.
-2. **+ Add Book** → choose Pass Along or Lend → share the link with friends.
+2. **+ Add Book** → choose Pass Along or Lend → share the link with friends (or later, from the share icon on the book card).
 3. **Request →** (if Available) or **Waitlist →** (if taken) → owner and requester get emails → arrange a handoff.
 4. **Confirm Status** → the owner marks the book Borrowed or Available. Anyone can **flag a 30-day check-in** for the organizer.
 
-Every book card shows recent activity, e.g. *"Added 3 days ago · Requested 2 hours ago"*.
+Every book card shows recent activity, e.g. *"Added 3 days ago · Requested 2 hours ago"*. The shelf shows 9 books at a time, with **Show more** for the rest.
 
 ### Organizer page: what's there
 - **Summary cards:** Members, Books, Requests & status updates, and **Needs follow-up** (red when something is open).
@@ -106,7 +110,7 @@ Every book card shows recent activity, e.g. *"Added 3 days ago · Requested 2 ho
 | Smart Letter（スマートレター） | ¥210 | A5, up to 2 cm thick / 1 kg | No | No (pre-paid envelope) |
 | Letter Pack Light（レターパックライト） | ¥430 | A4, up to 3 cm thick / 4 kg | Yes | No (pre-paid envelope) |
 
-*Prices are as shown on the site. Check Japan Post's official pages if they change.*
+*Prices are as shown in the site's Mail & Handoff guide (the homepage itself shows no prices). Check Japan Post's official pages if they change.*
 
 ### How receiver-paid postage works
 These services are prepaid by the sender (no cash-on-delivery), so the receiver covers postage in one of two ways:
@@ -126,8 +130,10 @@ These services are prepaid by the sender (no cash-on-delivery), so the receiver 
 | Organizer page (follow-ups, inactive books, member deletion) | 🟢 DONE | Dec 2026 |
 | Security review: private member emails, rules-checked updates | 🟢 DONE | 9 issues fixed, Dec 2026 |
 | Share a book (copy link, phone share menu) | 🟢 DONE | PR #13; simplified in PR #17, Dec 2026 |
+| Share button on every book card | 🟢 DONE | Copies the book's link; PR #19, Dec 2026 |
+| Site redesign ("Midnight & Saffron") | 🟢 DONE | PR #19, Dec 2026; old design kept as `ui-v1-classic` |
+| Explainer video in the hero | 🟡 IN PROGRESS | English video live (PR #20); Japanese version still to add |
 | First 15 vouched members across Kanto & Kansai | 🟡 IN PROGRESS | Share invite link in local reader circles; share book links to grow the circle |
 | Book & Chai logo + link-preview image | ⚪ PLANNED | Needed for the `og:image` preview (1200×630) |
-| Share button on every book card | ⚪ PLANNED | Today sharing appears only right after adding a book |
 | First offline Chai & Book Swap meetup | ⚪ PLANNED | Yokohama / Minatomirai weekend café meetup |
 | Instagram feature series (@bookandchai.circle) | ⚪ PLANNED | Weekly "What's on the Shelf" spotlight posts |
