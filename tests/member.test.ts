@@ -785,6 +785,43 @@ describe("Waitlist: the book is available again", () => {
     tab("notifications");
     expect(notifItems()[0]).toContain("Another member requested “The Psychology of Money” first. You're still on the waitlist.");
   });
+
+  it("joining the waitlist leaves the book alone, so the reader keeps Pass on", async () => {
+    // Priya received Varun's Pass Along book.
+    putDoc(pathOf("books", "pass-1"), { ...fake.store.get(pathOf("books", "pass-1")), status: "Borrowed", lastEvent: "borrowed", lastEventAt: Date.now() - 5000 });
+    putDoc(pathOf("requests", "r2"), {
+      bookId: "pass-1", bookTitle: "Ikigai", tier: "pass-along", owner: VARUN.name, ownerMemberId: VARUN.id,
+      requesterMemberId: PRIYA.id, requesterName: PRIYA.name, requesterContact: PRIYA.email, type: "Request", createdAt: Date.now() - 10000
+    });
+    // Then Aiko joins its waitlist.
+    putDoc(pathOf("member_directory", AIKO.id), { memberId: AIKO.id, name: AIKO.name, emailHash: await (await import("../src/emailKey")).emailKey(AIKO.email), createdAt: 1 });
+    fill({ "req-book-id": "pass-1", "req-member-id": AIKO.id, "req-member-name": AIKO.name, "req-contact": AIKO.email, "req-handoff": "Local Station Handoff (Free)", "req-station": "Shibuya" });
+    await submit("submitBookRequest", "#req-form");
+    expect(writesTo("books")).toHaveLength(0);
+    expect(fake.store.get(pathOf("books", "pass-1"))?.lastEvent).toBe("borrowed");
+
+    await logIn(PRIYA);
+    tab("notifications");
+    expect(notifItems().join(" | ")).toContain("“Ikigai” was marked as handed over");
+    expect(document.querySelector('[data-my-action="pass-on"][data-book-id="pass-1"]')).not.toBeNull();
+  });
+});
+
+describe("Requests for a Pass Along book I passed on", () => {
+  beforeEach(loadSite);
+
+  it("shows the old request, but no Email button once the book isn't mine", async () => {
+    // Priya held Ikigai when Aiko asked for it; Varun holds it now, and it's Requested again.
+    putDoc(pathOf("books", "pass-1"), { ...fake.store.get(pathOf("books", "pass-1")), status: "Requested", lastEvent: "requested", lastEventAt: Date.now() - 1000 });
+    putDoc(pathOf("requests", "old"), {
+      bookId: "pass-1", bookTitle: "Ikigai", tier: "pass-along", owner: PRIYA.name, ownerMemberId: PRIYA.id,
+      requesterMemberId: "BC-AIKO-003", requesterName: "Aiko", requesterContact: "aiko@example.com", type: "Request", createdAt: Date.now() - 90000
+    });
+    await logIn(PRIYA);
+    tab("notifications");
+    expect(panel()).toContain("Aiko requested “Ikigai”");
+    expect(document.querySelector('[data-my-action="email"][data-book-id="pass-1"]')).toBeNull();
+  });
 });
 
 describe("Login bar", () => {

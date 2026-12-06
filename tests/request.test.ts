@@ -77,8 +77,29 @@ describe("Request / Waitlist form (submitBookRequest)", () => {
     fill(asVarun("lend-1"));
     await submit("submitBookRequest", FORM);
 
-    expect(writesTo("books")[0].data).toEqual({ lastEvent: "waitlisted", lastEventAt: { __serverTimestamp: true } });
+    // The book itself doesn't change; the waitlist step is saved with the
+    // request, under the request's ID (the rules check the two together).
+    expect(writesTo("books")).toHaveLength(0);
     expect(writesTo("requests")[0].data).toMatchObject({ type: "Waitlist" });
+    const reqId = writesTo("requests")[0].path.split("/").pop();
+    expect(writesTo("events")).toHaveLength(1);
+    expect(writesTo("events")[0]).toMatchObject({ path: expect.stringContaining(`/books/lend-1/events/${reqId}`), data: { type: "waitlisted" } });
+  });
+
+  it("says so when another member requested the book first", async () => {
+    fill(asVarun("lend-1"));
+    // Someone else's request already reached the server; ours is refused.
+    fake.failWrite = (_op, path) => {
+      if (!path.includes("/books/lend-1")) return null;
+      // On the server it's already Requested (after the failed batch is rolled back).
+      queueMicrotask(() => putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Requested" }));
+      return Object.assign(new Error("x"), { code: "permission-denied" });
+    };
+    await submit("submitBookRequest", FORM);
+
+    expect(text("req-id-error-text")).toContain("Another member requested this book just now");
+    expect(fake.emails).toHaveLength(0);
+    expect(writesTo("requests")).toHaveLength(0);
   });
 
   it("refuses an unknown member: nothing saved, no emails", async () => {
