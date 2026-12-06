@@ -83,7 +83,11 @@ This keeps the file ID, link and sharing, and Drive keeps the previous version.
 **Tested and works (2026-12-06), for both docs.** Take screenshots at each step.
 
 1. Open the parent folder. Click the row's **⋮ More actions** button (right-click
-   didn't open a menu). Screenshots may lag behind the menu, so drive it from
+   didn't open a menu). A `computer` click on ⋮ often toggles the menu shut again
+   (2026-12-06: it opened on every second click). More reliable: open it from
+   `javascript_tool` by dispatching `pointerdown, mousedown, pointerup, mouseup, click`
+   on the `[role=row]` containing the file name, at its button whose `aria-label`
+   starts with "More actions", then check a `[role=menuitem]` "File information" exists. Screenshots may lag behind the menu, so drive it from
    `javascript_tool` instead:
    ```js
    const click=(el)=>{for(const t of ['mouseover','mousedown','mouseup','click']) el.dispatchEvent(new MouseEvent(t,{bubbles:true}));};

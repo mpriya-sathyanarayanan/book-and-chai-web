@@ -1,6 +1,6 @@
 # ☕ Book & Chai — Circle Home Wiki (Latest)
 
-> **Last synced with main:** `34e1906` (2026-12-06, after PR #40 "Review fixes: waitlist joins leave the book alone, no restamped history, stale Email button")
+> **Last synced with main:** `2d23052` (2026-12-06, after PR #42 "Smaller review fixes: delete timeout and server time, refused saves, request times, Japanese toasts")
 > This is the current wiki. The older *Home Wiki (Notion/Confluence Template)* is kept
 > for history. For full technical detail, see **Book & Chai — Technical Guide (Latest)**
 > in *01 — Architecture & Tech Stack*.
@@ -145,7 +145,7 @@ These services are prepaid by the sender (no cash-on-delivery), so the receiver 
 | Explainer video in the hero | 🟢 DONE | English (PRs #20, #25) and Japanese (PR #26) intro videos, Dec 2026 |
 | Automatic tests before every deploy | 🟢 DONE | Unit tests for every form, plus Firestore rules tests; PR #23, Dec 2026 |
 | Owner emails off the public shelf | 🟢 DONE | Private owner records; PR #27, Dec 2026 |
-| Member login, My page & book progress | 🟢 DONE | Log in, notifications, My books, timeline, own-book delete, waitlist "available again" emails; PRs #28–#35, review fixes in PR #40, Dec 2026 |
+| Member login, My page & book progress | 🟢 DONE | Log in, notifications, My books, timeline, own-book delete, waitlist "available again" emails; PRs #28–#35, review fixes in PRs #40 and #42, Dec 2026 |
 | First 15 vouched members across Kanto & Kansai | 🟡 IN PROGRESS | Share invite link in local reader circles; share book links to grow the circle |
 | Book & Chai logo + link-preview image | ⚪ PLANNED | Needed for the `og:image` preview (1200×630) |
 | First offline Chai & Book Swap meetup | ⚪ PLANNED | Yokohama / Minatomirai weekend café meetup |
