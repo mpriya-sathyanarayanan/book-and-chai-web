@@ -167,8 +167,10 @@ service cloud.firestore {
     // ---------- book history (public, no personal details) ----------
     // One entry per step in a book's life, shown as its progress timeline:
     // listed, requested, waitlisted, handed_over, returned, passed_along,
-    // available (a request fell through) and checkin (a member asked the
-    // circle to check the status). Each entry holds only its type and time.
+    // available (a request fell through), checkin (a member asked the
+    // circle to check the status), contacted (the owner emailed the requester)
+    // and confirmed (the owner confirmed the status). Each entry holds only
+    // its type and time.
     // A step must be written in the same batch as the book change it records
     // (the book's lastEventAt is this same request's time), and a check-in
     // together with its status confirmation, so nobody can invent history.
@@ -190,7 +192,13 @@ service cloud.firestore {
         && (eventMatchesBook(bookId, request.resource.data.type)
             || (request.resource.data.type == 'checkin'
                 && !exists(confirmationPath(eventId))
-                && getAfter(confirmationPath(eventId)).data.bookId == bookId));
+                && getAfter(confirmationPath(eventId)).data.bookId == bookId)
+            // My page, owner only: "I emailed the requester" (while the book
+            // is Requested) and "the status is still right" (a status check).
+            || (request.resource.data.type in ['contacted', 'confirmed']
+                && bookOwnerId(bookId) == sessionMember()
+                && (request.resource.data.type == 'confirmed'
+                    || get(bookPath(bookId)).data.status == 'Requested')));
       allow update: if isAdmin();
       // Only together with the owner deleting the book itself (see books).
       allow delete: if isAdmin() || (hasSession()

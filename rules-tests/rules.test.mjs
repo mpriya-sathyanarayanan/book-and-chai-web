@@ -317,3 +317,23 @@ describe("members deleting their own books (My page)", () => {
     await assertFails(getDoc(doc(p, D, "deletions", "lend-1_owner")));
   });
 });
+
+describe("owner steps from My page notifications", () => {
+  it("only the owner records 'emailed the requester', and only while the book is Requested", async () => {
+    const p = as("p"); await login(p, "p", PRIYA);
+    const v = as("v"); await login(v, "v", VARUN);
+    await assertFails(setDoc(ev(p, "lend-1", "c1"), { type: "contacted", at: serverTimestamp() })); // Available
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), D, "books", "lend-1"), { status: "Requested" }));
+    await assertSucceeds(setDoc(ev(p, "lend-1", "c1"), { type: "contacted", at: serverTimestamp() }));
+    await assertFails(setDoc(ev(v, "lend-1", "c2"), { type: "contacted", at: serverTimestamp() }));
+    await assertFails(setDoc(ev(p, "lend-1", "c3"), { type: "contacted", at: serverTimestamp(), to: VARUN.email }));
+    await assertFails(setDoc(ev(as("anon"), "lend-1", "c4"), { type: "contacted", at: serverTimestamp() }));
+  });
+  it("only the owner confirms a status", async () => {
+    const p = as("p"); await login(p, "p", PRIYA);
+    const v = as("v"); await login(v, "v", VARUN);
+    await assertSucceeds(setDoc(ev(p, "lend-1", "k1"), { type: "confirmed", at: serverTimestamp() }));
+    await assertFails(setDoc(ev(v, "lend-1", "k2"), { type: "confirmed", at: serverTimestamp() }));
+    await assertFails(setDoc(ev(p, "lend-1", "k3"), { type: "confirmed", at: Timestamp.fromMillis(1) }));
+  });
+});

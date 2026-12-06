@@ -628,3 +628,92 @@ describe("My own books", () => {
     expect(text("toast-container")).toContain("Couldn't delete");
   });
 });
+
+describe("Waitlist count and actionable notifications", () => {
+  beforeEach(loadSite);
+  const btn = (action: string) => document.querySelector(`[data-my-action="${action}"]`) as HTMLElement | null;
+  const eventsOf = (id: string) => [...fake.store.entries()].filter(([p]) => p.startsWith(pathOf("books", id) + "/events/")).map(([, d]) => d.type);
+
+  it("shows how many members are waiting for each of my books", async () => {
+    putDoc(pathOf("requests", "w1"), { bookId: "lend-1", bookTitle: "The Psychology of Money", ownerMemberId: PRIYA.id, requesterMemberId: "BC-AIKO-003", requesterName: "Aiko", requesterContact: "aiko@example.com", type: "Waitlist", createdAt: Date.now() - 5000 });
+    putDoc(pathOf("requests", "w2"), { bookId: "lend-1", bookTitle: "The Psychology of Money", ownerMemberId: PRIYA.id, requesterMemberId: "BC-KENJ-004", requesterName: "Kenji", requesterContact: "kenji@example.com", type: "Waitlist", createdAt: Date.now() - 4000 });
+    // Varun waited, then requested it: no longer waiting.
+    putDoc(pathOf("requests", "w3"), { bookId: "lend-1", bookTitle: "The Psychology of Money", ownerMemberId: PRIYA.id, requesterMemberId: VARUN.id, requesterName: "Varun", requesterContact: VARUN.email, type: "Waitlist", createdAt: Date.now() - 9000 });
+    seedRequest();
+    await logIn(PRIYA);
+    tab("books");
+    const chip = document.querySelector('[data-my-book="lend-1"] .my-waitlist') as HTMLElement;
+    expect(chip.textContent).toBe("Waitlist: 2");
+    expect(chip.getAttribute("title")).toBe("Aiko, Kenji");
+  });
+
+  it("shows Waitlist: 0 when nobody is waiting", async () => {
+    await logIn(PRIYA);
+    tab("books");
+    expect(document.querySelector('[data-my-book="lend-1"] .my-waitlist')?.textContent).toBe("Waitlist: 0");
+  });
+
+  it("request: Email the requester, confirm it was sent, then asks whether it was handed over", async () => {
+    seedRequest();
+    await logIn(PRIYA);
+    tab("notifications");
+    const email = btn("email") as HTMLAnchorElement;
+    expect(email.textContent).toContain("Email Varun");
+    expect(email.getAttribute("href")).toMatch(/^mailto:varun%40example\.com\?subject=/);
+    expect(decodeURIComponent(email.getAttribute("href")!)).toContain("Thanks for requesting “The Psychology of Money”");
+    // The requester's email isn't on any public record.
+    expect(JSON.stringify(fake.store.get(pathOf("books", "lend-1")))).not.toContain(VARUN.email);
+
+    email.addEventListener("click", (e) => e.preventDefault()); // no real navigation in tests
+    click(email);
+    await settle();
+    expect(panel()).toContain("Did you send the email to Varun?");
+    click(btn("email-not-yet"));
+    await settle();
+    expect(btn("email")).not.toBeNull();
+
+    click(btn("email"));
+    await settle();
+    click(btn("email-sent"));
+    await settle();
+    expect(eventsOf("lend-1")).toContain("contacted");
+    expect(panel()).toContain("You emailed Varun");
+    expect(panel()).toContain("Did you hand over “The Psychology of Money” to Varun?");
+    // Progress on My books shows it.
+    tab("books");
+    expect(panel()).toContain("Emailed");
+
+    // Answer the follow-up: Handed over updates the book and its history.
+    tab("notifications");
+    click(btn("handed-over"));
+    await settle();
+    expect(fake.store.get(pathOf("books", "lend-1"))?.status).toBe("Borrowed");
+    expect(eventsOf("lend-1")).toContain("handed_over");
+    expect(panel()).not.toContain("Did you hand over");
+  });
+
+  it("status check: the owner confirms it is still available", async () => {
+    putDoc(pathOf("confirmations", "c1"), { bookId: "lend-1", bookTitle: "The Psychology of Money", actionType: "checkin_flag", memberId: VARUN.id, ownerMemberId: PRIYA.id, confirmedAt: Date.now() - 1000 });
+    await logIn(PRIYA);
+    tab("notifications");
+    expect(panel()).toContain("It shows as Available now. Is that right?");
+    click(btn("confirm-still"));
+    await settle();
+    expect(eventsOf("lend-1")).toContain("confirmed");
+    expect(fake.store.get(pathOf("books", "lend-1"))?.status).toBe("Available");
+    expect(panel()).toContain("Confirmed: Available");
+    expect(btn("confirm-still")).toBeNull();
+  });
+
+  it("status check on a requested book: Request fell through makes it available", async () => {
+    seedRequest();
+    putDoc(pathOf("confirmations", "c1"), { bookId: "lend-1", bookTitle: "The Psychology of Money", actionType: "checkin_flag", memberId: VARUN.id, ownerMemberId: PRIYA.id, confirmedAt: Date.now() });
+    await logIn(PRIYA);
+    tab("notifications");
+    const item = [...document.querySelectorAll(".my-notifs li")].find((li) => li.textContent?.includes("check the status")) as HTMLElement;
+    click(item.querySelector('[data-my-action="fell-through"]'));
+    await settle();
+    expect(fake.store.get(pathOf("books", "lend-1"))?.status).toBe("Available");
+    expect(eventsOf("lend-1")).toContain("available");
+  });
+});

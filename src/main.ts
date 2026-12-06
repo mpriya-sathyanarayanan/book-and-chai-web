@@ -632,11 +632,18 @@ function myNotifications() {
   const items = [];
   for (const r of memberData.ownerRequests) {
     if (r.requesterMemberId === currentMember.id) continue;
-    items.push({ kind: r.type === "Waitlist" ? "waitlist" : "request", at: Number(r.createdAt) || 0, bookId: String(r.bookId), title: r.bookTitle, request: r });
+    items.push({ kind: r.type === "Waitlist" ? "waitlist" : "request", at: Number(r.createdAt) || 0, bookId: String(r.bookId), title: r.bookTitle, request: r, book: bookById(r.bookId) });
   }
   for (const c of memberData.ownerConfirmations) {
     if (c.actionType !== "checkin_flag" || c.memberId === currentMember.id) continue;
-    items.push({ kind: "checkin", at: Number(c.confirmedAt) || 0, bookId: String(c.bookId), title: c.bookTitle });
+    items.push({ kind: "checkin", at: Number(c.confirmedAt) || 0, bookId: String(c.bookId), title: c.bookTitle, book: bookById(c.bookId) });
+  }
+  // After I emailed the requester: "Did you hand it over?" until the book moves on.
+  for (const book of myBooks()) {
+    if (book.status !== "Requested") continue;
+    const req = latestRequestFor(book.id);
+    const contactedAt = req ? contactedAtFor(book.id, req) : null;
+    if (contactedAt) items.push({ kind: "handover_check", at: contactedAt, bookId: String(book.id), title: book.title, book, request: req, followUp: true });
   }
   // Books I asked for: my request (my own action, never "new"), and what
   // happened to the book after it (handed over / available again).
@@ -748,7 +755,10 @@ function progressStepsHtml(book) {
     .map((s) => {
       const cls = s.current ? "is-current" : s.done ? "is-done" : "";
       const when = s.at ? `<span class="step-time" title="${escapeHtml(exactTime(s.at))}">${escapeHtml(timeAgo(s.at))}</span>` : "";
-      return `<li class="${cls}"><span class="step-dot" aria-hidden="true"></span><span class="step-label">${escapeHtml(t(`step_${s.key}`))}</span>${when}</li>`;
+      const contacted = s.contactedAt
+        ? `<span class="step-time step-contacted" title="${escapeHtml(exactTime(s.contactedAt))}">✉ ${escapeHtml(t("step_contacted"))}</span>`
+        : "";
+      return `<li class="${cls}"><span class="step-dot" aria-hidden="true"></span><span class="step-label">${escapeHtml(t(`step_${s.key}`))}</span>${when}${contacted}</li>`;
     })
     .join("");
   const note = completed ? `<p class="text-[11px] text-sepia mt-2">${escapeHtml(t("progress_done_note"))}</p>` : "";
@@ -794,6 +804,7 @@ function openMyPage(tab) {
   }
   notifSeenBefore = getNotifSeen();
   confirmDeleteId = "";
+  emailAskBookId = "";
   myTab = tab === "books" ? "books" : tab ? "notifications" : newNotificationCount() > 0 ? "notifications" : "books";
   openModal("my-page-modal");
   renderMyPage();
@@ -848,7 +859,26 @@ function myBookHead(book) {
         <h4 class="book-title mt-1.5">${escapeHtml(book.title)}</h4>
         <p class="text-xs text-sepia mt-0.5">${escapeHtml(t("card_by"))} ${escapeHtml(book.author)} · ${escapeHtml(statusLabel(book.status))}</p>
       </div>
+      ${waitlistChip(book)}
     </div>`;
+}
+
+// Members waiting for one of my books: each member's latest entry for the
+// book is a waitlist entry (a later request of theirs takes them off).
+function waitlistFor(bookId) {
+  const latest = new Map();
+  for (const r of memberData.ownerRequests) {
+    if (String(r.bookId) !== String(bookId)) continue;
+    const prev = latest.get(r.requesterMemberId);
+    if (!prev || (Number(r.createdAt) || 0) > (Number(prev.createdAt) || 0)) latest.set(r.requesterMemberId, r);
+  }
+  return [...latest.values()].filter((r) => r.type === "Waitlist");
+}
+
+function waitlistChip(book) {
+  const list = waitlistFor(book.id);
+  const names = list.map((r) => r.requesterName || r.requesterMemberId).join(", ");
+  return `<span class="my-waitlist${list.length ? " has-wait" : ""}" data-waitlist-count="${list.length}"${names ? ` title="${escapeHtml(names)}"` : ""}>${escapeHtml(fillTemplate(t("my_waitlist_count"), { n: String(list.length) }))}</span>`;
 }
 
 function myActionBtn(action, bookId, labelKey, primary = false) {
@@ -939,9 +969,91 @@ function renderMyBooksPanel() {
     .join("");
 }
 
+// When I said I emailed the requester of this request (a "contacted" step
+// in the book's history after the request), or null.
+function contactedAtFor(bookId, req) {
+  const after = Number(req?.createdAt) || 0;
+  const hits = cachedEvents(bookId).filter((e) => e.type === "contacted" && e.at >= after).map((e) => e.at);
+  return hits.length ? Math.max(...hits) : null;
+}
+
+// A ready-to-send email to the member who asked for my book.
+function requesterMailto(book, req) {
+  const vars = {
+    name: req.requesterName || req.requesterMemberId || "",
+    title: book.title || req.bookTitle || "",
+    owner: currentMember?.name || currentMember?.id || "",
+    handoff: req.handoff || "",
+    station: req.station && req.station !== "Japan Post Mail" ? ` (${req.station})` : ""
+  };
+  return `mailto:${encodeURIComponent(req.requesterContact || "")}?subject=${encodeURIComponent(fillTemplate(t("mail_req_subject"), vars))}&body=${encodeURIComponent(fillTemplate(t("mail_req_body"), vars))}`;
+}
+
+let emailAskBookId = ""; // the book whose "Did you send it?" question is showing
+
+// Request for my book: Email the requester, then confirm it was sent.
+function requestNotificationActions(n) {
+  const book = n.book;
+  const req = n.request;
+  if (n.kind !== "request" || !book || !req) return "";
+  const latest = latestRequestFor(book.id);
+  if (book.status !== "Requested" || !latest || latest.id !== req.id) return "";
+  const id = escapeHtml(String(book.id));
+  const contactedAt = contactedAtFor(book.id, req);
+  if (contactedAt) {
+    return `<p class="text-[11px] text-ink mt-2">✓ ${escapeHtml(fillTemplate(t("my_contacted_done"), { name: req.requesterName || req.requesterMemberId, when: timeAgo(contactedAt) }))}</p>`;
+  }
+  if (emailAskBookId === String(book.id)) {
+    return `<div class="my-ask mt-2" role="group">
+        <p class="text-xs text-ink">${escapeHtml(fillTemplate(t("my_email_ask"), { name: req.requesterName || req.requesterMemberId }))}</p>
+        <div class="flex flex-wrap gap-2 mt-2">
+          ${myActionBtn("email-sent", book.id, "my_email_yes", true)}
+          ${myActionBtn("email-not-yet", book.id, "my_email_not_yet")}
+        </div>
+        <p class="text-[11px] text-sepia mt-1.5">${escapeHtml(t("my_email_note"))}</p>
+      </div>`;
+  }
+  return `<div class="flex flex-wrap items-center gap-3 mt-2">
+      <a href="${escapeHtml(requesterMailto(book, req))}" data-my-action="email" data-book-id="${id}" class="book-btn-primary my-email-btn cursor-pointer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>${escapeHtml(fillTemplate(t("my_email_btn"), { name: req.requesterName || req.requesterMemberId }))}</a>
+    </div>`;
+}
+
+// "Did you hand it over?" (after emailing) and status checks a member asked
+// for: buttons that update the book and its history.
+function statusNotificationActions(n) {
+  const book = n.book;
+  if (!book || !memberData.bookIds.has(String(book.id))) return "";
+  const id = String(book.id);
+  if (n.kind === "handover_check") {
+    return `<div class="book-actions mt-2">${myActionBtn("handed-over", id, "my_btn_handed_over", true)}${myActionBtn("fell-through", id, "my_btn_fell_through")}</div>`;
+  }
+  if (n.kind !== "checkin") return "";
+  // Done once the book changed, or I confirmed it, after the check was asked for.
+  const changedAt = toMillisOrNull(book.lastEventAt) || 0;
+  const confirmedAt = Math.max(0, ...cachedEvents(id).filter((e) => e.type === "confirmed").map((e) => e.at));
+  if (Math.max(changedAt, confirmedAt) > n.at) {
+    return `<p class="text-[11px] text-ink mt-2">✓ ${escapeHtml(fillTemplate(t("my_checkin_done"), { status: statusLabel(book.status) }))}</p>`;
+  }
+  let btns = "";
+  if (book.status === "Requested") {
+    btns = myActionBtn("handed-over", id, "my_btn_handed_over", true) + myActionBtn("fell-through", id, "my_btn_fell_through");
+  } else if (book.status === "Borrowed" && book.tier !== "pass-along") {
+    btns = myActionBtn("returned", id, "my_btn_returned", true) + myActionBtn("confirm-still", id, "my_btn_still_borrowed");
+  } else if (book.status === "Borrowed") {
+    btns = myActionBtn("confirm-still", id, "my_btn_still_with_reader", true);
+  } else {
+    btns = myActionBtn("confirm-still", id, "my_btn_still_available", true);
+  }
+  return `<p class="text-[11px] text-sepia mt-2">${escapeHtml(fillTemplate(t("my_checkin_now"), { status: statusLabel(book.status) }))}</p>
+    <div class="book-actions mt-2">${btns}</div>`;
+}
+
 // Books I asked for: a link to their progress, and for a Pass Along book I
 // received, the button to pass it on (I then hold it).
 function notificationActions(n) {
+  if (n.kind === "request") return requestNotificationActions(n);
+  if (n.kind === "handover_check" || n.kind === "checkin") return statusNotificationActions(n);
   if (!n.kind.startsWith("my_") || !n.book) return "";
   const id = escapeHtml(n.bookId);
   const latestForBook = myNotifications().find((x) => x.bookId === n.bookId && x.kind.startsWith("my_"));
@@ -956,16 +1068,16 @@ function notificationActions(n) {
 }
 
 function renderNotificationsPanel() {
+  ensureEvents(myBooks(), renderMyPage);
   const items = myNotifications();
   if (!items.length) return `<div class="my-empty"><p>${escapeHtml(t("my_notif_empty"))}</p></div>`;
   return `<p class="text-[11px] text-sepia mb-3">${escapeHtml(t("my_notif_email_note"))}</p><ul class="my-notifs">${items
     .map((n) => {
       const isNew = isNewNotification(n, notifSeenBefore);
-      const title = fillTemplate(t(`my_notif_${n.kind}`), { name: n.request?.requesterName || "", title: n.title || "", owner: n.book?.owner || "" });
-      const r = n.request;
+      const title = fillTemplate(t(`my_notif_${n.kind}`), { name: n.request?.requesterName || n.request?.requesterMemberId || "", title: n.title || "", owner: n.book?.owner || "" });
+      const r = n.followUp ? null : n.request;
       const details = r
-        ? `<p class="text-[11px] text-sepia mt-0.5">${escapeHtml(r.handoff || "")}${r.station ? ` · ${escapeHtml(r.station)}` : ""} ·
-             <a class="text-link" href="mailto:${escapeHtml(r.requesterContact)}">${escapeHtml(r.requesterContact)}</a></p>`
+        ? `<p class="text-[11px] text-sepia mt-0.5">${[r.handoff, r.station].filter(Boolean).map((x) => `${escapeHtml(x)} · `).join("")}<a class="text-link" href="mailto:${escapeHtml(r.requesterContact)}">${escapeHtml(r.requesterContact)}</a></p>`
         : "";
       return `<li class="${isNew ? "is-new" : ""}">
           <div class="flex items-start justify-between gap-3">
@@ -1017,6 +1129,41 @@ async function onMyPageAction(action, bookId) {
   if (action === "progress") {
     closeModal("my-page-modal");
     openProgressModal(bookId);
+    return;
+  }
+  if (action === "email" || action === "email-not-yet") {
+    // The mail app opens from the link itself; then ask whether it was sent.
+    emailAskBookId = action === "email" ? String(bookId) : "";
+    setTimeout(renderMyPage, 0);
+    return;
+  }
+  if (action === "email-sent" || action === "confirm-still") {
+    if (isOffline()) {
+      showToast(t("my_err_title"), t("err_offline"));
+      return;
+    }
+    const type = action === "email-sent" ? "contacted" : "confirmed";
+    document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = true));
+    try {
+      const batch = writeBatch(db);
+      addBookEvent(batch, bookId, type);
+      await withTimeout(batch.commit());
+    } catch (err) {
+      console.error("Book step save error:", err?.code, err?.message, err);
+      document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = false));
+      showToast(t("my_err_title"), err?.code === "permission-denied" ? t("my_err_relogin") : saveErrorText(err));
+      return;
+    }
+    // The book itself doesn't change, so add the step to the loaded history.
+    const cached = eventCache.get(String(bookId));
+    if (cached) cached.events = [...cached.events, { type, at: Date.now() }];
+    else eventCache.set(String(bookId), { stamp: eventStamp(book), events: [{ type, at: Date.now() }], loading: false });
+    emailAskBookId = "";
+    renderMyPage();
+    showToast(
+      t(type === "contacted" ? "my_contacted_title" : "my_confirmed_title"),
+      fillTemplate(t(type === "contacted" ? "my_contacted_msg" : "my_confirmed_msg"), { title: book.title, status: statusLabel(book.status) })
+    );
     return;
   }
   if (action === "delete" || action === "delete-cancel") {
@@ -1104,6 +1251,28 @@ const I18N = {
     my_tab_notifications: "Notifications",
     my_tab_books: "My books",
     card_my_book: "My book",
+    my_waitlist_count: "Waitlist: {n}",
+    step_contacted: "Emailed",
+    ev_contacted: "Owner emailed the requester",
+    ev_confirmed: "Owner confirmed the status",
+    my_notif_handover_check: "Did you hand over “{title}” to {name}?",
+    my_email_btn: "Email {name}",
+    my_email_ask: "Did you send the email to {name}?",
+    my_email_yes: "Yes, I sent it",
+    my_email_not_yet: "Not yet",
+    my_email_note: "The site can't see your mail app, so tap Yes once it's sent. It's added to the book's progress.",
+    my_contacted_done: "You emailed {name} · {when}",
+    my_contacted_title: "Saved",
+    my_contacted_msg: "“{title}”: noted that you emailed the requester. Let us know here when you hand it over.",
+    my_checkin_now: "It shows as {status} now. Is that right?",
+    my_checkin_done: "Confirmed: {status}",
+    my_btn_still_available: "Yes, still available",
+    my_btn_still_borrowed: "Still borrowed",
+    my_btn_still_with_reader: "Yes, still with the reader",
+    my_confirmed_title: "Status confirmed",
+    my_confirmed_msg: "“{title}” stays {status}.",
+    mail_req_subject: "Book & Chai: your request for “{title}”",
+    mail_req_body: "Hi {name},\n\nThanks for requesting “{title}” on Book & Chai.\nYou chose: {handoff}{station}.\n\nWhen and where works for you?\n\n{owner}",
     my_delete_btn: "Delete this book",
     my_delete_confirm: "Delete “{title}” from the shelf? This can't be undone.",
     my_delete_yes: "Yes, delete",
@@ -1429,6 +1598,28 @@ const I18N = {
     my_tab_notifications: "お知らせ",
     my_tab_books: "登録した本",
     card_my_book: "自分の本",
+    my_waitlist_count: "順番待ち：{n}人",
+    step_contacted: "メール済み",
+    ev_contacted: "持ち主がリクエストした人にメールしました",
+    ev_confirmed: "持ち主がステータスを確認しました",
+    my_notif_handover_check: "「{title}」を{name}さんに渡しましたか？",
+    my_email_btn: "{name}さんにメール",
+    my_email_ask: "{name}さんにメールを送りましたか？",
+    my_email_yes: "はい、送りました",
+    my_email_not_yet: "まだです",
+    my_email_note: "サイトからはメールアプリの状況が分からないため、送信したら「はい」を押してください。本の進捗に記録されます。",
+    my_contacted_done: "{name}さんにメール済み・{when}",
+    my_contacted_title: "記録しました",
+    my_contacted_msg: "「{title}」：リクエストした人へのメールを記録しました。渡したらここで知らせてください。",
+    my_checkin_now: "現在のステータスは「{status}」です。合っていますか？",
+    my_checkin_done: "確認済み：{status}",
+    my_btn_still_available: "はい、貸出可のまま",
+    my_btn_still_borrowed: "まだ貸出中",
+    my_btn_still_with_reader: "はい、まだ読者の手元にあります",
+    my_confirmed_title: "ステータスを確認しました",
+    my_confirmed_msg: "「{title}」は「{status}」のままです。",
+    mail_req_subject: "Book & Chai：「{title}」のリクエストについて",
+    mail_req_body: "{name}さん\n\nBook & Chai で「{title}」をリクエストいただきありがとうございます。\n受け渡し方法：{handoff}{station}\n\nご都合の良い日時と場所を教えてください。\n\n{owner}",
     my_delete_btn: "この本を削除",
     my_delete_confirm: "「{title}」を本棚から削除しますか？元に戻せません。",
     my_delete_yes: "削除する",

@@ -15,6 +15,8 @@ export type Step = {
   current: boolean;
   /** When the step happened, if known. */
   at: number | null;
+  /** Requested step only: when the owner emailed the requester (this round). */
+  contactedAt?: number | null;
 };
 
 export type BookLike = {
@@ -31,14 +33,15 @@ export type Progress = {
   completed: boolean;
 };
 
-type Round = { listed: number | null; requested: number | null; handed_over: number | null; finished: number | null };
+type Round = { listed: number | null; requested: number | null; contacted: number | null; handed_over: number | null; finished: number | null };
 
 // Steps that don't move the book along the timeline.
-const NOT_STEPS = new Set(["waitlisted", "checkin"]);
+// ("contacted" is shown under the Requested step, not as a step.)
+const NOT_STEPS = new Set(["waitlisted", "checkin", "confirmed"]);
 
 export function bookProgress(book: BookLike, events: BookEvent[]): Progress {
   const finalKey: StepKey = book.tier === "pass-along" ? "passed_along" : "returned";
-  let round: Round = { listed: book.createdAt ?? null, requested: null, handed_over: null, finished: null };
+  let round: Round = { listed: book.createdAt ?? null, requested: null, contacted: null, handed_over: null, finished: null };
 
   const steps = events.filter((e) => !NOT_STEPS.has(e.type)).sort((a, b) => a.at - b.at);
 
@@ -51,7 +54,7 @@ export function bookProgress(book: BookLike, events: BookEvent[]): Progress {
   for (const e of steps) {
     // Anything after a finished round starts the next one.
     if (round.finished !== null && e.type !== "listed") {
-      round = { listed: round.finished, requested: null, handed_over: null, finished: null };
+      round = { listed: round.finished, requested: null, contacted: null, handed_over: null, finished: null };
     }
     switch (e.type) {
       case "listed":
@@ -59,7 +62,11 @@ export function bookProgress(book: BookLike, events: BookEvent[]): Progress {
         break;
       case "requested":
         round.requested = e.at;
+        round.contacted = null;
         round.handed_over = null;
+        break;
+      case "contacted":
+        round.contacted = e.at;
         break;
       case "handed_over":
         round.handed_over = e.at;
@@ -71,6 +78,7 @@ export function bookProgress(book: BookLike, events: BookEvent[]): Progress {
       case "available":
         // The request fell through: back to the start of this round.
         round.requested = null;
+        round.contacted = null;
         round.handed_over = null;
         break;
     }
@@ -90,7 +98,8 @@ export function bookProgress(book: BookLike, events: BookEvent[]): Progress {
       key,
       done: i + 1 <= stage,
       current: i + 1 === stage && stage < 4,
-      at: i + 1 <= stage ? times[i] ?? null : null
+      at: i + 1 <= stage ? times[i] ?? null : null,
+      ...(key === "requested" && stage >= 2 && round.contacted !== null ? { contactedAt: round.contacted } : {})
     }))
   };
 }
