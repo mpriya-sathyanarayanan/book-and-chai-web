@@ -31,6 +31,9 @@ export type Progress = {
   steps: Step[];
   /** True when the last round finished (returned / passed along) and nobody has asked since. */
   completed: boolean;
+  /** When completed: how and when the last round finished. The timeline then
+   *  shows the book listed again (Listed is the current step from that time). */
+  lastRound?: { key: StepKey; at: number | null };
 };
 
 type Round = { listed: number | null; requested: number | null; contacted: number | null; handed_over: number | null; finished: number | null };
@@ -85,19 +88,28 @@ export function bookProgress(book: BookLike, events: BookEvent[]): Progress {
   }
 
   // The book's status is the source of truth for where it is now.
-  let stage: number; // 1 listed, 2 requested, 3 handed over, 4 finished
+  let stage: number; // 1 listed, 2 requested, 3 handed over
   if (book.status === "Borrowed") stage = 3;
   else if (book.status === "Requested") stage = 2;
-  else stage = round.finished !== null ? 4 : 1;
+  else stage = 1;
+
+  // Returned / passed along and Available again: it is listed again at once,
+  // so the timeline starts a new round at Listed (from the return).
+  let lastRound: Progress["lastRound"];
+  if (stage === 1 && round.finished !== null) {
+    lastRound = { key: finalKey, at: round.finished };
+    round = { listed: round.finished, requested: null, contacted: null, handed_over: null, finished: null };
+  }
 
   const times = [round.listed, round.requested, round.handed_over, round.finished];
   const keys: StepKey[] = ["listed", "requested", "handed_over", finalKey];
   return {
-    completed: stage === 4,
+    completed: Boolean(lastRound),
+    ...(lastRound ? { lastRound } : {}),
     steps: keys.map((key, i) => ({
       key,
       done: i + 1 <= stage,
-      current: i + 1 === stage && stage < 4,
+      current: i + 1 === stage,
       at: i + 1 <= stage ? times[i] ?? null : null,
       ...(key === "requested" && stage >= 2 && round.contacted !== null ? { contactedAt: round.contacted } : {})
     }))

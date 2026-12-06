@@ -836,7 +836,7 @@ function exactTime(ms) {
 
 // The four-step timeline: listed, requested, handed over, returned / passed along.
 function progressStepsHtml(book) {
-  const { steps, completed } = progressFor(book);
+  const { steps, lastRound } = progressFor(book);
   const items = steps
     .map((s) => {
       const cls = s.current ? "is-current" : s.done ? "is-done" : "";
@@ -847,7 +847,10 @@ function progressStepsHtml(book) {
       return `<li class="${cls}"><span class="step-dot" aria-hidden="true"></span><span class="step-label">${escapeHtml(t(`step_${s.key}`))}</span>${when}${contacted}</li>`;
     })
     .join("");
-  const note = completed ? `<p class="text-[11px] text-sepia mt-2">${escapeHtml(t("progress_done_note"))}</p>` : "";
+  // After a return / pass-along the book is listed again; say when that was.
+  const note = lastRound
+    ? `<p class="text-[11px] text-sepia mt-2">${escapeHtml(fillTemplate(t(lastRound.key === "passed_along" ? "progress_relisted_pass" : "progress_relisted_lend"), { when: lastRound.at ? timeAgo(lastRound.at) : "" }))}</p>`
+    : "";
   return `<ol class="progress-steps" aria-label="${escapeHtml(t("progress_title"))}">${items}</ol>${note}`;
 }
 
@@ -1520,7 +1523,8 @@ const I18N = {
     progress_title: "Book progress",
     progress_history: "History",
     progress_no_history: "No history recorded yet. Steps are recorded from now on.",
-    progress_done_note: "Back on the shelf for the next reader.",
+    progress_relisted_lend: "Returned {when} and listed again for the next reader.",
+    progress_relisted_pass: "Passed along {when} and listed again for the next reader.",
     step_listed: "Listed",
     step_requested: "Requested",
     step_handed_over: "Handed over",
@@ -1895,7 +1899,8 @@ const I18N = {
     progress_title: "本の進み具合",
     progress_history: "これまでの記録",
     progress_no_history: "まだ記録がありません。これからの動きが記録されます。",
-    progress_done_note: "次の読者のために本棚に戻りました。",
+    progress_relisted_lend: "返却済み（{when}）。次の読者のために再び登録されています。",
+    progress_relisted_pass: "次の読者へ渡りました（{when}）。再び登録されています。",
     step_listed: "登録",
     step_requested: "リクエスト",
     step_handed_over: "受け渡し",

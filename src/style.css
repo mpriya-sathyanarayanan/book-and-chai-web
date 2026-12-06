@@ -579,3 +579,8 @@ body.has-login-ticker .join-popup { bottom: calc(3.75rem + env(safe-area-inset-b
 .book-fav.is-on { color: #E0A526; }
 .book-fav:active { transform: scale(.9); }
 #confirm-action:disabled, #confirm-status-modal button[type="submit"]:disabled { opacity: .5; cursor: not-allowed; }
+/* Three My page tabs on one line on phones */
+@media (max-width: 480px) {
+  .my-tabs { flex-wrap: nowrap; gap: 0; overflow-x: auto; scrollbar-width: none; }
+  .my-tabs button { flex-shrink: 0; padding: .55rem .6rem; gap: .3rem; }
+}

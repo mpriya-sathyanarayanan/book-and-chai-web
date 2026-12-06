@@ -385,9 +385,9 @@ describe("My page: Mark as handed over / Mark as returned", () => {
     await settle();
     expect(fake.store.get(pathOf("books", "lend-1"))).toMatchObject({ status: "Available", lastEvent: "available" });
     expect(eventsOf("lend-1")).toEqual(["handed_over", "returned"]);
-    // Round finished: every step done, back on the shelf.
-    expect(stepClasses()).toEqual(["is-done", "is-done", "is-done", "is-done"]);
-    expect(panel()).toContain("Back on the shelf for the next reader.");
+    // Returned: listed again straight away, a new round starts at Listed.
+    expect(stepClasses()).toEqual(["is-current", "", "", ""]);
+    expect(panel()).toContain("Returned just now and listed again for the next reader.");
     expect(btn("returned")).toBeNull();
 
     // Each change is also in the organizer's status updates.
