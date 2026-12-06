@@ -1,6 +1,6 @@
 # Book & Chai — Technical Guide (Latest)
 
-> **Last synced with main:** `4821082` (2026-12-06, after PR #35 "Login bar: Already a member? as plain text")
+> **Last synced with main:** `34e1906` (2026-12-06, after PR #40 "Review fixes: waitlist joins leave the book alone, no restamped history, stale Email button")
 > This guide is kept up to date from the code on `main`. It replaces the older
 > *Project Documentation & Architecture Guide* and the tech tab of the *Home Wiki*,
 > which describe the earlier single-file site and are kept only for history.
@@ -34,7 +34,7 @@ English and 日本語.
   - **Login bar:** visitors who aren't logged in see a fixed bar at the bottom with a lock icon, "Already a member? Log in to add, request and waitlist books, and track them on My page." and a **Log in** button. On phones the text scrolls in a loop; on wider screens (and with reduced motion) it stays still and centred. It has no close button, never shows for a logged-in member, and the footer gets extra space so the bar doesn't cover it.
 - **My page (two tabs).**
   - **Notifications:** requests and waitlist joins for your books, status checks other members asked for, and updates on books you asked for. New items get a "New" label and a count on the header button; what counts as seen is kept in the browser (`localStorage` key `bc_notif_seen_v1`).
-    - A request for your book has an **Email {name}** button: a `mailto:` link with a ready-written email to the requester. The site then asks "Did you send the email to {name}?"; **Yes, I sent it** records a *contacted* step ("✉ Emailed" in the progress), and a follow-up "Did you hand over … ?" appears with **Mark as handed over** and **Request fell through**.
+    - A request for your book has an **Email {name}** button (only while the book is still yours, so not for a Pass Along book you've passed on): a `mailto:` link with a ready-written email to the requester. The site then asks "Did you send the email to {name}?"; **Yes, I sent it** records a *contacted* step ("✉ Emailed" in the progress), and a follow-up "Did you hand over … ?" appears with **Mark as handed over** and **Request fell through**.
     - A status check shows "It shows as … now. Is that right?" with buttons that fit the status: handed over / fell through (Requested), returned / still borrowed (Lend, Borrowed), still with the reader (Pass Along, Borrowed) or still available.
     - Books you asked for: your request, then "handed over" or "available again". If you were only on the **waitlist**, you see "available again" with a **Request now** button (first come, first served), or "another member requested it first"; you don't see a handover to someone else.
     - A Pass Along book you received gets a button to pass it on (mark it Available, and you become its holder).
@@ -42,9 +42,9 @@ English and 日本語.
 - **Book progress.** Every book has a timeline: **Listed → Requested → Handed over → Returned** (Lend) or **Passed along** (Pass Along); after the last step the next request starts a new round. It is shown only on My page (and in its Progress window), not on the public cards. Logic: `src/progress.ts`.
 - **Shelf.** It updates live and can be filtered by tier, status (Available / Requested / Borrowed) and a keyword (title, author, owner or city). It shows **9 books at a time** with a **Show more** button; changing a filter starts again from the first 9. A logged-in member's own books show a gold **My book** badge and a **Manage in My page** button instead of Request / Waitlist.
 - **Book covers.** Each card looks up a cover on **Open Library** by main title and cleaned first author, and only uses a result whose title and author match. Covers are remembered in the visitor's browser (`localStorage` key `bc_covers_v2`); books without a cover are retried every 3 days, and an unreachable Open Library is retried after an hour. Without a cover, the card shows a block in the tier colour (indigo for Pass Along, terracotta for Lend). The footer credits Open Library.
-- **Request / Waitlist.** A logged-in member requests an Available book or joins the waitlist for one that's taken. The owner gets an email and the requester gets a copy; the owner also sees it on My page. They arrange the handoff themselves: a station meetup, or Japan Post paid by the receiver. Prices (Click Post ¥185, Smart Letter ¥210, Letter Pack Light ¥430) appear only in the **Mail & Handoff guide** window, not on the page itself.
+- **Request / Waitlist.** A logged-in member requests an Available book or joins the waitlist for one that's taken. The owner gets an email and the requester gets a copy; the owner also sees it on My page. If another member requested the same book a moment earlier, the site says so and the member can join the waitlist instead. They arrange the handoff themselves: a station meetup, or Japan Post paid by the receiver. Prices (Click Post ¥185, Smart Letter ¥210, Letter Pack Light ¥430) appear only in the **Mail & Handoff guide** window, not on the page itself.
 - **Available again.** When a book goes back to Available (returned, passed along or a request fell through), everyone on its waitlist gets an email and a **Request now** button on My page.
-- **Confirm Status.** The owner (or the current holder of a Pass Along book) marks a book Borrowed or Available, from the card's Confirm Status form or from My page. Any logged-in member can also flag a 30-day check-in; it reaches the organizer and the owner's My page.
+- **Confirm Status.** The owner (or the current holder of a Pass Along book) marks a book Borrowed or Available, from the card's Confirm Status form or from My page. Choosing the status the book already has is refused with a note (there's nothing to change). Any logged-in member can also flag a 30-day check-in; it reaches the organizer and the owner's My page.
 - **Share a book.** Every book card has a share icon that **copies the book's link** (`…/book-and-chai-web/?book=<id>`) and shows "Link copied". After adding a book, the member also gets a share panel with **Copy link** and, where the browser supports it (most phones, Safari), a **Share…** button for the device's share sheet. The link opens the shelf (expanding Show more if needed), scrolls to that book, highlights it in gold and shows a "Join the Circle" note.
 - **Activity times on each card.** For example, "Added 3 days ago · Requested 2 hours ago". Times use the server's clock and refresh every minute.
 - **Contact.** The Menu, the FAQ's "Still have a question?" box and the footer open the contact form. Error messages include a "Contact us →" link that opens it already filled in. The footer also shows the circle email and Instagram.
@@ -97,8 +97,8 @@ below means a visitor with a valid `member_sessions` record (less than 30 days o
 
 | Collection | Holds | Who can read | Who can write |
 |---|---|---|---|
-| `books/{bookId}` | Shelf listings: title, author, tier, genre, city, owner (**display name only**), status, coverBg (still saved, no longer used for display), note, createdAt, `lastEvent`, `lastEventAt` | **Anyone** | Create: a logged-in member, starting Available, in one batch with its `book_contacts` record. Update: status, activity stamp and (Pass Along handover) holder name, along valid moves; Lend books only by their owner, except a request. Delete: admin, or the owner while Available (with its contacts, history and a log entry) |
-| `books/{bookId}/events/{id}` | The book's history: `type` and `at` only, no personal details | **Anyone** | A logged-in member, in the same batch as the book change it records. `contacted` and `confirmed` only by the owner. Delete: admin, or with the book |
+| `books/{bookId}` | Shelf listings: title, author, tier, genre, city, owner (**display name only**), status, coverBg (still saved, no longer used for display), note, createdAt, `lastEvent`, `lastEventAt` | **Anyone** | Create: a logged-in member, starting Available, in one batch with its `book_contacts` record. Update: status, activity stamp and (Pass Along handover) holder name, along valid moves; the activity stamp only changes with a real status move and must name it; Lend books only by their owner, except a request. Delete: admin, or the owner while Available (with its contacts, history and a log entry) |
+| `books/{bookId}/events/{id}` | The book's history: `type` and `at` only, no personal details | **Anyone** | A logged-in member, in the same batch as the book change it records; a `checkin` with its status confirmation and a `waitlisted` step with the member's own waitlist request (each under the same ID). `contacted` and `confirmed` only by the owner. Delete: admin, or with the book |
 | `book_contacts/{bookId}` | **Private** owner details: `ownerMemberId`, `ownerEmail`, `updatedAt` | Admin; a logged-in member one book at a time; the owner can list their own | Created with the book, naming yourself. Updated on a Pass Along handover by the new holder |
 | `member_sessions/{uid}` | A login: `memberId`, `email`, `verifiedAt` | That visitor and the admin | That visitor, only with a matching ID + email; deleted on Log out |
 | `members/{memberId}` | Full member record (name, email, phone, city, vouch, book idea, email/log flags) | Admin | Create: anyone signed in (ID must match). Change/delete: admin |
@@ -111,7 +111,8 @@ below means a visitor with a valid `member_sessions` record (less than 30 days o
 
 **Status moves allowed:** Available → Requested or Borrowed; Requested → Borrowed or
 Available; Borrowed → Available. **Activity events (`lastEvent`):** `listed`, `requested`,
-`waitlisted`, `borrowed`, `available`. **History steps (`events`):** `listed`,
+`borrowed`, `available`, each set only with the matching status move (older books may
+still show `waitlisted`; joining a waitlist no longer changes the book). **History steps (`events`):** `listed`,
 `requested`, `waitlisted`, `handed_over`, `returned` (Lend), `passed_along` (Pass Along),
 `available` (a request fell through), `checkin`, `contacted`, `confirmed`.
 
@@ -144,13 +145,16 @@ Copies `?book=<id>` to the clipboard (with a fallback for older browsers) and sh
 ### Request / Waitlist (`submitBookRequest`)
 Needs a login. Verifies member and email, then reads the owner's email from
 `book_contacts` (`getBookContacts`). **Available:** the book is set to Requested with a
-`requested` history step first, then the emails go out. **Already taken:** the book
-stays as it is and a `waitlisted` stamp and step are saved. In both cases the owner
+`requested` history step first, then the emails go out. If the rules refuse it because
+another member requested the book a moment earlier (`bookWasTaken`), the form says so and
+nothing is sent. **Already taken:** the book stays as it is; a `waitlisted` history step
+is saved in the same batch as the waitlist's `requests` record, under the same ID. In both cases the owner
 gets an email and the requester gets a copy (generic template, own subject and details
 box). A `requests` record with `ownerMemberId` is saved, so it shows on both members' My pages.
 
 ### Confirm Status and My page buttons (`submitConfirmStatus`, `onMyPageAction`, `applyStatusChange`)
-Both use `applyStatusChange`. **Lend** books: only the owner (Member ID from
+Both use `applyStatusChange`. A change to the status the book already has is refused
+("already {status}") and nothing is saved. **Lend** books: only the owner (Member ID from
 `book_contacts`) can change the status. **Pass Along:** whoever holds the book can mark
 it Available, and ownership passes to them (the book's display name and its
 `book_contacts` record change in the same batch). Each change saves the book and a
@@ -200,6 +204,7 @@ the server couldn't be reached are kept separate from "Member not found".
 
 - Everything shown on the shelf and My page is HTML-escaped, including the details box in emails. Fallback covers come from two fixed tier styles, and Open Library cover URLs are built only from a numeric cover ID. Toasts use plain text.
 - **Owner details are off the public shelf (PR #27).** Public books carry only the owner's display name. Owner emails and IDs are in `book_contacts`, which anonymous visitors can't read; a logged-in member can read one book's record at a time (needed to email the owner). Book history holds only step types and times.
+- **Book history can't be invented (PR #40).** Each step is saved with the change it records, and a member can change a book's activity stamp only with a real status move. This also refuses a second request for a book that was just requested.
 - Member emails never appear in public data. The directory stores only `emailHash`, and borrower emails are admin-only.
 - Every member action is checked by the rules against a session made with a matching ID + email, and every request and status update also checks the email's hash against the ID.
 - The member counter is rate-limited and stamped with the server's time.
@@ -218,7 +223,7 @@ npm run test:rules        # Firestore rules tests (emulator; needs Java)
 npm run build             # type-check + production build into dist/
 ```
 
-- **Tests:** unit tests in `tests/` load the real `index.html` and `src/main.ts` in jsdom, with Firebase, EmailJS and network calls replaced by in-memory fakes (`tests/fakes.ts`). They cover every form, member login, My page and the progress timeline. Rules tests in `rules-tests/` run against the Firestore emulator and are not run in CI. As of 6 Dec: 97 unit tests and 32 rules tests pass.
+- **Tests:** unit tests in `tests/` load the real `index.html` and `src/main.ts` in jsdom, with Firebase, EmailJS and network calls replaced by in-memory fakes (`tests/fakes.ts`). They cover every form, member login, My page and the progress timeline. Rules tests in `rules-tests/` run against the Firestore emulator and are not run in CI. As of 6 Dec (PR #40): 101 unit tests and 35 rules tests pass.
 - **Pull requests:** `.github/workflows/test.yml` runs the unit tests and the build on every PR to `main`.
 - **Deploy:** push or merge to `main`. GitHub Actions (`deploy.yml`) runs the unit tests, builds with the Actions variables and publishes to Pages. If a test fails, nothing is deployed and the live site stays as it was. In Pages settings, the source must stay **GitHub Actions**; "Deploy from a branch" races the build and can serve raw source.
 - **How changes ship:** feature branch → pull request → merge → automatic deploy.
