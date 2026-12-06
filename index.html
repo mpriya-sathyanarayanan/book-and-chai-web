@@ -35,6 +35,18 @@
     </div>
     <button type="button" onclick="onMemberNavClick()" data-i18n="nav_login" class="login-ticker-btn cursor-pointer">Log in</button>
   </div>
+  <!-- Join pop-up: lower right, for visitors who aren't logged in, once they scroll down. -->
+  <aside id="join-popup" class="join-popup hidden" role="complementary" aria-labelledby="join-popup-title">
+    <button type="button" id="join-popup-close" data-join-popup="close" class="join-popup-close cursor-pointer" aria-label="Close">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+    <p id="join-popup-title" data-i18n="cta_title" class="join-popup-title">Your next English book is closer than you think.</p>
+    <p data-i18n="cta_desc" class="join-popup-desc">Join free, list one book, and start borrowing from readers across Japan.</p>
+    <div class="join-popup-actions">
+      <button type="button" data-join-popup="join" data-i18n="hero_cta_join" class="btn btn-primary btn-sm cursor-pointer">Join the Circle</button>
+      <a href="#catalog" data-join-popup="browse" data-i18n="hero_cta_browse" class="btn btn-outline btn-sm">Browse the Shelf</a>
+    </div>
+  </aside>
   <div id="toast-container" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2.5 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
 
   <!-- ============ HEADER ============ -->
@@ -307,22 +319,6 @@
         <details class="faq-item"><summary data-i18n="faq_4_q">What's the difference between Pass Along and Lend?</summary><p data-i18n="faq_4_a">Pass Along books are yours to keep or pass on to the next reader. Lend books are a 30-day loan and go back to the owner in the same condition.</p></details>
         <details class="faq-item"><summary data-i18n="faq_5_q">What if I need more time with a Lend book?</summary><p data-i18n="faq_5_a">Message the owner before the 30 days are up. If nobody is waiting for the book, they can usually extend the loan.</p></details>
         <details class="faq-item"><summary data-i18n="faq_6_q">How does mailing work?</summary><p data-i18n="faq_6_a">We use flat-rate Japan Post envelopes such as Click Post, Smart Letter and Letter Pack Light. The Mail & Handoff guide explains the options and how the receiver pays.</p></details>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============ CTA BAND ============ -->
-  <section class="section !py-16">
-    <div class="wrap">
-      <div class="cta-band">
-        <div>
-          <h2 data-i18n="cta_title" class="cta-title">Your next English book is closer than you think.</h2>
-          <p data-i18n="cta_desc" class="cta-desc">Join free, list one book, and start borrowing from readers across Japan.</p>
-        </div>
-        <div class="flex flex-wrap gap-3 shrink-0">
-          <button type="button" onclick="openModal('invite-modal')" data-i18n="hero_cta_join" class="guest-only btn btn-primary btn-lg cursor-pointer">Join the Circle</button>
-          <a href="#catalog" data-i18n="hero_cta_browse" class="btn btn-outline btn-lg">Browse the Shelf</a>
-        </div>
       </div>
     </div>
   </section>

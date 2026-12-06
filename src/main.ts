@@ -506,7 +506,58 @@ function renderLoginTicker() {
   const show = !currentMember && memberChecked;
   el.classList.toggle("hidden", !show);
   document.body.classList.toggle("has-login-ticker", show);
+  renderJoinPopup();
 }
+
+// Join pop-up (lower right): for visitors who aren't logged in, once they've
+// scrolled past the first screen. Closing it keeps it away for this visit.
+const JOIN_POPUP_KEY = "bc_join_popup_closed";
+function joinPopupClosed() {
+  try {
+    return sessionStorage.getItem(JOIN_POPUP_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function renderJoinPopup() {
+  const el = document.getElementById("join-popup");
+  if (!el) return;
+  const scrolled = window.scrollY > window.innerHeight * 0.6;
+  const show = !currentMember && memberChecked && scrolled && !joinPopupClosed();
+  el.classList.toggle("hidden", !show);
+  document.getElementById("join-popup-close")?.setAttribute("aria-label", t("join_popup_close"));
+}
+function dismissJoinPopup() {
+  try {
+    sessionStorage.setItem(JOIN_POPUP_KEY, "1");
+  } catch {
+    /* private mode: it just hides for now */
+  }
+  renderJoinPopup();
+}
+function joinFromPopup() {
+  dismissJoinPopup();
+  openModal("invite-modal");
+}
+// The pop-up's buttons: close, Join the Circle, Browse the Shelf.
+document.addEventListener("click", (e) => {
+  const btn = e.target instanceof Element ? e.target.closest("[data-join-popup]") : null;
+  if (!btn) return;
+  if (btn.getAttribute("data-join-popup") === "join") joinFromPopup();
+  else dismissJoinPopup();
+});
+let joinPopupFrame = 0;
+window.addEventListener(
+  "scroll",
+  () => {
+    if (joinPopupFrame) return;
+    joinPopupFrame = requestAnimationFrame(() => {
+      joinPopupFrame = 0;
+      renderJoinPopup();
+    });
+  },
+  { passive: true }
+);
 
 // After Join the Circle: log in with the new ID straight away.
 function loginWithIssuedId() {
@@ -1280,6 +1331,7 @@ const I18N = {
   en: {
     nav_login: "Log in",
     member_fallback: "A member",
+    join_popup_close: "Close",
     login_to_use: "Log in to use this",
     login_tip_add: "Log in to add a book",
     login_ticker: "Already a member? Log in to add, request and waitlist books, and track them on My page.",
@@ -1642,6 +1694,7 @@ const I18N = {
   ja: {
     nav_login: "ログイン",
     member_fallback: "メンバー",
+    join_popup_close: "閉じる",
     login_to_use: "ログインすると使えます",
     login_tip_add: "ログインして本を登録",
     login_ticker: "すでにメンバーの方は、ログインして本の登録・リクエスト・順番待ちができ、マイページで状況も確認できます。",

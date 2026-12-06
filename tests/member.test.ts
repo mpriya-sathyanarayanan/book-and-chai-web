@@ -888,6 +888,65 @@ describe("Header", () => {
   });
 });
 
+describe("Join pop-up (lower right)", () => {
+  beforeEach(async () => {
+    sessionStorage.clear();
+    await loadSite();
+  });
+  const scrollTo = async (y: number) => {
+    Object.defineProperty(window, "scrollY", { value: y, configurable: true });
+    window.dispatchEvent(new Event("scroll"));
+    await settle();
+    await new Promise((r) => setTimeout(r, 50));
+  };
+
+  it("replaces the closing banner", () => {
+    expect(document.querySelector(".cta-band")).toBeNull();
+    expect(document.querySelectorAll('[data-i18n="cta_title"]')).toHaveLength(1);
+  });
+
+  it("shows for a visitor once they scroll down, not at the top", async () => {
+    await scrollTo(0);
+    expect(isHidden("join-popup")).toBe(true);
+    await scrollTo(3000);
+    expect(isHidden("join-popup")).toBe(false);
+    expect(text("join-popup")).toContain("Your next English book is closer than you think.");
+  });
+
+  it("speaks Japanese on the Japanese page", async () => {
+    (window as any).setLanguage("ja");
+    try {
+      await scrollTo(3000);
+      expect(text("join-popup")).toContain("次の英語の本は、意外と近くにあります。");
+      expect(document.getElementById("join-popup-close")?.getAttribute("aria-label")).toBe("閉じる");
+    } finally {
+      (window as any).setLanguage("en");
+    }
+  });
+
+  it("stays closed for this visit once closed", async () => {
+    await scrollTo(3000);
+    click(document.getElementById("join-popup-close"));
+    expect(isHidden("join-popup")).toBe(true);
+    await scrollTo(3500);
+    expect(isHidden("join-popup")).toBe(true);
+  });
+
+  it("Join the Circle opens the join form", async () => {
+    await scrollTo(3000);
+    click(document.querySelector('#join-popup [data-i18n="hero_cta_join"]'));
+    expect(isHidden("invite-modal")).toBe(false);
+    expect(isHidden("join-popup")).toBe(true);
+  });
+
+  it("never shows for a logged-in member", async () => {
+    await logIn(PRIYA);
+    (window as any).closeModal("my-page-modal");
+    await scrollTo(3000);
+    expect(isHidden("join-popup")).toBe(true);
+  });
+});
+
 describe("Login bar", () => {
   beforeEach(loadSite);
   it("reads Already a member? as plain text, with the Log in button beside it", () => {
