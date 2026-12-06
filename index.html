@@ -57,43 +57,26 @@
         <span class="font-brand">Book &amp; Chai</span>
       </a>
 
-      <div class="flex items-center gap-2">
+      <div class="header-actions flex items-center gap-2">
         <button id="member-nav-btn" type="button" onclick="onMemberNavClick()" class="member-btn cursor-pointer">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>
           <span id="member-nav-label" class="hidden sm:inline">Log in</span>
           <span id="member-nav-badge" class="member-badge hidden">0</span>
         </button>
-        <button id="nav-menu-btn" onclick="toggleNavMenu()" aria-label="Toggle Menu" class="menu-btn cursor-pointer">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="w-4 h-4" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-          <span class="hidden sm:inline" data-i18n="nav_menu">Menu</span>
-          <span id="menu-nav-badge" class="member-badge menu-badge hidden">0</span>
+        <!-- Members: Log out. Everyone: Contact us. (Replaces the old Menu.) -->
+        <button id="logout-nav-btn" type="button" data-nav="logout" aria-label="Log out" class="member-only menu-btn cursor-pointer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+          <span class="hidden sm:inline" data-i18n="nav_logout">Log out</span>
+        </button>
+        <button id="contact-nav-btn" type="button" data-nav="contact" aria-label="Contact us" class="menu-btn cursor-pointer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+          <span class="hidden sm:inline" data-i18n="nav_contact_us">Contact us</span>
         </button>
         <!-- Language switch: last, in the header's right-hand corner -->
         <div class="lang-toggle" role="group" aria-label="Language">
           <button id="lang-btn-en" onclick="setLanguage('en')" class="cursor-pointer">EN</button>
           <button id="lang-btn-ja" onclick="setLanguage('ja')" class="cursor-pointer">日本語</button>
         </div>
-      </div>
-
-      <!-- Mobile menu -->
-      <div id="nav-menu-drawer" class="hidden absolute right-4 sm:right-8 top-[64px] sm:top-[68px] w-60 bg-white border border-hairline rounded-2xl shadow-xl p-2 z-50">
-        <!-- Logged out: the page sections in order, then Log in and Join.
-             Logged in: My page, Bookshelf, Contact and Log out. -->
-        <button id="drawer-my-page-btn" type="button" onclick="onMemberNavClick()" class="member-only drawer-link drawer-strong cursor-pointer flex items-center justify-between">
-          <span data-i18n="nav_my_page">My page</span>
-          <span id="drawer-member-badge" class="member-badge hidden">0</span>
-        </button>
-        <a href="#how" onclick="closeNavMenu()" data-i18n="nav_how" class="guest-only drawer-link">How it works</a>
-        <a href="#two-tier" onclick="closeNavMenu()" data-i18n="nav_two_tier" class="guest-only drawer-link">Two-Tier Shelf</a>
-        <a href="#catalog" onclick="closeNavMenu()" data-i18n="nav_bookshelf" class="drawer-link">Bookshelf</a>
-        <a href="#pledge" onclick="closeNavMenu()" data-i18n="nav_book_care" class="guest-only drawer-link">Book Care</a>
-        <a href="#handoff" onclick="closeNavMenu()" data-i18n="nav_mail" class="guest-only drawer-link">Mail &amp; Handoff</a>
-        <a href="#faq" onclick="closeNavMenu()" data-i18n="nav_faq" class="guest-only drawer-link">FAQ</a>
-        <button onclick="openModal('contact-modal')" data-i18n="nav_contact" class="drawer-link cursor-pointer">Contact</button>
-        <div class="my-1.5 border-t border-hairline"></div>
-        <button id="drawer-login-btn" type="button" onclick="onMemberNavClick()" data-i18n="nav_login" class="guest-only drawer-link drawer-strong cursor-pointer">Log in</button>
-        <button type="button" onclick="openModal('invite-modal')" data-i18n="nav_invite" class="guest-only drawer-link font-semibold !text-forest cursor-pointer">Join the Circle →</button>
-        <button id="drawer-logout-btn" type="button" onclick="logoutMember()" data-i18n="nav_logout" class="member-only drawer-link drawer-quiet cursor-pointer">Log out</button>
       </div>
     </div>
   </header>
