@@ -28,7 +28,9 @@ describe("Request / Waitlist form (submitBookRequest)", () => {
       requesterContact: VARUN.email,
       type: "Request",
       // From the private owner record: lets Priya see it on My page.
-      ownerMemberId: PRIYA.id
+      ownerMemberId: PRIYA.id,
+      // The server's clock, for comparing with the book's changes.
+      requestedAt: { __serverTimestamp: true }
     });
   });
 

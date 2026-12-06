@@ -34,6 +34,18 @@ describe("Confirm Status form (submitConfirmStatus)", () => {
     expect(writesTo("confirmations")[0].data).toMatchObject({ recipientEmail: "reader@example.com", newStatus: "Borrowed" });
   });
 
+  it("says it's done in the page's language", async () => {
+    (window as any).setLanguage("ja");
+    try {
+      fill(as(PRIYA, "lend-1", "mark-borrowed"));
+      await submit("submitConfirmStatus", FORM);
+      expect(text("toast-container")).toContain("ステータスを更新しました");
+      expect(text("toast-container")).not.toContain("Status Updated");
+    } finally {
+      (window as any).setLanguage("en");
+    }
+  });
+
   it("refuses a Lend book update from someone who isn't the owner", async () => {
     fill(as(VARUN, "lend-1", "mark-borrowed"));
     await submit("submitConfirmStatus", FORM);

@@ -65,7 +65,8 @@ import { emailKey } from "./emailKey";
 
     function fmtDate(ts) {
       if (!ts) return "—";
-      const d = new Date(Number(ts));
+      // Firestore server times (Timestamp) or plain milliseconds.
+      const d = new Date(typeof ts?.toMillis === "function" ? ts.toMillis() : Number(ts));
       if (Number.isNaN(d.getTime())) return "—";
       return d.toLocaleString("en-JP", {
         year: "numeric",
@@ -579,7 +580,7 @@ import { emailKey } from "./emailKey";
               <div class="text-[11px] text-[#5f6577]">${esc(d.ownerEmail || "")}</div>
             </td>
             <td class="py-3 px-4 whitespace-nowrap">${esc(d.lastStatus || "—")}</td>
-            <td class="py-3 px-4 text-[#5f6577] whitespace-nowrap">${fmtDate(d.deletedAt)}
+            <td class="py-3 px-4 text-[#5f6577] whitespace-nowrap">${fmtDate(d.deletedAtServer || d.deletedAt)}
               <div class="text-[11px]">${d.deletedVia === "My page" ? "By the owner on My page" : esc(d.deletedVia || "")}</div></td>
           </tr>
         `).join("");
