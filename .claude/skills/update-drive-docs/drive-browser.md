@@ -80,18 +80,42 @@ created before going on.
 ## Upload a NEW VERSION of an existing file (the normal sync path)
 
 This keeps the file ID, link and sharing, and Drive keeps the previous version.
-**Not yet tested.** Take screenshots at each step.
+**Tested and works (2026-12-06), for both docs.** Take screenshots at each step.
 
-1. Open the parent folder. Right-click the file row → **File information** →
-   **Manage versions** (older UI: **Manage versions** directly in the menu).
-2. In the dialog, do **not** click "Upload new version" (it opens the native picker).
-   Check whether the dialog has its own input:
-   `document.querySelectorAll('input[type=file]').length`. If it does, `read_page`
-   for its ref and `file_upload` the repo file to it directly.
-3. If there is no input, inject one ("Get a local file into the page") and try the
-   drop recipe on the dialog element.
-4. Screenshot: the dialog should list a new "Current version". Close the dialog.
+1. Open the parent folder. Click the row's **⋮ More actions** button (right-click
+   didn't open a menu). Screenshots may lag behind the menu, so drive it from
+   `javascript_tool` instead:
+   ```js
+   const click=(el)=>{for(const t of ['mouseover','mousedown','mouseup','click']) el.dispatchEvent(new MouseEvent(t,{bubbles:true}));};
+   const items=()=>[...document.querySelectorAll('[role=menuitem]')];
+   click(items().find(e=>e.innerText.trim().startsWith('File information')));
+   await new Promise(r=>setTimeout(r,800));
+   click(items().find(e=>e.innerText.trim().startsWith('Manage versions')));
+   ```
+   Check that the dialog text names the right file.
+2. The dialog has no file input of its own. Catch the one Drive creates when
+   "Upload new version" is clicked, so the native picker never opens:
+   ```js
+   window.__origClick = window.__origClick || HTMLInputElement.prototype.click;
+   window.__captured = null;
+   HTMLInputElement.prototype.click = function(){ if(this.type==='file'){ window.__captured=this; return; } return window.__origClick.call(this); };
+   const b=[...document.querySelectorAll('[role=dialog] *')].filter(e=>e.children.length<3 && (e.innerText||'').trim()==='Upload new version').pop();
+   const tgt=b.closest('button,[role=button]')||b;
+   for (const t of ['pointerdown','mousedown','pointerup','mouseup','click']) tgt.dispatchEvent(new MouseEvent(t,{bubbles:true,view:window}));
+   await new Promise(r=>setTimeout(r,800));
+   const i=window.__captured; if(!i.isConnected) document.body.appendChild(i);
+   i.style.cssText='position:fixed;top:5px;left:5px;z-index:99999;display:block;opacity:1;width:200px;height:30px;visibility:visible;';
+   i.setAttribute('aria-label','claude captured input'); String(!!i)
+   ```
+   (A plain `btn.click()` did not trigger it; the pointer/mouse events did.
+   Keep the script's return value short: a long one can be blocked.)
+3. `read_page` (interactive) → `button "claude captured input"` → `file_upload` the repo file to that ref.
+4. Wait ~4 s and screenshot: the dialog lists a new **Current version** and the old one as **Version 1**.
+   Then remove the input, restore `HTMLInputElement.prototype.click = window.__origClick`, press Escape.
 5. Re-read via `/edit` → `/mobilebasic` and confirm the new `Last synced` line.
+
+Also check with the Drive connector's `list_file_revisions`: if a doc has only one
+revision, an earlier "upload by hand" never happened.
 
 If neither works after two tries, **don't** upload a second copy as a new file.
 Stop and ask the user to do it themselves: open Manage versions → Upload new
