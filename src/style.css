@@ -472,3 +472,10 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .ct
 /* Phones: Log in / My page lives in the menu, whose button shows the badge. */
 @media (max-width: 639px) { .member-btn { display: none; } }
 @media (min-width: 640px) { .menu-badge { display: none !important; } }
+
+/* Logged in (body.is-member): hide Join / Log in, show My page. */
+body.is-member .guest-only, body:not(.is-member) .member-only { display: none !important; }
+.drawer-strong { font-weight: 600; color: var(--bc-ink); }
+.drawer-quiet { font-size: .8rem; color: var(--bc-muted); }
+@keyframes hint-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(224, 165, 38, .55); } 50% { box-shadow: 0 0 0 6px rgba(224, 165, 38, 0); } }
+.hint-pulse { border-color: var(--bc-gold) !important; animation: hint-pulse 1.2s ease-in-out 4; }
