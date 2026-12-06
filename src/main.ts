@@ -1257,7 +1257,7 @@ const I18N = {
     nav_login: "Log in",
     login_to_use: "Log in to use this",
     login_tip_add: "Log in to add a book",
-    login_ticker: "Members: log in to add books, request a book, join a waitlist and see My page.",
+    login_ticker: "Members: Log in to add books, request a book, join a waitlist and see My page.",
     login_reason_add: "Please log in to add a book.",
     login_reason_request: "Please log in to request this book.",
     login_reason_waitlist: "Please log in to join the waitlist.",
