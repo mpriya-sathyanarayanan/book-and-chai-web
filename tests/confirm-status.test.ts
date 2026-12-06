@@ -68,8 +68,11 @@ describe("Confirm Status form (submitConfirmStatus)", () => {
     fill(as(PRIYA, "pass-1", "mark-available"));
     await submit("submitConfirmStatus", FORM);
 
-    expect(writesTo("books")[0].data).toMatchObject({ status: "Available", owner: VARUN.name });
+    // Nothing to change: the holder stays, nothing is saved, and the form says why.
+    expect(writesTo("books")).toHaveLength(0);
     expect(writesTo("book_contacts")).toHaveLength(0);
+    expect(writesTo("events")).toHaveLength(0);
+    expect(text("confirm-error-text")).toContain("already Available");
   });
 
   it("lets any member flag a check-in without changing the book", async () => {

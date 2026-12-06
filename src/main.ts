@@ -1008,7 +1008,8 @@ let emailAskBookId = ""; // the book whose "Did you send it?" question is showin
 function requestNotificationActions(n) {
   const book = n.book;
   const req = n.request;
-  if (n.kind !== "request" || !book || !req) return "";
+  // Only while the book is still mine (a Pass Along book I passed on isn't).
+  if (n.kind !== "request" || !book || !req || !memberData.bookIds.has(String(book.id))) return "";
   const latest = latestRequestFor(book.id);
   if (book.status !== "Requested" || !latest || latest.id !== req.id) return "";
   const id = escapeHtml(String(book.id));
@@ -1234,6 +1235,7 @@ async function onMyPageAction(action, bookId) {
   if (!result.ok) {
     const msg =
       result.error === "lend_owner_only" ? t("conf_err_lend_owner_only")
+      : result.error === "same_status" ? fillTemplate(t("conf_err_same_status"), { status: statusLabel(book.status) })
       : result.err?.code === "permission-denied" ? t("my_err_relogin")
       : result.error === "connection" ? t("err_connection")
       : saveErrorText(result.err);
@@ -1569,6 +1571,8 @@ const I18N = {
     conf_rec_hint: "For Pass Along books, any verified circle member with a Member Invite ID can mark the book Available again after reading.",
     conf_btn_submit: "Verify & Update Status",
     conf_err_lend_owner_only: "Only the original book owner (matching owner Member ID & Email) can update status for Lend books.",
+    conf_err_same_status: "This book is already {status}, so there's nothing to change. To ask the circle to check it, choose “Request a Circle Check-In”.",
+    req_err_just_taken: "Another member requested this book just now. Close this and tap Waitlist on the book to be next in line.",
     conf_opt_checkin: "Status Looks Outdated? Request a Circle Check-In",
     conf_role_lend: "Lender / Owner role: Confirm handoff when giving the book, and confirm return when it comes back.",
     conf_role_pass: "Pass Along recipient / holder role: Confirm handoff when received, and mark Available again when finished or ready to pass on.",
@@ -1920,6 +1924,8 @@ const I18N = {
     conf_rec_hint: "Pass Alongの本は、メンバー招待IDを持つサークルメンバーであれば誰でも読了後に「貸出可能」へ戻せます。",
     conf_btn_submit: "認証してステータスを更新",
     conf_err_lend_owner_only: "Lend（貸出）の本は、登録した持ち主本人のメンバー招待IDとメールアドレスでのみステータスを更新できます。",
+    conf_err_same_status: "この本はすでに「{status}」のため、変更はありません。確認してほしい場合は「確認リクエストを送る」を選んでください。",
+    req_err_just_taken: "たった今、別のメンバーがこの本をリクエストしました。この画面を閉じて、本の「順番待ち」から登録してください。",
     conf_opt_checkin: "ステータスが古いままの場合：確認リクエストを送る",
     conf_role_lend: "出品オーナーの役割：受け渡し時に「貸出中」、返却確認後に「貸出可能」へ更新してください。",
     conf_role_pass: "Pass Along受取人・現在の所持者の役割：受け取り時に「貸出中」、読み終えて次へ回す際に「貸出可能」へ戻してください。",
@@ -2523,6 +2529,17 @@ function toggleRequestPostalNote() {
   }
 }
 
+// After a refused request: true if the book is no longer Available on the
+// server (another member requested it first).
+async function bookWasTaken(bookId) {
+  try {
+    const snap = await withTimeout(getDoc(doc(db, "artifacts", appId, "public", "data", "books", String(bookId))));
+    return snap.exists() && snap.data().status !== "Available";
+  } catch {
+    return false;
+  }
+}
+
 async function submitBookRequest(event) {
   event.preventDefault();
   const bookId = String(document.getElementById("req-book-id").value);
@@ -2571,24 +2588,16 @@ async function submitBookRequest(event) {
       await withTimeout(batch.commit());
     } catch (err) {
       console.error("Cloud status update error:", err?.code, err?.message, err);
-      showInlineError("req-id-error", "req-id-error-text", saveErrorText(err), false);
+      // The rules refuse a second request for a book that was just requested.
+      const taken = err?.code === "permission-denied" && (await bookWasTaken(book.id));
+      showInlineError("req-id-error", "req-id-error-text", taken ? t("req_err_just_taken") : saveErrorText(err), false);
       return;
     }
     book.status = "Requested";
     renderBooks();
-  } else {
-    // Waitlist: the book stays as it is, but record the interest as activity.
-    // Best effort; the request itself doesn't depend on it.
-    try {
-      const bookRef = doc(db, "artifacts", appId, "public", "data", "books", String(book.id));
-      const batch = writeBatch(db);
-      batch.update(bookRef, { lastEvent: "waitlisted", lastEventAt: serverTimestamp() });
-      addBookEvent(batch, book.id, "waitlisted");
-      await withTimeout(batch.commit());
-    } catch (err) {
-      console.error("Waitlist activity stamp error:", err?.code, err?.message, err);
-    }
   }
+  // Joining a waitlist doesn't change the book: its history step is saved
+  // with the waitlist request below (same ID, the rules check it).
 
   let directEmailSent = false;
   let emailErrorReason = "";
@@ -2694,7 +2703,8 @@ async function submitBookRequest(event) {
     try {
       const reqId = `${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
       const reqRef = doc(db, "artifacts", appId, "public", "data", "requests", reqId);
-      await withTimeout(setDoc(reqRef, {
+      const batch = writeBatch(db);
+      batch.set(reqRef, {
         bookId: String(book.id),
         bookTitle: book.title,
         tier: book.tier || "lend",
@@ -2712,7 +2722,12 @@ async function submitBookRequest(event) {
         requestEmailError: emailErrorReason,
         formspreeLogged,
         createdAt: nowTs
-      }));
+      });
+      if (!wasAvailable) {
+        addBookEvent(batch, book.id, "waitlisted", reqId);
+        eventCache.delete(String(book.id));
+      }
+      await withTimeout(batch.commit());
     } catch (err) {
       console.error("Cloud request log error:", err?.code, err?.message, err);
       requestLogFailed = true;
@@ -3321,6 +3336,8 @@ async function submitConfirmStatus(event) {
   if (!result.ok) {
     if (result.error === "lend_owner_only") {
       showInlineError("confirm-error", "confirm-error-text", t("conf_err_lend_owner_only"), false);
+    } else if (result.error === "same_status") {
+      showInlineError("confirm-error", "confirm-error-text", fillTemplate(t("conf_err_same_status"), { status: statusLabel(book.status) }), false);
     } else if (result.error === "connection") {
       showInlineError("confirm-error", "confirm-error-text", t("err_connection"), false);
     } else {
@@ -3450,6 +3467,11 @@ async function applyStatusChange({ book, action, member, recipientEmail = "" }) 
     if (handover) {
       updated.owner = member.name || book.owner;
     }
+  }
+  // Nothing to change (e.g. marking an Available book Available): the rules
+  // only accept a stamp with a real move, so say so instead of saving.
+  if (!isCheckInFlag && updated.status === book.status) {
+    return { ok: false, error: "same_status" };
   }
   const ownerAfter = handover ? member.id : contacts?.ownerMemberId || "";
   let waitlistNotified = 0;

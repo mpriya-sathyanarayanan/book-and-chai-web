@@ -49,6 +49,18 @@ service cloud.firestore {
         && (!('lastEvent' in newData) || newData.lastEvent in allowed);
     }
 
+    // A member may change a book's activity stamp only together with a real
+    // status change, and it must name that change. So nobody can restamp a
+    // book (and add a matching step to its history) without moving it, and a
+    // second request for a book that was just requested is refused.
+    function stampMatchesMove(newData, oldData) {
+      return !newData.diff(oldData).affectedKeys().hasAny(['lastEvent', 'lastEventAt'])
+        || (newData.status != oldData.status
+            && ((newData.status == 'Requested' && newData.lastEvent == 'requested')
+                || (newData.status == 'Borrowed' && newData.lastEvent == 'borrowed')
+                || (newData.status == 'Available' && newData.lastEvent == 'available')));
+    }
+
     // ---------- verified member sessions ----------
     // A visitor proves who they are by entering their Member ID and email; the
     // site then writes member_sessions/{their sign-in uid}. Everything below that
@@ -62,6 +74,9 @@ service cloud.firestore {
     }
     function bookPath(bookId) {
       return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/books/$(bookId);
+    }
+    function requestPath(reqId) {
+      return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/requests/$(reqId);
     }
     function confirmationPath(confId) {
       return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/confirmations/$(confId);
@@ -147,6 +162,7 @@ service cloud.firestore {
                          ['listed', 'requested', 'waitlisted', 'borrowed', 'available'])
         && validStatus(request.resource.data.status)
         && validMove(resource.data.status, request.resource.data.status)
+        && stampMatchesMove(request.resource.data, resource.data)
         && lendMoveAllowed(bookId)
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner'])
             || (resource.data.tier == 'pass-along'
@@ -172,12 +188,14 @@ service cloud.firestore {
     // and confirmed (the owner confirmed the status). Each entry holds only
     // its type and time.
     // A step must be written in the same batch as the book change it records
-    // (the book's lastEventAt is this same request's time), and a check-in
-    // together with its status confirmation, so nobody can invent history.
+    // (the book's lastEventAt is this same request's time), a check-in
+    // together with its status confirmation, and a waitlist step together
+    // with the member's own waitlist request (same ID), so nobody can invent
+    // history. Joining a waitlist doesn't change the book itself.
     function eventMatchesBook(bookId, type) {
       let b = getAfter(bookPath(bookId)).data;
       return b.lastEventAt == request.time && (
-        (type == b.lastEvent && type in ['listed', 'requested', 'waitlisted'])
+        (type == b.lastEvent && type in ['listed', 'requested'])
         || (type == 'handed_over' && b.lastEvent == 'borrowed')
         || (b.lastEvent == 'available'
             && (type == 'available'
@@ -193,6 +211,11 @@ service cloud.firestore {
             || (request.resource.data.type == 'checkin'
                 && !exists(confirmationPath(eventId))
                 && getAfter(confirmationPath(eventId)).data.bookId == bookId)
+            || (request.resource.data.type == 'waitlisted'
+                && !exists(requestPath(eventId))
+                && getAfter(requestPath(eventId)).data.bookId == bookId
+                && getAfter(requestPath(eventId)).data.type == 'Waitlist'
+                && getAfter(requestPath(eventId)).data.requesterMemberId == sessionMember())
             // My page, owner only: "I emailed the requester" (while the book
             // is Requested) and "the status is still right" (a status check).
             || (request.resource.data.type in ['contacted', 'confirmed']
