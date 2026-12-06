@@ -1,6 +1,6 @@
 # ☕ Book & Chai — Circle Home Wiki (Latest)
 
-> **Last synced with main:** `4821082` (2026-12-06, after PR #35 "Login bar: Already a member? as plain text")
+> **Last synced with main:** `34e1906` (2026-12-06, after PR #40 "Review fixes: waitlist joins leave the book alone, no restamped history, stale Email button")
 > This is the current wiki. The older *Home Wiki (Notion/Confluence Template)* is kept
 > for history. For full technical detail, see **Book & Chai — Technical Guide (Latest)**
 > in *01 — Architecture & Tech Stack*.
@@ -78,7 +78,7 @@ Available again, and it becomes theirs to pass on.
 1. **Join the Circle** → fill in the form → the Member ID appears on screen and arrives by email → **Log in with this ID**.
 2. **Log in** (Member ID + email) → **My page**.
 3. **+ Add a book** → choose Pass Along or Lend → share the link with friends (or later, from the share icon on the book card).
-4. **Request** (if Available) or **Waitlist** (if taken) → owner and requester get emails, and the owner sees it on My page → the owner taps **Email {name}**, then **Yes, I sent it** → arrange a handoff.
+4. **Request** (if Available) or **Waitlist** (if taken) → owner and requester get emails, and the owner sees it on My page (if someone else requested it a moment earlier, the site says so and offers the waitlist) → the owner taps **Email {name}**, then **Yes, I sent it** → arrange a handoff.
 5. **Mark as handed over**, then **Mark as returned** (Lend) or the reader passes it on (Pass Along), on My page or with **Confirm Status**. When a book is available again, its waitlist is emailed. Any member can **flag a 30-day check-in**; it reaches the organizer and the owner's My page.
 
 Every book card shows recent activity, e.g. *"Added 3 days ago · Requested 2 hours ago"*. The shelf shows 9 books at a time, with **Show more** for the rest.
@@ -145,7 +145,7 @@ These services are prepaid by the sender (no cash-on-delivery), so the receiver 
 | Explainer video in the hero | 🟢 DONE | English (PRs #20, #25) and Japanese (PR #26) intro videos, Dec 2026 |
 | Automatic tests before every deploy | 🟢 DONE | Unit tests for every form, plus Firestore rules tests; PR #23, Dec 2026 |
 | Owner emails off the public shelf | 🟢 DONE | Private owner records; PR #27, Dec 2026 |
-| Member login, My page & book progress | 🟢 DONE | Log in, notifications, My books, timeline, own-book delete, waitlist "available again" emails; PRs #28–#35, Dec 2026 |
+| Member login, My page & book progress | 🟢 DONE | Log in, notifications, My books, timeline, own-book delete, waitlist "available again" emails; PRs #28–#35, review fixes in PR #40, Dec 2026 |
 | First 15 vouched members across Kanto & Kansai | 🟡 IN PROGRESS | Share invite link in local reader circles; share book links to grow the circle |
 | Book & Chai logo + link-preview image | ⚪ PLANNED | Needed for the `og:image` preview (1200×630) |
 | First offline Chai & Book Swap meetup | ⚪ PLANNED | Yokohama / Minatomirai weekend café meetup |
