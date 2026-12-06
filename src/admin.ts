@@ -19,7 +19,9 @@ import { emailKey } from "./emailKey";
       updateDoc,
       deleteDoc,
       deleteField,
-      onSnapshot
+      onSnapshot,
+      writeBatch,
+      serverTimestamp
     } from "firebase/firestore";
 
     const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || "").toLowerCase();
@@ -392,6 +394,7 @@ import { emailKey } from "./emailKey";
       set("count-deleted-members", delMembers);
 
       renderFollowUpPanel();
+      renderTestBooksPanel();
     }
 
     function renderFollowUpPanel() {
@@ -750,6 +753,154 @@ import { emailKey } from "./emailKey";
         showToast(`Failed to delete member: ${err.message}`);
       }
     });
+
+    // ---------- Test books ----------
+    // Fill the shelf with clearly marked books (ID "test-…", title "[TEST] …",
+    // isTest) under chosen members, to see how the shelf and My page look
+    // with many books. Nothing here sends an email. "Remove all test books"
+    // deletes them with everything that points at them (owner records,
+    // history, requests, status updates and Deleted Books entries), without
+    // logging them as deleted.
+    const TEST_TITLES = [
+      ["The Remains of the Day", "Kazuo Ishiguro"], ["Norwegian Wood", "Haruki Murakami"],
+      ["Klara and the Sun", "Kazuo Ishiguro"], ["Convenience Store Woman", "Sayaka Murata"],
+      ["Before the Coffee Gets Cold", "Toshikazu Kawaguchi"], ["The Midnight Library", "Matt Haig"],
+      ["Pachinko", "Min Jin Lee"], ["Educated", "Tara Westover"], ["Sapiens", "Yuval Noah Harari"],
+      ["The Housekeeper and the Professor", "Yoko Ogawa"], ["Tomorrow, and Tomorrow, and Tomorrow", "Gabrielle Zevin"],
+      ["A Very Long Title About Tea, Trains and the Quiet Towns Along the Sea of Japan", "Test Author"]
+    ];
+    const isTestBookId = (id) => String(id || "").startsWith("test-");
+    const testBooks = () => store.shelfBooks.filter((b) => b.isTest === true || isTestBookId(b.id));
+    let testPicked = null; // Member IDs ticked in the panel
+    let testBusy = false;
+
+    function renderTestBooksPanel() {
+      document.getElementById("testbooks-count").textContent = testBooks().length;
+      const box = document.getElementById("testbooks-members");
+      const members = store.members.filter((m) => m.email);
+      if (!testPicked && members.length) testPicked = new Set(members.slice(0, 3).map((m) => m.memberId || m.id));
+      box.innerHTML = members.length
+        ? members.map((m) => {
+            const id = m.memberId || m.id;
+            return `<label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-test-member="${esc(id)}"${testPicked?.has(id) ? " checked" : ""} /> ${esc(m.name || id)} <span class="text-[#5f6577]">(${esc(id)})</span></label>`;
+          }).join("")
+        : `<span class="text-[#5f6577]">No members yet.</span>`;
+      document.getElementById("testbooks-add").disabled = testBusy;
+      document.getElementById("testbooks-remove").disabled = testBusy || testBooks().length === 0;
+    }
+
+    function setTestStatus(msg) {
+      document.getElementById("testbooks-status").textContent = msg;
+    }
+
+    document.getElementById("testbooks-members").addEventListener("change", (e) => {
+      const box = e.target.closest("[data-test-member]");
+      if (!box) return;
+      testPicked = testPicked || new Set();
+      if (box.checked) testPicked.add(box.dataset.testMember);
+      else testPicked.delete(box.dataset.testMember);
+    });
+
+    async function addTestBooks() {
+      const perMember = Math.max(1, Math.min(50, Number(document.getElementById("testbooks-n").value) || 0));
+      const members = store.members.filter((m) => m.email && testPicked?.has(m.memberId || m.id));
+      if (!members.length) return setTestStatus("Tick at least one member first.");
+      if (!confirm(`Add ${perMember * members.length} test books (${perMember} each for ${members.map((m) => m.name || m.memberId || m.id).join(", ")})? They show on the public shelf until you remove them.`)) return;
+      testBusy = true;
+      renderTestBooksPanel();
+      const base = ["artifacts", APP_ID, "public", "data"];
+      const run = Date.now();
+      let added = 0;
+      try {
+        for (const [mi, m] of members.entries()) {
+          const memberId = m.memberId || m.id;
+          const batch = writeBatch(db);
+          for (let i = 0; i < perMember; i++) {
+            const n = i * members.length + mi; // interleave members on the shelf
+            const [title, author] = TEST_TITLES[n % TEST_TITLES.length];
+            const tier = n % 3 === 0 ? "pass-along" : "lend";
+            const id = `test-${run}-${String(n + 1).padStart(3, "0")}`;
+            batch.set(doc(db, ...base, "books", id), {
+              id,
+              title: `[TEST] ${title}`,
+              author,
+              tier,
+              genre: tier === "pass-along" ? "Pass Along" : "Lend · 30d",
+              city: m.city || "Tokyo",
+              owner: m.name || memberId,
+              status: "Available",
+              coverBg: "",
+              note: "Test book for checking the shelf layout.",
+              isTest: true,
+              createdAt: run - n * 1000,
+              lastEvent: "listed",
+              lastEventAt: serverTimestamp()
+            });
+            batch.set(doc(db, ...base, "book_contacts", id), {
+              ownerMemberId: memberId,
+              ownerEmail: String(m.email).trim().toLowerCase(),
+              updatedAt: run
+            });
+            batch.set(doc(db, ...base, "books", id, "events", `listed-${id}`), { type: "listed", at: serverTimestamp() });
+          }
+          await batch.commit();
+          added += perMember;
+          setTestStatus(`Added ${added} of ${perMember * members.length}…`);
+        }
+        setTestStatus(`Added ${added} test books. No emails were sent.`);
+        showToast(`Added ${added} test books.`);
+      } catch (err) {
+        console.error("Add test books error:", err);
+        setTestStatus(`Stopped after ${added} books: ${err.message}. If it says "permission", publish the latest Firestore rules first.`);
+      } finally {
+        testBusy = false;
+        renderTestBooksPanel();
+      }
+    }
+
+    async function commitDeletes(refs) {
+      for (let i = 0; i < refs.length; i += 400) {
+        const batch = writeBatch(db);
+        refs.slice(i, i + 400).forEach((r) => batch.delete(r));
+        await batch.commit();
+      }
+    }
+
+    async function removeTestBooks() {
+      const list = testBooks();
+      if (!list.length) return setTestStatus("There are no test books.");
+      if (!confirm(`Remove all ${list.length} test books, with their history, requests and status updates? Real books are not touched.`)) return;
+      testBusy = true;
+      renderTestBooksPanel();
+      const base = ["artifacts", APP_ID, "public", "data"];
+      try {
+        const ids = new Set(list.map((b) => String(b.id)));
+        const isTestRow = (r) => ids.has(String(r.bookId)) || isTestBookId(r.bookId);
+        const refs = [];
+        for (const id of ids) {
+          const events = await getDocs(collection(db, ...base, "books", id, "events"));
+          events.forEach((d) => refs.push(d.ref));
+          refs.push(doc(db, ...base, "book_contacts", id));
+          refs.push(doc(db, ...base, "books", id));
+        }
+        for (const col of ["requests", "confirmations", "deletions"]) {
+          store[col].filter(isTestRow).forEach((r) => refs.push(doc(db, ...base, col, r.id)));
+        }
+        setTestStatus(`Removing ${list.length} test books…`);
+        await commitDeletes(refs);
+        setTestStatus(`Removed ${list.length} test books.`);
+        showToast(`Removed ${list.length} test books.`);
+      } catch (err) {
+        console.error("Remove test books error:", err);
+        setTestStatus(`Remove stopped: ${err.message}. Press the button again to finish.`);
+      } finally {
+        testBusy = false;
+        renderTestBooksPanel();
+      }
+    }
+
+    document.getElementById("testbooks-add").addEventListener("click", addTestBooks);
+    document.getElementById("testbooks-remove").addEventListener("click", removeTestBooks);
 
     // Remove a book from the shelf and record it in Deleted Books.
     async function deleteBookWithLog(bookObj, via = "Admin Dashboard") {

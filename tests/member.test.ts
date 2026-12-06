@@ -168,6 +168,29 @@ describe("My page", () => {
     expect(document.querySelector('[data-my-action="returned"][data-book-id="lend-1"]')).not.toBeNull();
   });
 
+  it("shows my books 10 at a time, books that need me first, with Show more", async () => {
+    for (let i = 1; i <= 22; i++) {
+      const id = `many-${i}`;
+      putDoc(pathOf("books", id), { id, title: `Book ${i}`, author: "A", tier: "lend", owner: PRIYA.name, status: "Available", createdAt: 1000 + i });
+      putDoc(pathOf("book_contacts", id), { ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email, updatedAt: 1 });
+    }
+    seedRequest(); // lend-1, the oldest of Priya's books, is now Requested
+    await logIn(PRIYA);
+    tab("books");
+    const cards = () => [...document.querySelectorAll("#my-panel [data-my-book]")].map((el) => (el as HTMLElement).dataset.myBook);
+    expect(cards()).toHaveLength(10);
+    expect(cards()[0]).toBe("lend-1");
+    expect(cards()[1]).toBe("many-22"); // then newest first
+    const more = () => document.querySelector('[data-my-action="more-books"]');
+    expect(more()?.textContent).toBe("Show 10 more · 23 books");
+    click(more());
+    expect(cards()).toHaveLength(20);
+    expect(more()?.textContent).toBe("Show 3 more · 23 books");
+    click(more());
+    expect(cards()).toHaveLength(23);
+    expect(more()).toBeNull();
+  });
+
   it("marks a Lend book returned", async () => {
     putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Borrowed" });
     await logIn(PRIYA);

@@ -878,17 +878,27 @@ function renderProgressModal() {
 }
 
 // ---------- My page ----------
-function openMyPage(tab) {
+function openMyPage(tab, focusBookId = "") {
   if (!currentMember) {
     openModal("login-modal");
     return;
   }
+  // My books starts again from the first page, or from the page that holds
+  // the book the member came for ("Manage in My page" on a shelf card).
+  myBooksVisible = MY_BOOKS_PAGE;
+  const focusIdx = focusBookId ? myBooksSorted().findIndex((b) => String(b.id) === String(focusBookId)) : -1;
+  if (focusIdx >= myBooksVisible) myBooksVisible = Math.ceil((focusIdx + 1) / MY_BOOKS_PAGE) * MY_BOOKS_PAGE;
   notifSeenBefore = getNotifSeen();
   confirmDeleteId = "";
   emailAskBookId = "";
   myTab = tab === "books" ? "books" : tab ? "notifications" : newNotificationCount() > 0 ? "notifications" : "books";
   openModal("my-page-modal");
   renderMyPage();
+  if (focusIdx >= 0) {
+    [...document.querySelectorAll("#my-panel [data-my-book]")]
+      .find((el) => el.dataset.myBook === String(focusBookId))
+      ?.scrollIntoView?.({ block: "center" });
+  }
 }
 
 function setMyTab(tab) {
@@ -907,6 +917,18 @@ function bookById(id) {
 
 function myBooks() {
   return books.filter((b) => memberData.bookIds.has(String(b.id)));
+}
+
+// My books, a page at a time: books that need the member (asked for, then
+// lent out) first, then Available ones, newest first within each group.
+const MY_BOOKS_PAGE = 10;
+let myBooksVisible = MY_BOOKS_PAGE;
+const MY_BOOKS_ORDER = { Requested: 0, Borrowed: 1 };
+function myBooksSorted() {
+  return myBooks()
+    .map((b, i) => ({ b, i }))
+    .sort((x, y) => (MY_BOOKS_ORDER[x.b.status] ?? 2) - (MY_BOOKS_ORDER[y.b.status] ?? 2) || x.i - y.i)
+    .map((x) => x.b);
 }
 
 // One entry per book I asked for: my latest request for it.
@@ -1018,9 +1040,12 @@ async function deleteMyBook(book) {
 }
 
 function renderMyBooksPanel() {
-  const list = myBooks();
+  const all = myBooksSorted();
+  // History is loaded only for the books on screen.
+  const list = all.slice(0, myBooksVisible);
+  const remaining = all.length - list.length;
   ensureEvents(list, renderMyPage);
-  if (!list.length) {
+  if (!all.length) {
     return `<div class="my-empty"><p>${escapeHtml(t("my_books_empty"))}</p>
       <button type="button" onclick="closeModal('my-page-modal'); openModal('add-book-modal')" class="btn btn-primary btn-sm mt-3 cursor-pointer">${escapeHtml(t("shelf_add_btn"))}</button></div>`;
   }
@@ -1050,7 +1075,10 @@ function renderMyBooksPanel() {
           ${myDeleteHtml(book)}
         </article>`;
     })
-    .join("");
+    .join("") +
+    (remaining > 0
+      ? `<div class="mt-4 text-center"><button type="button" data-my-action="more-books" class="btn btn-outline btn-sm cursor-pointer">${escapeHtml(fillTemplate(t("shelf_show_more"), { n: String(Math.min(remaining, MY_BOOKS_PAGE)), total: String(all.length) }))}</button></div>`
+      : "");
 }
 
 // When I said I emailed the requester of this request (a "contacted" step
@@ -1159,8 +1187,11 @@ function notificationActions(n) {
 }
 
 function renderNotificationsPanel() {
-  ensureEvents(myBooks(), renderMyPage);
   const items = myNotifications();
+  // History is needed only for my books a notification is about (emailed the
+  // requester, status checks) and for books that are asked for.
+  const notifIds = new Set(items.map((n) => String(n.bookId)));
+  ensureEvents(myBooks().filter((b) => b.status === "Requested" || notifIds.has(String(b.id))), renderMyPage);
   if (!items.length) return `<div class="my-empty"><p>${escapeHtml(t("my_notif_empty"))}</p></div>`;
   return `<p class="text-[11px] text-sepia mb-3">${escapeHtml(t("my_notif_email_note"))}</p><ul class="my-notifs">${items
     .map((n) => {
@@ -1225,6 +1256,11 @@ async function loginExpired() {
 
 // Buttons on My page: the logged-in member changes a book's status.
 async function onMyPageAction(action, bookId) {
+  if (action === "more-books") {
+    myBooksVisible += MY_BOOKS_PAGE;
+    renderMyPage();
+    return;
+  }
   const book = bookById(bookId);
   if (!book || !currentMember) return;
   if (action === "progress") {
@@ -3780,7 +3816,7 @@ window.addEventListener("DOMContentLoaded", () => {
     else if (btn.dataset.bookAction === "confirm") openConfirmStatusModal(btn.dataset.bookId);
     else if (btn.dataset.bookAction === "share") shareBookFromCard(btn.dataset.bookId);
     else if (btn.dataset.bookAction === "progress") openProgressModal(btn.dataset.bookId);
-    else if (btn.dataset.bookAction === "mine") openMyPage("books");
+    else if (btn.dataset.bookAction === "mine") openMyPage("books", btn.dataset.bookId);
   });
   document.getElementById("my-page-modal")?.addEventListener("click", (e) => {
     const tabBtn = e.target.closest("[data-my-tab]");
