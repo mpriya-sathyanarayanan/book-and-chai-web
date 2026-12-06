@@ -379,6 +379,7 @@ function startMemberListeners() {
   };
   listen(query(dataCol("book_contacts"), where("ownerMemberId", "==", me)), (rows) => {
     memberData.bookIds = new Set(rows.map((r) => String(r.id)));
+    renderBooks();
   }, "books");
   listen(query(dataCol("requests"), where("ownerMemberId", "==", me)), (rows) => {
     memberData.ownerRequests = rows;
@@ -495,23 +496,14 @@ function renderShelfAddBtn() {
 }
 
 // The scrolling reminder at the bottom for visitors who aren't logged in.
-// Dismissed for the rest of the visit with ✕.
-const LOGIN_TICKER_KEY = "bc_login_ticker_closed";
+// It stays until they log in (no close button), and never shows for a
+// logged-in member: it waits until the saved login has been checked, so a
+// member doesn't see it flash while the page loads.
+let memberChecked = false;
 function renderLoginTicker() {
   const el = document.getElementById("login-ticker");
   if (!el) return;
-  let closed = false;
-  try {
-    closed = sessionStorage.getItem(LOGIN_TICKER_KEY) === "1";
-  } catch {}
-  el.classList.toggle("hidden", Boolean(currentMember) || closed);
-}
-
-function closeLoginTicker() {
-  try {
-    sessionStorage.setItem(LOGIN_TICKER_KEY, "1");
-  } catch {}
-  renderLoginTicker();
+  el.classList.toggle("hidden", Boolean(currentMember) || !memberChecked);
 }
 
 // After Join the Circle: log in with the new ID straight away.
@@ -640,11 +632,18 @@ function myNotifications() {
   const items = [];
   for (const r of memberData.ownerRequests) {
     if (r.requesterMemberId === currentMember.id) continue;
-    items.push({ kind: r.type === "Waitlist" ? "waitlist" : "request", at: Number(r.createdAt) || 0, bookId: String(r.bookId), title: r.bookTitle, request: r });
+    items.push({ kind: r.type === "Waitlist" ? "waitlist" : "request", at: Number(r.createdAt) || 0, bookId: String(r.bookId), title: r.bookTitle, request: r, book: bookById(r.bookId) });
   }
   for (const c of memberData.ownerConfirmations) {
     if (c.actionType !== "checkin_flag" || c.memberId === currentMember.id) continue;
-    items.push({ kind: "checkin", at: Number(c.confirmedAt) || 0, bookId: String(c.bookId), title: c.bookTitle });
+    items.push({ kind: "checkin", at: Number(c.confirmedAt) || 0, bookId: String(c.bookId), title: c.bookTitle, book: bookById(c.bookId) });
+  }
+  // After I emailed the requester: "Did you hand it over?" until the book moves on.
+  for (const book of myBooks()) {
+    if (book.status !== "Requested") continue;
+    const req = latestRequestFor(book.id);
+    const contactedAt = req ? contactedAtFor(book.id, req) : null;
+    if (contactedAt) items.push({ kind: "handover_check", at: contactedAt, bookId: String(book.id), title: book.title, book, request: req, followUp: true });
   }
   // Books I asked for: my request (my own action, never "new"), and what
   // happened to the book after it (handed over / available again).
@@ -655,7 +654,18 @@ function myNotifications() {
     items.push({ kind: r.type === "Waitlist" ? "my_waitlist" : "my_request", at, own: true, bookId, title: r.bookTitle, book: bookById(bookId) });
     const book = bookById(bookId);
     const changedAt = book?.lastEventAt ? toMillisOrNull(book.lastEventAt) : null;
-    if (book && changedAt && changedAt > at && (book.lastEvent === "borrowed" || book.lastEvent === "available")) {
+    if (r.type === "Waitlist") {
+      // Waiting for it: tell me when it's back (with Request now), or that
+      // someone else requested it first. A handover to the member who was
+      // ahead of me isn't news for me.
+      if (book && changedAt && changedAt > at) {
+        if (book.status === "Available" && book.lastEvent === "available") {
+          items.push({ kind: "my_waitlist_available", at: changedAt, bookId, title: book.title, book });
+        } else if (book.status === "Requested" && book.lastEvent === "requested") {
+          items.push({ kind: "my_waitlist_missed", at: changedAt, bookId, title: book.title, book });
+        }
+      }
+    } else if (book && changedAt && changedAt > at && (book.lastEvent === "borrowed" || book.lastEvent === "available")) {
       items.push({ kind: book.lastEvent === "borrowed" ? "my_handed_over" : "my_available", at: changedAt, bookId, title: book.title, book });
     }
   }
@@ -756,7 +766,10 @@ function progressStepsHtml(book) {
     .map((s) => {
       const cls = s.current ? "is-current" : s.done ? "is-done" : "";
       const when = s.at ? `<span class="step-time" title="${escapeHtml(exactTime(s.at))}">${escapeHtml(timeAgo(s.at))}</span>` : "";
-      return `<li class="${cls}"><span class="step-dot" aria-hidden="true"></span><span class="step-label">${escapeHtml(t(`step_${s.key}`))}</span>${when}</li>`;
+      const contacted = s.contactedAt
+        ? `<span class="step-time step-contacted" title="${escapeHtml(exactTime(s.contactedAt))}">✉ ${escapeHtml(t("step_contacted"))}</span>`
+        : "";
+      return `<li class="${cls}"><span class="step-dot" aria-hidden="true"></span><span class="step-label">${escapeHtml(t(`step_${s.key}`))}</span>${when}${contacted}</li>`;
     })
     .join("");
   const note = completed ? `<p class="text-[11px] text-sepia mt-2">${escapeHtml(t("progress_done_note"))}</p>` : "";
@@ -801,6 +814,8 @@ function openMyPage(tab) {
     return;
   }
   notifSeenBefore = getNotifSeen();
+  confirmDeleteId = "";
+  emailAskBookId = "";
   myTab = tab === "books" ? "books" : tab ? "notifications" : newNotificationCount() > 0 ? "notifications" : "books";
   openModal("my-page-modal");
   renderMyPage();
@@ -855,11 +870,78 @@ function myBookHead(book) {
         <h4 class="book-title mt-1.5">${escapeHtml(book.title)}</h4>
         <p class="text-xs text-sepia mt-0.5">${escapeHtml(t("card_by"))} ${escapeHtml(book.author)} · ${escapeHtml(statusLabel(book.status))}</p>
       </div>
+      ${waitlistChip(book)}
     </div>`;
+}
+
+// Members waiting for one of my books: each member's latest entry for the
+// book is a waitlist entry (a later request of theirs takes them off).
+function waitlistFor(bookId) {
+  const latest = new Map();
+  for (const r of memberData.ownerRequests) {
+    if (String(r.bookId) !== String(bookId)) continue;
+    const prev = latest.get(r.requesterMemberId);
+    if (!prev || (Number(r.createdAt) || 0) > (Number(prev.createdAt) || 0)) latest.set(r.requesterMemberId, r);
+  }
+  return [...latest.values()].filter((r) => r.type === "Waitlist");
+}
+
+function waitlistChip(book) {
+  const list = waitlistFor(book.id);
+  const names = list.map((r) => r.requesterName || r.requesterMemberId).join(", ");
+  return `<span class="my-waitlist${list.length ? " has-wait" : ""}" data-waitlist-count="${list.length}"${names ? ` title="${escapeHtml(names)}"` : ""}>${escapeHtml(fillTemplate(t("my_waitlist_count"), { n: String(list.length) }))}</span>`;
 }
 
 function myActionBtn(action, bookId, labelKey, primary = false) {
   return `<button type="button" data-my-action="${action}" data-book-id="${escapeHtml(bookId)}" class="${primary ? "book-btn-primary" : "book-btn-secondary"} cursor-pointer">${escapeHtml(t(labelKey))}</button>`;
+}
+
+// Delete, at the bottom of each of my books. Only while the book is
+// Available (nobody has asked for it or has it), and only after a second tap
+// on "Yes, delete".
+let confirmDeleteId = "";
+function myDeleteHtml(book) {
+  const id = String(book.id);
+  if (book.status !== "Available") {
+    return `<p class="my-delete-row text-[11px] text-sepia">${escapeHtml(t("my_delete_when_available"))}</p>`;
+  }
+  if (confirmDeleteId === id) {
+    return `<div class="my-delete-row my-delete-confirm" role="alert">
+        <p class="text-xs text-ink">${escapeHtml(fillTemplate(t("my_delete_confirm"), { title: book.title }))}</p>
+        <div class="flex flex-wrap gap-2 mt-2">
+          <button type="button" data-my-action="delete-yes" data-book-id="${escapeHtml(id)}" class="my-btn-danger cursor-pointer">${escapeHtml(t("my_delete_yes"))}</button>
+          <button type="button" data-my-action="delete-cancel" data-book-id="${escapeHtml(id)}" class="book-btn-secondary cursor-pointer">${escapeHtml(t("my_delete_cancel"))}</button>
+        </div>
+      </div>`;
+  }
+  return `<div class="my-delete-row"><button type="button" data-my-action="delete" data-book-id="${escapeHtml(id)}" class="my-btn-delete cursor-pointer">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>${escapeHtml(t("my_delete_btn"))}</button></div>`;
+}
+
+// Removes my book from the shelf in one batch: the book, its private
+// contacts record and its history, plus an entry in the organizer's
+// Deleted Books log (the rules require all of these together).
+async function deleteMyBook(book) {
+  const id = String(book.id);
+  const events = await getDocs(collection(db, "artifacts", appId, "public", "data", "books", id, "events"));
+  const batch = writeBatch(db);
+  batch.set(doc(db, "artifacts", appId, "public", "data", "deletions", `${id}_owner`), {
+    bookId: id,
+    title: book.title || "",
+    author: book.author || "",
+    tier: book.tier || "",
+    owner: book.owner || "",
+    ownerEmail: currentMember.email,
+    ownerMemberId: currentMember.id,
+    lastStatus: book.status || "",
+    deletedVia: "My page",
+    deletedBy: currentMember.id,
+    deletedAt: Date.now()
+  });
+  events.forEach((d) => batch.delete(doc(db, "artifacts", appId, "public", "data", "books", id, "events", d.id)));
+  batch.delete(doc(db, "artifacts", appId, "public", "data", "books", id));
+  batch.delete(doc(db, "artifacts", appId, "public", "data", "book_contacts", id));
+  await withTimeout(batch.commit());
 }
 
 function renderMyBooksPanel() {
@@ -892,15 +974,104 @@ function renderMyBooksPanel() {
           <div class="mt-3">${progressStepsHtml(book)}</div>
           ${reqInfo}
           ${actions ? `<div class="book-actions mt-3">${actions}</div>` : ""}
+          ${myDeleteHtml(book)}
         </article>`;
     })
     .join("");
 }
 
+// When I said I emailed the requester of this request (a "contacted" step
+// in the book's history after the request), or null.
+function contactedAtFor(bookId, req) {
+  const after = Number(req?.createdAt) || 0;
+  const hits = cachedEvents(bookId).filter((e) => e.type === "contacted" && e.at >= after).map((e) => e.at);
+  return hits.length ? Math.max(...hits) : null;
+}
+
+// A ready-to-send email to the member who asked for my book.
+function requesterMailto(book, req) {
+  const vars = {
+    name: req.requesterName || req.requesterMemberId || "",
+    title: book.title || req.bookTitle || "",
+    owner: currentMember?.name || currentMember?.id || "",
+    handoff: req.handoff || "",
+    station: req.station && req.station !== "Japan Post Mail" ? ` (${req.station})` : ""
+  };
+  return `mailto:${encodeURIComponent(req.requesterContact || "")}?subject=${encodeURIComponent(fillTemplate(t("mail_req_subject"), vars))}&body=${encodeURIComponent(fillTemplate(t("mail_req_body"), vars))}`;
+}
+
+let emailAskBookId = ""; // the book whose "Did you send it?" question is showing
+
+// Request for my book: Email the requester, then confirm it was sent.
+function requestNotificationActions(n) {
+  const book = n.book;
+  const req = n.request;
+  if (n.kind !== "request" || !book || !req) return "";
+  const latest = latestRequestFor(book.id);
+  if (book.status !== "Requested" || !latest || latest.id !== req.id) return "";
+  const id = escapeHtml(String(book.id));
+  const contactedAt = contactedAtFor(book.id, req);
+  if (contactedAt) {
+    return `<p class="text-[11px] text-ink mt-2">✓ ${escapeHtml(fillTemplate(t("my_contacted_done"), { name: req.requesterName || req.requesterMemberId, when: timeAgo(contactedAt) }))}</p>`;
+  }
+  if (emailAskBookId === String(book.id)) {
+    return `<div class="my-ask mt-2" role="group">
+        <p class="text-xs text-ink">${escapeHtml(fillTemplate(t("my_email_ask"), { name: req.requesterName || req.requesterMemberId }))}</p>
+        <div class="flex flex-wrap gap-2 mt-2">
+          ${myActionBtn("email-sent", book.id, "my_email_yes", true)}
+          ${myActionBtn("email-not-yet", book.id, "my_email_not_yet")}
+        </div>
+        <p class="text-[11px] text-sepia mt-1.5">${escapeHtml(t("my_email_note"))}</p>
+      </div>`;
+  }
+  return `<div class="flex flex-wrap items-center gap-3 mt-2">
+      <a href="${escapeHtml(requesterMailto(book, req))}" data-my-action="email" data-book-id="${id}" class="book-btn-primary my-email-btn cursor-pointer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>${escapeHtml(fillTemplate(t("my_email_btn"), { name: req.requesterName || req.requesterMemberId }))}</a>
+    </div>`;
+}
+
+// "Did you hand it over?" (after emailing) and status checks a member asked
+// for: buttons that update the book and its history.
+function statusNotificationActions(n) {
+  const book = n.book;
+  if (!book || !memberData.bookIds.has(String(book.id))) return "";
+  const id = String(book.id);
+  if (n.kind === "handover_check") {
+    return `<div class="book-actions mt-2">${myActionBtn("handed-over", id, "my_btn_handed_over", true)}${myActionBtn("fell-through", id, "my_btn_fell_through")}</div>`;
+  }
+  if (n.kind !== "checkin") return "";
+  // Done once the book changed, or I confirmed it, after the check was asked for.
+  const changedAt = toMillisOrNull(book.lastEventAt) || 0;
+  const confirmedAt = Math.max(0, ...cachedEvents(id).filter((e) => e.type === "confirmed").map((e) => e.at));
+  if (Math.max(changedAt, confirmedAt) > n.at) {
+    return `<p class="text-[11px] text-ink mt-2">✓ ${escapeHtml(fillTemplate(t("my_checkin_done"), { status: statusLabel(book.status) }))}</p>`;
+  }
+  let btns = "";
+  if (book.status === "Requested") {
+    btns = myActionBtn("handed-over", id, "my_btn_handed_over", true) + myActionBtn("fell-through", id, "my_btn_fell_through");
+  } else if (book.status === "Borrowed" && book.tier !== "pass-along") {
+    btns = myActionBtn("returned", id, "my_btn_returned", true) + myActionBtn("confirm-still", id, "my_btn_still_borrowed");
+  } else if (book.status === "Borrowed") {
+    btns = myActionBtn("confirm-still", id, "my_btn_still_with_reader", true);
+  } else {
+    btns = myActionBtn("confirm-still", id, "my_btn_still_available", true);
+  }
+  return `<p class="text-[11px] text-sepia mt-2">${escapeHtml(fillTemplate(t("my_checkin_now"), { status: statusLabel(book.status) }))}</p>
+    <div class="book-actions mt-2">${btns}</div>`;
+}
+
 // Books I asked for: a link to their progress, and for a Pass Along book I
 // received, the button to pass it on (I then hold it).
 function notificationActions(n) {
+  if (n.kind === "request") return requestNotificationActions(n);
+  if (n.kind === "handover_check" || n.kind === "checkin") return statusNotificationActions(n);
   if (!n.kind.startsWith("my_") || !n.book) return "";
+  if (n.kind === "my_waitlist_available" && n.book.status === "Available") {
+    return `<div class="flex flex-wrap items-center gap-3 mt-2">
+        ${myActionBtn("request-now", n.bookId, "my_btn_request_now", true)}
+        <button type="button" data-my-action="progress" data-book-id="${escapeHtml(n.bookId)}" class="book-btn-link cursor-pointer">${escapeHtml(t("progress_btn"))} →</button>
+      </div>`;
+  }
   const id = escapeHtml(n.bookId);
   const latestForBook = myNotifications().find((x) => x.bookId === n.bookId && x.kind.startsWith("my_"));
   const passOn =
@@ -914,16 +1085,16 @@ function notificationActions(n) {
 }
 
 function renderNotificationsPanel() {
+  ensureEvents(myBooks(), renderMyPage);
   const items = myNotifications();
   if (!items.length) return `<div class="my-empty"><p>${escapeHtml(t("my_notif_empty"))}</p></div>`;
   return `<p class="text-[11px] text-sepia mb-3">${escapeHtml(t("my_notif_email_note"))}</p><ul class="my-notifs">${items
     .map((n) => {
       const isNew = isNewNotification(n, notifSeenBefore);
-      const title = fillTemplate(t(`my_notif_${n.kind}`), { name: n.request?.requesterName || "", title: n.title || "", owner: n.book?.owner || "" });
-      const r = n.request;
+      const title = fillTemplate(t(`my_notif_${n.kind}`), { name: n.request?.requesterName || n.request?.requesterMemberId || "", title: n.title || "", owner: n.book?.owner || "" });
+      const r = n.followUp ? null : n.request;
       const details = r
-        ? `<p class="text-[11px] text-sepia mt-0.5">${escapeHtml(r.handoff || "")}${r.station ? ` · ${escapeHtml(r.station)}` : ""} ·
-             <a class="text-link" href="mailto:${escapeHtml(r.requesterContact)}">${escapeHtml(r.requesterContact)}</a></p>`
+        ? `<p class="text-[11px] text-sepia mt-0.5">${[r.handoff, r.station].filter(Boolean).map((x) => `${escapeHtml(x)} · `).join("")}<a class="text-link" href="mailto:${escapeHtml(r.requesterContact)}">${escapeHtml(r.requesterContact)}</a></p>`
         : "";
       return `<li class="${isNew ? "is-new" : ""}">
           <div class="flex items-start justify-between gap-3">
@@ -977,6 +1148,73 @@ async function onMyPageAction(action, bookId) {
     openProgressModal(bookId);
     return;
   }
+  if (action === "request-now") {
+    closeModal("my-page-modal");
+    openRequestModal(bookId);
+    return;
+  }
+  if (action === "email" || action === "email-not-yet") {
+    // The mail app opens from the link itself; then ask whether it was sent.
+    emailAskBookId = action === "email" ? String(bookId) : "";
+    setTimeout(renderMyPage, 0);
+    return;
+  }
+  if (action === "email-sent" || action === "confirm-still") {
+    if (isOffline()) {
+      showToast(t("my_err_title"), t("err_offline"));
+      return;
+    }
+    const type = action === "email-sent" ? "contacted" : "confirmed";
+    document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = true));
+    try {
+      const batch = writeBatch(db);
+      addBookEvent(batch, bookId, type);
+      await withTimeout(batch.commit());
+    } catch (err) {
+      console.error("Book step save error:", err?.code, err?.message, err);
+      document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = false));
+      showToast(t("my_err_title"), err?.code === "permission-denied" ? t("my_err_relogin") : saveErrorText(err));
+      return;
+    }
+    // The book itself doesn't change, so add the step to the loaded history.
+    const cached = eventCache.get(String(bookId));
+    if (cached) cached.events = [...cached.events, { type, at: Date.now() }];
+    else eventCache.set(String(bookId), { stamp: eventStamp(book), events: [{ type, at: Date.now() }], loading: false });
+    emailAskBookId = "";
+    renderMyPage();
+    showToast(
+      t(type === "contacted" ? "my_contacted_title" : "my_confirmed_title"),
+      fillTemplate(t(type === "contacted" ? "my_contacted_msg" : "my_confirmed_msg"), { title: book.title, status: statusLabel(book.status) })
+    );
+    return;
+  }
+  if (action === "delete" || action === "delete-cancel") {
+    confirmDeleteId = action === "delete" ? String(bookId) : "";
+    renderMyPage();
+    return;
+  }
+  if (action === "delete-yes") {
+    if (isOffline()) {
+      showToast(t("my_delete_err_title"), t("err_offline"));
+      return;
+    }
+    document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = true));
+    try {
+      await deleteMyBook(book);
+    } catch (err) {
+      console.error("Delete my book error:", err?.code, err?.message, err);
+      document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = false));
+      showToast(t("my_delete_err_title"), err?.code === "permission-denied" ? t("my_delete_err_denied") : saveErrorText(err));
+      return;
+    }
+    confirmDeleteId = "";
+    books = books.filter((b) => String(b.id) !== String(bookId));
+    memberData.bookIds.delete(String(bookId));
+    renderBooks();
+    renderMyPage();
+    showToast(t("my_delete_done_title"), fillTemplate(t("my_delete_done_msg"), { title: book.title }));
+    return;
+  }
   const map = {
     "handed-over": { action: "mark-borrowed", recipientEmail: latestRequestFor(bookId)?.requesterContact || "" },
     "fell-through": { action: "mark-available" },
@@ -1005,7 +1243,11 @@ async function onMyPageAction(action, bookId) {
     }
     return;
   }
-  showToast(t("my_status_updated"), fillTemplate(t("my_updated_msg"), { title: book.title, status: statusLabel(book.status) }));
+  showToast(
+    t("my_status_updated"),
+    fillTemplate(t("my_updated_msg"), { title: book.title, status: statusLabel(book.status) }) +
+      (result.waitlistNotified ? ` ${fillTemplate(t("my_waitlist_emailed"), { n: String(result.waitlistNotified) })}` : "")
+  );
 }
 
 const I18N = {
@@ -1034,6 +1276,43 @@ const I18N = {
     my_eyebrow: "My page",
     my_tab_notifications: "Notifications",
     my_tab_books: "My books",
+    card_my_book: "My book",
+    my_waitlist_count: "Waitlist: {n}",
+    my_notif_my_waitlist_available: "“{title}” is available again. You were on the waitlist: request it now (first come, first served).",
+    my_notif_my_waitlist_missed: "Another member requested “{title}” first. You're still on the waitlist.",
+    my_btn_request_now: "Request now",
+    my_waitlist_emailed: "We emailed {n} member(s) on the waitlist.",
+    step_contacted: "Emailed",
+    ev_contacted: "Owner emailed the requester",
+    ev_confirmed: "Owner confirmed the status",
+    my_notif_handover_check: "Did you hand over “{title}” to {name}?",
+    my_email_btn: "Email {name}",
+    my_email_ask: "Did you send the email to {name}?",
+    my_email_yes: "Yes, I sent it",
+    my_email_not_yet: "Not yet",
+    my_email_note: "The site can't see your mail app, so tap Yes once it's sent. It's added to the book's progress.",
+    my_contacted_done: "You emailed {name} · {when}",
+    my_contacted_title: "Saved",
+    my_contacted_msg: "“{title}”: noted that you emailed the requester. Let us know here when you hand it over.",
+    my_checkin_now: "It shows as {status} now. Is that right?",
+    my_checkin_done: "Confirmed: {status}",
+    my_btn_still_available: "Yes, still available",
+    my_btn_still_borrowed: "Still borrowed",
+    my_btn_still_with_reader: "Yes, still with the reader",
+    my_confirmed_title: "Status confirmed",
+    my_confirmed_msg: "“{title}” stays {status}.",
+    mail_req_subject: "Book & Chai: your request for “{title}”",
+    mail_req_body: "Hi {name},\n\nThanks for requesting “{title}” on Book & Chai.\nYou chose: {handoff}{station}.\n\nWhen and where works for you?\n\n{owner}",
+    my_delete_btn: "Delete this book",
+    my_delete_confirm: "Delete “{title}” from the shelf? This can't be undone.",
+    my_delete_yes: "Yes, delete",
+    my_delete_cancel: "Cancel",
+    my_delete_when_available: "You can delete this book once it's back and Available.",
+    my_delete_done_title: "Book deleted",
+    my_delete_done_msg: "“{title}” is no longer on the shelf.",
+    my_delete_err_title: "Couldn't delete",
+    my_delete_err_denied: "Only the member who listed this book can delete it, and only while it's Available. If you just logged in, try again; otherwise log in again.",
+    card_manage_mine: "Manage in My page",
     my_loading: "Loading…",
     my_notif_empty: "No notifications yet. When someone requests one of your books, it shows up here.",
     my_notif_email_note: "Requests for your books and updates on books you asked for. Requests also arrive by email.",
@@ -1348,6 +1627,43 @@ const I18N = {
     my_eyebrow: "マイページ",
     my_tab_notifications: "お知らせ",
     my_tab_books: "登録した本",
+    card_my_book: "自分の本",
+    my_waitlist_count: "順番待ち：{n}人",
+    my_notif_my_waitlist_available: "「{title}」が貸出可能になりました。順番待ちをしていた本です。今すぐリクエストできます（先着順）。",
+    my_notif_my_waitlist_missed: "「{title}」は先に別のメンバーがリクエストしました。順番待ちはそのままです。",
+    my_btn_request_now: "今すぐリクエスト",
+    my_waitlist_emailed: "順番待ちのメンバー{n}人にメールしました。",
+    step_contacted: "メール済み",
+    ev_contacted: "持ち主がリクエストした人にメールしました",
+    ev_confirmed: "持ち主がステータスを確認しました",
+    my_notif_handover_check: "「{title}」を{name}さんに渡しましたか？",
+    my_email_btn: "{name}さんにメール",
+    my_email_ask: "{name}さんにメールを送りましたか？",
+    my_email_yes: "はい、送りました",
+    my_email_not_yet: "まだです",
+    my_email_note: "サイトからはメールアプリの状況が分からないため、送信したら「はい」を押してください。本の進捗に記録されます。",
+    my_contacted_done: "{name}さんにメール済み・{when}",
+    my_contacted_title: "記録しました",
+    my_contacted_msg: "「{title}」：リクエストした人へのメールを記録しました。渡したらここで知らせてください。",
+    my_checkin_now: "現在のステータスは「{status}」です。合っていますか？",
+    my_checkin_done: "確認済み：{status}",
+    my_btn_still_available: "はい、貸出可のまま",
+    my_btn_still_borrowed: "まだ貸出中",
+    my_btn_still_with_reader: "はい、まだ読者の手元にあります",
+    my_confirmed_title: "ステータスを確認しました",
+    my_confirmed_msg: "「{title}」は「{status}」のままです。",
+    mail_req_subject: "Book & Chai：「{title}」のリクエストについて",
+    mail_req_body: "{name}さん\n\nBook & Chai で「{title}」をリクエストいただきありがとうございます。\n受け渡し方法：{handoff}{station}\n\nご都合の良い日時と場所を教えてください。\n\n{owner}",
+    my_delete_btn: "この本を削除",
+    my_delete_confirm: "「{title}」を本棚から削除しますか？元に戻せません。",
+    my_delete_yes: "削除する",
+    my_delete_cancel: "キャンセル",
+    my_delete_when_available: "本が戻って「貸出可」になると削除できます。",
+    my_delete_done_title: "削除しました",
+    my_delete_done_msg: "「{title}」を本棚から削除しました。",
+    my_delete_err_title: "削除できませんでした",
+    my_delete_err_denied: "削除できるのは本を登録したメンバーだけで、「貸出可」のときのみです。もう一度お試しいただくか、再度ログインしてください。",
+    card_manage_mine: "マイページで管理",
     my_loading: "読み込み中…",
     my_notif_empty: "お知らせはまだありません。あなたの本にリクエストが届くと、ここに表示されます。",
     my_notif_email_note: "あなたの本へのリクエストと、リクエストした本の最新情報です。リクエストはメールでも届きます。",
@@ -2015,6 +2331,14 @@ async function copyBookLink(url) {
   showToast(t("share_card_copied_title"), t("share_card_copied_msg"));
 }
 
+function isMyBook(book) {
+  return Boolean(currentMember && book && memberData.bookIds.has(String(book.id)));
+}
+
+function myBookBadge() {
+  return `<span class="my-book-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>${escapeHtml(t("card_my_book"))}</span>`;
+}
+
 function renderBooks() {
   const listEl = document.getElementById("books-list");
   const emptyEl = document.getElementById("empty-state");
@@ -2082,7 +2406,12 @@ function renderBooks() {
         ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lock-icon" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`
         : "";
       const lockCls = locked ? " is-locked" : "";
-      const primaryAction = isAvailable
+      // A logged-in member's own books (or Pass Along books they hold): a
+      // "My book" badge, and My page instead of Request / Waitlist.
+      const isMine = isMyBook(book);
+      const primaryAction = isMine
+        ? `<button data-book-action="mine" data-book-id="${safeId}" class="book-btn-secondary cursor-pointer">${escapeHtml(t("card_manage_mine"))}</button>`
+        : isAvailable
         ? `<button data-book-action="request" data-book-id="${safeId}" class="book-btn-primary${lockCls} cursor-pointer"${lockAttrs}>${lockIcon}${escapeHtml(t("action_request"))}</button>`
         : `<button data-book-action="request" data-book-id="${safeId}" class="book-btn-secondary${lockCls} cursor-pointer"${lockAttrs}>${lockIcon}${escapeHtml(t("action_waitlist"))}</button>`;
 
@@ -2093,7 +2422,7 @@ function renderBooks() {
       const isShared = String(book.id) === sharedBookId && Date.now() < sharedHighlightUntil;
 
       return `
-        <article data-book-card="${safeId}" class="book-card${isShared ? " is-shared" : ""}">
+        <article data-book-card="${safeId}" class="book-card${isShared ? " is-shared" : ""}${isMine ? " is-mine" : ""}">
           <div class="flex items-start gap-4">
             <div class="book-cover ${coverClass} select-none" data-cover-key="${escapeHtml(coverKey)}" aria-hidden="true">
               <span class="text-[7px] uppercase tracking-wider opacity-75 line-clamp-1">${escapeHtml(t(isPassAlong ? "filter_pass" : "filter_lend"))}</span>
@@ -2101,7 +2430,7 @@ function renderBooks() {
               ${coverImg}
             </div>
             <div class="min-w-0 flex-1">
-              ${stampHtml}
+              ${stampHtml}${isMine ? myBookBadge() : ""}
               <h3 class="book-title mt-2">${escapeHtml(book.title)}</h3>
               <p class="text-xs text-sepia mt-1">${escapeHtml(t("card_by"))} ${escapeHtml(book.author)}</p>
               <p class="text-xs mt-2.5 text-ink"><span class="status-dot" style="background:${dotColor}"></span>${escapeHtml(statusText)}</p>
@@ -2131,6 +2460,10 @@ function openRequestModal(bookId) {
   if (!book) return;
   if (!currentMember) {
     requireLogin(book.status === "Available" ? "login_reason_request" : "login_reason_waitlist", () => openRequestModal(bookId));
+    return;
+  }
+  if (isMyBook(book)) {
+    openMyPage("books");
     return;
   }
 
@@ -2266,7 +2599,16 @@ async function submitBookRequest(event) {
         {
           to_name: book.owner,
           to_email: ownerEmail,
-          email_intro: `${memberName} (${requesterMemberId}) just requested your book "${book.title}" on Book & Chai!`,
+          email_intro: wasAvailable
+            ? `${memberName} (${requesterMemberId}) just requested your book "${book.title}" on Book & Chai!`
+            : `${memberName} (${requesterMemberId}) joined the waitlist for your book "${book.title}" on Book & Chai.`,
+          ...mailExtras({
+            subject: wasAvailable ? `New request for "${book.title}"` : `Waitlist: ${memberName} is waiting for "${book.title}"`,
+            rows: [["Book", book.title], ["Requested by", `${memberName} (${requesterMemberId}) · ${contact}`], ["Handoff", handoff], ["Station / City", station]],
+            footer: wasAvailable
+              ? `Reply to this email to arrange the handoff with ${memberName}. It's also on your My page, where you can mark it as handed over.`
+              : `${memberName} will be emailed when the book is available again. You can see your waitlist on My page.`
+          }),
           book_title: book.title,
           owner_name: book.owner,
           owner_email: ownerEmail,
@@ -2292,7 +2634,16 @@ async function submitBookRequest(event) {
           {
             to_name: memberName,
             to_email: contact,
-            email_intro: `Your request for "${book.title}" has been sent to ${book.owner}. Here are your handoff details:`,
+            email_intro: wasAvailable
+              ? `Your request for "${book.title}" has been sent to ${book.owner}. Here are your handoff details:`
+              : `You're on the waitlist for "${book.title}". We'll email you when it's available again.`,
+            ...mailExtras({
+              subject: wasAvailable ? `Your request for "${book.title}"` : `You're on the waitlist for "${book.title}"`,
+              rows: [["Book", book.title], ["Shared by", book.owner], ["Handoff", handoff], ["Station / City", station]],
+              footer: wasAvailable
+                ? `Reply to this email to reach ${book.owner} directly and arrange the handoff.`
+                : `First come, first served: when it's back, tap Request now on your My page.`
+            }),
             book_title: book.title,
             owner_name: book.owner,
             owner_email: ownerEmail,
@@ -2992,6 +3343,82 @@ async function submitConfirmStatus(event) {
 // handover, the new holder's private record in one batch; then logs the
 // organizer's status confirmation.
 // Returns { ok: true, isCheckInFlag } or { ok: false, error, err }.
+// Extra values for the generic EmailJS template (subject, a details box and a
+// footer line), so each email can say its own thing. Values are escaped: the
+// template shows {{{details_html}}} as HTML.
+function mailExtras({ subject, rows, footer }) {
+  const box = rows
+    .filter(([, v]) => v)
+    .map(([k, v]) => `<div><strong>${escapeHtml(k)}:</strong> ${escapeHtml(String(v))}</div>`)
+    .join("");
+  return {
+    subject: `Book & Chai: ${subject}`,
+    details_html: box
+      ? `<div style="background-color:#FFFFFF;border:1px solid #E3DDD2;padding:14px 18px;margin-bottom:16px;font-family:system-ui,sans-serif;font-size:13px;line-height:1.7;">${box}</div>`
+      : "",
+    footer_note: footer
+  };
+}
+
+function siteUrl() {
+  return `${location.origin}${location.pathname}`.replace(/index\.html$/, "");
+}
+
+// The book is back on the shelf: email everyone on its waitlist (first come,
+// first served; they request it from My page). Best effort. The rules let
+// only the book's current owner or holder read its waitlist.
+async function notifyWaitlist(book, member, exclude = []) {
+  const templateId = EMAILJS_REQUEST_TEMPLATE_ID || EMAILJS_TEMPLATE_ID;
+  if (!db || !emailjs || !EMAILJS_PUBLIC_KEY || !EMAILJS_SERVICE_ID || !templateId) return 0;
+  let rows = [];
+  try {
+    const snap = await withTimeout(getDocs(query(dataCol("requests"), where("bookId", "==", String(book.id)), where("type", "==", "Waitlist"))));
+    snap.forEach((d) => rows.push(d.data()));
+  } catch (err) {
+    console.error("Waitlist read error:", err?.code, err?.message, err);
+    return 0;
+  }
+  const latest = new Map();
+  for (const r of rows) {
+    const prev = latest.get(r.requesterMemberId);
+    if (!prev || (Number(r.createdAt) || 0) > (Number(prev.createdAt) || 0)) latest.set(r.requesterMemberId, r);
+  }
+  let sent = 0;
+  for (const r of latest.values()) {
+    if (r.requesterMemberId === member.id || exclude.includes(r.requesterMemberId)) continue;
+    if (!String(r.requesterContact || "").includes("@")) continue;
+    try {
+      await emailjs.send(
+        EMAILJS_SERVICE_ID,
+        templateId,
+        {
+          to_name: r.requesterName || r.requesterMemberId,
+          to_email: r.requesterContact,
+          email_intro: `Good news: "${book.title}" is available again on Book & Chai. You were on its waitlist.`,
+          ...mailExtras({
+            subject: `"${book.title}" is available again`,
+            rows: [["Book", book.title], ["Shared by", book.owner], ["Your handoff choice", [r.handoff, r.station].filter(Boolean).join(" · ")]],
+            footer: `First come, first served: log in at ${siteUrl()} and tap "Request now" on My page.`
+          }),
+          book_title: book.title,
+          owner_name: book.owner,
+          owner_email: "",
+          requester_name: `${r.requesterName || ""} (${r.requesterMemberId})`,
+          requester_contact: r.requesterContact,
+          handoff_method: r.handoff || "",
+          station_or_city: r.station || "",
+          reply_to: CIRCLE_EMAIL || member.email
+        },
+        { publicKey: EMAILJS_PUBLIC_KEY }
+      );
+      sent++;
+    } catch (err) {
+      console.error("Waitlist email error:", err);
+    }
+  }
+  return sent;
+}
+
 async function applyStatusChange({ book, action, member, recipientEmail = "" }) {
   const isCheckInFlag = action === "flag-checkin";
   const isLendBook = book.tier !== "pass-along";
@@ -3023,6 +3450,7 @@ async function applyStatusChange({ book, action, member, recipientEmail = "" }) 
     }
   }
   const ownerAfter = handover ? member.id : contacts?.ownerMemberId || "";
+  let waitlistNotified = 0;
 
   const nowTs = Date.now();
   const confId = `${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
@@ -3078,6 +3506,9 @@ async function applyStatusChange({ book, action, member, recipientEmail = "" }) 
     } catch (err) {
       return failed(err, "Cloud status sync error:");
     }
+    const becameAvailable = updated.status === "Available" && book.status !== "Available";
+    // The Lend borrower who just returned it isn't waiting for it.
+    const returnedBy = isLendBook && book.status === "Borrowed" ? latestRequestFor(book.id)?.requesterMemberId : "";
     Object.assign(book, updated);
     renderBooks();
     renderMyPage();
@@ -3086,6 +3517,9 @@ async function applyStatusChange({ book, action, member, recipientEmail = "" }) 
       await withTimeout(setDoc(confRef, confirmation));
     } catch (err) {
       console.error("Cloud confirmation log error:", err?.code, err?.message, err);
+    }
+    if (becameAvailable) {
+      waitlistNotified = await notifyWaitlist(book, member, [returnedBy].filter(Boolean));
     }
   }
 
@@ -3108,7 +3542,7 @@ async function applyStatusChange({ book, action, member, recipientEmail = "" }) 
     }
   }
 
-  return { ok: true, isCheckInFlag };
+  return { ok: true, isCheckInFlag, waitlistNotified };
 }
 
 async function submitContactForm(event) {
@@ -3191,7 +3625,6 @@ window.submitInviteRequest = submitInviteRequest;
 window.copyIssuedId = copyIssuedId;
 window.useIssuedIdToAddBook = useIssuedIdToAddBook;
 window.loginWithIssuedId = loginWithIssuedId;
-window.closeLoginTicker = closeLoginTicker;
 window.onShelfAddClick = onShelfAddClick;
 window.submitNewBook = submitNewBook;
 window.openConfirmStatusModal = openConfirmStatusModal;
@@ -3218,6 +3651,7 @@ window.addEventListener("click", (e) => {
 });
 
 window.addEventListener("DOMContentLoaded", () => {
+  memberChecked = false;
   document.getElementById("share-add-another")?.addEventListener("click", hideSharePanel);
   document.getElementById("shelf-more-btn")?.addEventListener("click", showMoreBooks);
   // Refresh relative times ("5 minutes ago") once a minute.
@@ -3236,6 +3670,7 @@ window.addEventListener("DOMContentLoaded", () => {
     else if (btn.dataset.bookAction === "confirm") openConfirmStatusModal(btn.dataset.bookId);
     else if (btn.dataset.bookAction === "share") shareBookFromCard(btn.dataset.bookId);
     else if (btn.dataset.bookAction === "progress") openProgressModal(btn.dataset.bookId);
+    else if (btn.dataset.bookAction === "mine") openMyPage("books");
   });
   document.getElementById("my-page-modal")?.addEventListener("click", (e) => {
     const tabBtn = e.target.closest("[data-my-tab]");
@@ -3248,5 +3683,8 @@ window.addEventListener("DOMContentLoaded", () => {
   const yearEl = document.getElementById("footer-year");
   if (yearEl) yearEl.textContent = `© ${new Date().getFullYear()}`;
   setLanguage(currentLang);
-  initCloudSync();
+  initCloudSync().finally(() => {
+    memberChecked = true;
+    renderLoginTicker();
+  });
 });

@@ -579,7 +579,8 @@ import { emailKey } from "./emailKey";
               <div class="text-[11px] text-[#5f6577]">${esc(d.ownerEmail || "")}</div>
             </td>
             <td class="py-3 px-4 whitespace-nowrap">${esc(d.lastStatus || "—")}</td>
-            <td class="py-3 px-4 text-[#5f6577] whitespace-nowrap">${fmtDate(d.deletedAt)}</td>
+            <td class="py-3 px-4 text-[#5f6577] whitespace-nowrap">${fmtDate(d.deletedAt)}
+              <div class="text-[11px]">${d.deletedVia === "My page" ? "By the owner on My page" : esc(d.deletedVia || "")}</div></td>
           </tr>
         `).join("");
       } else if (activeTab === "deletedMembers") {

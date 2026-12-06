@@ -52,4 +52,14 @@ describe("bookProgress", () => {
     const p = bookProgress({ tier: "lend", status: "Available", createdAt: 1 }, [{ type: "checkin", at: 2 }]);
     expect(state(p)).toEqual(["now", "-", "-", "-"]);
   });
+
+  it("shows when the owner emailed the requester under Requested, for this round only", () => {
+    const ev = [{ type: "requested", at: 2 }, { type: "contacted", at: 3 }, { type: "confirmed", at: 4 }];
+    const p = bookProgress({ tier: "lend", status: "Requested", createdAt: 1 }, ev);
+    expect(state(p)).toEqual(["done", "now", "-", "-"]);
+    expect(p.steps[1].contactedAt).toBe(3);
+    // A new request starts without it.
+    const p2 = bookProgress({ tier: "lend", status: "Requested", createdAt: 1 }, [...ev, { type: "available", at: 5 }, { type: "requested", at: 6 }]);
+    expect(p2.steps[1].contactedAt).toBeUndefined();
+  });
 });

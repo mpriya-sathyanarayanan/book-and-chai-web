@@ -132,14 +132,24 @@ export const firestoreModule = {
         ops.push(() => write("update", ref.path, data));
         return batch;
       },
+      delete: (ref: Ref) => {
+        ops.push(() => {
+          const injected = fake.failWrite?.("delete", ref.path);
+          if (injected) throw injected;
+          fake.store.delete(ref.path);
+          fake.deletes.push(ref.path);
+        });
+        return batch;
+      },
       // All or nothing, like Firestore: a failing write leaves the store unchanged.
       commit: async () => {
-        const before = { store: new Map(fake.store), writes: fake.writes.length };
+        const before = { store: new Map(fake.store), writes: fake.writes.length, deletes: fake.deletes.length };
         try {
           ops.forEach((op) => op());
         } catch (err) {
           fake.store = before.store;
           fake.writes.length = before.writes;
+          fake.deletes.length = before.deletes;
           throw err;
         }
         notifyAll();

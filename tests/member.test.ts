@@ -532,14 +532,257 @@ describe("Login required for member actions", () => {
     expect((document.getElementById("login-email") as HTMLInputElement).value).toBe("kenji@example.com");
   });
 
-  it("shows the running login reminder only to logged-out visitors, and it can be closed", async () => {
+  it("shows the running login reminder to every logged-out visitor, with no close button", async () => {
     expect(isHidden("login-ticker")).toBe(false);
+    expect(document.querySelector("#login-ticker .login-ticker-close")).toBeNull();
+    expect((window as any).closeLoginTicker).toBeUndefined();
     await logIn(PRIYA);
     expect(isHidden("login-ticker")).toBe(true);
     await (window as any).logoutMember();
     expect(isHidden("login-ticker")).toBe(false);
-    (window as any).closeLoginTicker();
+  });
+
+  it("never shows the login reminder to a member who comes back logged in, even while the page loads", async () => {
+    putDoc(SESSION, { memberId: VARUN.id, email: VARUN.email, verifiedAt: Date.now() - 86400000 });
+    document.dispatchEvent(new Event("DOMContentLoaded", { bubbles: true }));
+    // Before the saved login has been checked: still hidden.
     expect(isHidden("login-ticker")).toBe(true);
-    sessionStorage.clear();
+    await settle();
+    expect(text("member-nav-label")).toBe("My page");
+    expect(isHidden("login-ticker")).toBe(true);
+  });
+});
+
+describe("My own books", () => {
+  beforeEach(loadSite);
+  const card = (id: string) => document.querySelector(`[data-book-card="${id}"]`) as HTMLElement;
+
+  it("marks my books on the shelf and offers My page instead of Request", async () => {
+    // Logged out: no badge.
+    expect(card("lend-1").classList.contains("is-mine")).toBe(false);
+    await logIn(PRIYA);
+    (window as any).closeModal("my-page-modal");
+
+    expect(card("lend-1").classList.contains("is-mine")).toBe(true);
+    expect(card("lend-1").querySelector(".my-book-badge")?.textContent).toBe("My book");
+    expect(card("lend-1").querySelector('[data-book-action="request"]')).toBeNull();
+    // Someone else's book: no badge, Request as usual.
+    expect(card("pass-1").classList.contains("is-mine")).toBe(false);
+    expect(card("pass-1").querySelector('[data-book-action="request"]')).not.toBeNull();
+
+    click(card("lend-1").querySelector('[data-book-action="mine"]'));
+    expect(isHidden("my-page-modal")).toBe(false);
+    expect(document.querySelector('[data-my-tab="books"]')?.classList.contains("is-active")).toBe(true);
+
+    await (window as any).logoutMember();
+    expect(card("lend-1").classList.contains("is-mine")).toBe(false);
+  });
+
+  it("deletes my Available book after confirming, with its contacts, history and a log entry", async () => {
+    putDoc(pathOf("books", "lend-1") + "/events/e1", { type: "listed", at: 1 });
+    await logIn(PRIYA);
+    tab("books");
+    click(document.querySelector('[data-my-action="delete"][data-book-id="lend-1"]'));
+    expect(panel()).toContain("Delete “The Psychology of Money” from the shelf? This can't be undone.");
+    // Cancel keeps it.
+    click(document.querySelector('[data-my-action="delete-cancel"]'));
+    expect(panel()).not.toContain("can't be undone");
+    expect(fake.deletes).toEqual([]);
+
+    click(document.querySelector('[data-my-action="delete"][data-book-id="lend-1"]'));
+    click(document.querySelector('[data-my-action="delete-yes"]'));
+    await settle();
+
+    expect(fake.store.has(pathOf("books", "lend-1"))).toBe(false);
+    expect(fake.store.has(pathOf("book_contacts", "lend-1"))).toBe(false);
+    expect(fake.store.has(pathOf("books", "lend-1") + "/events/e1")).toBe(false);
+    expect(fake.store.get(pathOf("deletions", "lend-1_owner"))).toMatchObject({
+      bookId: "lend-1", title: "The Psychology of Money", ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email,
+      deletedVia: "My page", deletedBy: PRIYA.id, lastStatus: "Available"
+    });
+    expect(text("toast-container")).toContain("is no longer on the shelf");
+    expect(card("lend-1")).toBeNull();
+    expect(panel()).toContain("You haven't listed any books yet.");
+    // Varun's book is untouched.
+    expect(fake.store.has(pathOf("books", "pass-1"))).toBe(true);
+  });
+
+  it("offers Delete only while the book is Available", async () => {
+    seedRequest();
+    await logIn(PRIYA);
+    tab("books");
+    expect(document.querySelector('[data-my-action="delete"]')).toBeNull();
+    expect(panel()).toContain("You can delete this book once it's back and Available.");
+  });
+
+  it("keeps the book when the delete is refused", async () => {
+    await logIn(PRIYA);
+    tab("books");
+    fake.failWrite = (op, path) => (op === "delete" && path.includes("/books/") ? Object.assign(new Error("denied"), { code: "permission-denied" }) : null);
+    click(document.querySelector('[data-my-action="delete"][data-book-id="lend-1"]'));
+    click(document.querySelector('[data-my-action="delete-yes"]'));
+    await settle();
+
+    expect(fake.store.has(pathOf("books", "lend-1"))).toBe(true);
+    expect(fake.store.has(pathOf("deletions", "lend-1_owner"))).toBe(false);
+    expect(text("toast-container")).toContain("Couldn't delete");
+  });
+});
+
+describe("Waitlist count and actionable notifications", () => {
+  beforeEach(loadSite);
+  const btn = (action: string) => document.querySelector(`[data-my-action="${action}"]`) as HTMLElement | null;
+  const eventsOf = (id: string) => [...fake.store.entries()].filter(([p]) => p.startsWith(pathOf("books", id) + "/events/")).map(([, d]) => d.type);
+
+  it("shows how many members are waiting for each of my books", async () => {
+    putDoc(pathOf("requests", "w1"), { bookId: "lend-1", bookTitle: "The Psychology of Money", ownerMemberId: PRIYA.id, requesterMemberId: "BC-AIKO-003", requesterName: "Aiko", requesterContact: "aiko@example.com", type: "Waitlist", createdAt: Date.now() - 5000 });
+    putDoc(pathOf("requests", "w2"), { bookId: "lend-1", bookTitle: "The Psychology of Money", ownerMemberId: PRIYA.id, requesterMemberId: "BC-KENJ-004", requesterName: "Kenji", requesterContact: "kenji@example.com", type: "Waitlist", createdAt: Date.now() - 4000 });
+    // Varun waited, then requested it: no longer waiting.
+    putDoc(pathOf("requests", "w3"), { bookId: "lend-1", bookTitle: "The Psychology of Money", ownerMemberId: PRIYA.id, requesterMemberId: VARUN.id, requesterName: "Varun", requesterContact: VARUN.email, type: "Waitlist", createdAt: Date.now() - 9000 });
+    seedRequest();
+    await logIn(PRIYA);
+    tab("books");
+    const chip = document.querySelector('[data-my-book="lend-1"] .my-waitlist') as HTMLElement;
+    expect(chip.textContent).toBe("Waitlist: 2");
+    expect(chip.getAttribute("title")).toBe("Aiko, Kenji");
+  });
+
+  it("shows Waitlist: 0 when nobody is waiting", async () => {
+    await logIn(PRIYA);
+    tab("books");
+    expect(document.querySelector('[data-my-book="lend-1"] .my-waitlist')?.textContent).toBe("Waitlist: 0");
+  });
+
+  it("request: Email the requester, confirm it was sent, then asks whether it was handed over", async () => {
+    seedRequest();
+    await logIn(PRIYA);
+    tab("notifications");
+    const email = btn("email") as HTMLAnchorElement;
+    expect(email.textContent).toContain("Email Varun");
+    expect(email.getAttribute("href")).toMatch(/^mailto:varun%40example\.com\?subject=/);
+    expect(decodeURIComponent(email.getAttribute("href")!)).toContain("Thanks for requesting “The Psychology of Money”");
+    // The requester's email isn't on any public record.
+    expect(JSON.stringify(fake.store.get(pathOf("books", "lend-1")))).not.toContain(VARUN.email);
+
+    email.addEventListener("click", (e) => e.preventDefault()); // no real navigation in tests
+    click(email);
+    await settle();
+    expect(panel()).toContain("Did you send the email to Varun?");
+    click(btn("email-not-yet"));
+    await settle();
+    expect(btn("email")).not.toBeNull();
+
+    click(btn("email"));
+    await settle();
+    click(btn("email-sent"));
+    await settle();
+    expect(eventsOf("lend-1")).toContain("contacted");
+    expect(panel()).toContain("You emailed Varun");
+    expect(panel()).toContain("Did you hand over “The Psychology of Money” to Varun?");
+    // Progress on My books shows it.
+    tab("books");
+    expect(panel()).toContain("Emailed");
+
+    // Answer the follow-up: Handed over updates the book and its history.
+    tab("notifications");
+    click(btn("handed-over"));
+    await settle();
+    expect(fake.store.get(pathOf("books", "lend-1"))?.status).toBe("Borrowed");
+    expect(eventsOf("lend-1")).toContain("handed_over");
+    expect(panel()).not.toContain("Did you hand over");
+  });
+
+  it("status check: the owner confirms it is still available", async () => {
+    putDoc(pathOf("confirmations", "c1"), { bookId: "lend-1", bookTitle: "The Psychology of Money", actionType: "checkin_flag", memberId: VARUN.id, ownerMemberId: PRIYA.id, confirmedAt: Date.now() - 1000 });
+    await logIn(PRIYA);
+    tab("notifications");
+    expect(panel()).toContain("It shows as Available now. Is that right?");
+    click(btn("confirm-still"));
+    await settle();
+    expect(eventsOf("lend-1")).toContain("confirmed");
+    expect(fake.store.get(pathOf("books", "lend-1"))?.status).toBe("Available");
+    expect(panel()).toContain("Confirmed: Available");
+    expect(btn("confirm-still")).toBeNull();
+  });
+
+  it("status check on a requested book: Request fell through makes it available", async () => {
+    seedRequest();
+    putDoc(pathOf("confirmations", "c1"), { bookId: "lend-1", bookTitle: "The Psychology of Money", actionType: "checkin_flag", memberId: VARUN.id, ownerMemberId: PRIYA.id, confirmedAt: Date.now() });
+    await logIn(PRIYA);
+    tab("notifications");
+    const item = [...document.querySelectorAll(".my-notifs li")].find((li) => li.textContent?.includes("check the status")) as HTMLElement;
+    click(item.querySelector('[data-my-action="fell-through"]'));
+    await settle();
+    expect(fake.store.get(pathOf("books", "lend-1"))?.status).toBe("Available");
+    expect(eventsOf("lend-1")).toContain("available");
+  });
+});
+
+describe("Waitlist: the book is available again", () => {
+  beforeEach(loadSite);
+  const AIKO = { id: "BC-AIKO-003", name: "Aiko", email: "aiko@example.com" };
+  const notifItems = () => [...document.querySelectorAll(".my-notifs li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim() || "");
+
+  /** Priya's Lend book is out with Varun; Aiko and Kenji are waiting. */
+  function seedBorrowedWithWaitlist() {
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Borrowed", lastEvent: "borrowed", lastEventAt: Date.now() - 50000 });
+    const base = { bookId: "lend-1", bookTitle: "The Psychology of Money", tier: "lend", owner: PRIYA.name, ownerMemberId: PRIYA.id, handoff: "Local Station Handoff (Free)", station: "Shibuya" };
+    putDoc(pathOf("requests", "r1"), { ...base, requesterMemberId: VARUN.id, requesterName: VARUN.name, requesterContact: VARUN.email, type: "Request", createdAt: Date.now() - 90000 });
+    putDoc(pathOf("requests", "w1"), { ...base, requesterMemberId: AIKO.id, requesterName: AIKO.name, requesterContact: AIKO.email, type: "Waitlist", createdAt: Date.now() - 40000 });
+    putDoc(pathOf("requests", "w2"), { ...base, requesterMemberId: "BC-KENJ-004", requesterName: "Kenji", requesterContact: "kenji@example.com", type: "Waitlist", createdAt: Date.now() - 30000 });
+    // Varun also once joined the waitlist; he's the borrower now, so no email for him.
+    putDoc(pathOf("requests", "w0"), { ...base, requesterMemberId: VARUN.id, requesterName: VARUN.name, requesterContact: VARUN.email, type: "Waitlist", createdAt: Date.now() - 95000 });
+  }
+
+  it("emails everyone on the waitlist when the owner marks it returned", async () => {
+    seedBorrowedWithWaitlist();
+    await logIn(PRIYA);
+    tab("books");
+    fake.emails = [];
+    click(document.querySelector('[data-my-action="returned"]'));
+    await settle();
+
+    expect(fake.store.get(pathOf("books", "lend-1"))?.status).toBe("Available");
+    expect(fake.emails.map((e) => e.params.to_email).sort()).toEqual([AIKO.email, "kenji@example.com"]);
+    expect(String(fake.emails[0].params.email_intro)).toContain("is available again");
+    expect(text("toast-container")).toContain("We emailed 2 member(s) on the waitlist.");
+    // Generic template values: its own subject, an escaped details box and a footer.
+    const aiko = fake.emails.find((e) => e.params.to_email === AIKO.email)!;
+    expect(aiko.params.subject).toBe('Book & Chai: "The Psychology of Money" is available again');
+    expect(String(aiko.params.details_html)).toContain("<strong>Book:</strong> The Psychology of Money");
+    expect(String(aiko.params.details_html)).toContain("Local Station Handoff (Free) · Shibuya");
+    expect(String(aiko.params.footer_note)).toContain("Request now");
+  });
+
+  it("shows people on the waitlist Request now on My page, then their request", async () => {
+    seedBorrowedWithWaitlist();
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Available", lastEvent: "available", lastEventAt: Date.now() - 1000 });
+    // Aiko's own view: her waitlist entry carries her ID as requester.
+    putDoc(pathOf("member_directory", AIKO.id), { memberId: AIKO.id, name: AIKO.name, emailHash: await (await import("../src/emailKey")).emailKey(AIKO.email), createdAt: 1 });
+    await logIn(AIKO);
+    tab("notifications");
+    expect(notifItems()[0]).toContain("“The Psychology of Money” is available again. You were on the waitlist");
+    click(document.querySelector('[data-my-action="request-now"]'));
+    await settle();
+    expect(isHidden("my-page-modal")).toBe(true);
+    expect(isHidden("request-modal")).toBe(false);
+    expect(text("req-modal-title")).toBe("The Psychology of Money");
+  });
+
+  it("tells people on the waitlist when someone else requested it first, and never 'handed over'", async () => {
+    seedBorrowedWithWaitlist();
+    putDoc(pathOf("member_directory", AIKO.id), { memberId: AIKO.id, name: AIKO.name, emailHash: await (await import("../src/emailKey")).emailKey(AIKO.email), createdAt: 1 });
+    await logIn(AIKO);
+    tab("notifications");
+    // Borrowed by Varun since before Aiko joined: just her own waitlist entry.
+    expect(notifItems().join(" | ")).not.toContain("handed over");
+    // Handed over to Varun after she joined: still not news for Aiko.
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), lastEvent: "borrowed", lastEventAt: Date.now() });
+    tab("notifications");
+    expect(notifItems().join(" | ")).not.toContain("handed over");
+    // Back, then requested by someone else first.
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Requested", lastEvent: "requested", lastEventAt: Date.now() + 10 });
+    tab("notifications");
+    expect(notifItems()[0]).toContain("Another member requested “The Psychology of Money” first. You're still on the waitlist.");
   });
 });
