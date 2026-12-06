@@ -786,3 +786,18 @@ describe("Waitlist: the book is available again", () => {
     expect(notifItems()[0]).toContain("Another member requested “The Psychology of Money” first. You're still on the waitlist.");
   });
 });
+
+describe("Login bar", () => {
+  beforeEach(loadSite);
+  it("says Already a member? as a link that opens the login screen", () => {
+    const link = document.querySelector("#login-ticker .login-ticker-link") as HTMLElement;
+    expect(link.textContent).toBe("Already a member?");
+    expect(document.querySelector("#login-ticker .login-ticker-text")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "Already a member? Log in to add, request and waitlist books, and track them on My page."
+    );
+    (window as any).closeModal("login-modal");
+    (window as any).onMemberNavClick(); // what the link's onclick calls
+    expect(isHidden("login-modal")).toBe(false);
+    expect(link.getAttribute("onclick")).toContain("onMemberNavClick()");
+  });
+});
