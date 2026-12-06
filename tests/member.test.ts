@@ -469,6 +469,24 @@ describe("Login required for member actions", () => {
     expect(cardBtn("request").classList.contains("is-locked")).toBe(false);
   });
 
+  it("the bookshelf's + Add Book looks disabled while logged out; tapping it shows the popup, then the form", async () => {
+    const btn = document.getElementById("shelf-add-btn")!;
+    expect(btn.classList.contains("is-locked")).toBe(true);
+    expect(btn.dataset.tip).toBe("Log in to add a book");
+    // The old inline hint above the books is gone (the bottom bar covers it).
+    expect(document.body.textContent).not.toContain("Log in to request books, join a waitlist or confirm a status.");
+
+    (window as any).onShelfAddClick(btn);
+    expect(document.getElementById("lock-pop")?.textContent).toContain("Please log in to add a book.");
+    expect(isHidden("add-book-modal")).toBe(true);
+    click(document.querySelector("#lock-pop button"));
+    await logIn(PRIYA);
+
+    expect(isHidden("add-book-modal")).toBe(false);
+    expect(btn.classList.contains("is-locked")).toBe(false);
+    expect(btn.dataset.tip).toBeUndefined();
+  });
+
   it("Confirm Status asks to log in first too", async () => {
     click(cardBtn("confirm"));
     expect(document.getElementById("lock-pop")?.textContent).toContain("confirm a book's status");

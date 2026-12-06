@@ -191,7 +191,10 @@
           <p data-i18n="shelf_eyebrow" class="eyebrow">Live Catalog</p>
           <h2 data-i18n="shelf_title" class="section-title">Community Bookshelf</h2>
         </div>
-        <button onclick="openModal('add-book-modal')" data-i18n="shelf_add_btn" class="btn btn-primary self-start sm:self-auto cursor-pointer">+ Add Book</button>
+        <button id="shelf-add-btn" type="button" onclick="onShelfAddClick(this)" class="shelf-add btn btn-primary self-start sm:self-auto cursor-pointer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lock-icon guest-only" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          <span data-i18n="shelf_add_btn">+ Add Book</span>
+        </button>
       </div>
 
       <!-- Filter Controls -->
@@ -220,11 +223,6 @@
         <p class="text-sm text-ink leading-relaxed"><span id="shared-banner-text"></span></p>
         <button type="button" onclick="openModal('invite-modal')" data-i18n="share_banner_join" class="guest-only link-quiet mt-2 text-sm font-semibold text-terracotta cursor-pointer">Join the Circle →</button>
       </div>
-      <p class="guest-only mt-5 text-xs text-sepia flex items-center gap-1.5">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-        <span data-i18n="shelf_login_hint">Log in to request books, join a waitlist or confirm a status.</span>
-        <button type="button" onclick="onMemberNavClick()" data-i18n="nav_login" class="text-link whitespace-nowrap shrink-0 cursor-pointer">Log in</button>
-      </p>
       <div id="books-list"></div>
       <div id="shelf-more" class="hidden mt-8 text-center">
         <button type="button" id="shelf-more-btn" class="btn btn-outline cursor-pointer">Show more</button>
