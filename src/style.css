@@ -518,3 +518,5 @@ body.is-member .hero-add { background: var(--bc-green); color: #fff; border-colo
 .login-ticker-close:hover { color: #fff; background: rgba(255, 255, 255, .12); }
 body:not(.is-member) #toast-container { bottom: 3.5rem; }
 body:not(.is-member) .site-footer, body:not(.is-member) footer { padding-bottom: 3.5rem; }
+.shelf-add { display: inline-flex; align-items: center; gap: .4rem; }
+.shelf-add .lock-icon { width: .9rem; height: .9rem; }

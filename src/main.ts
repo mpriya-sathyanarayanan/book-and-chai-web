@@ -428,12 +428,13 @@ function renderLoginReason() {
 
 // Tapping a disabled (logged-out) action on a book card: a small popup by
 // the button explains why, with a Log in button that continues the action.
-function showLockPopover(btn) {
+function showLockPopover(btn, reasonKey = "", continueWith = null) {
   hideLockPopover();
   const action = btn.dataset.bookAction;
   const bookId = btn.dataset.bookId;
   const book = bookById(bookId);
-  const reasonKey = action === "confirm" ? "login_reason_confirm" : book?.status === "Available" ? "login_reason_request" : "login_reason_waitlist";
+  reasonKey ||= action === "confirm" ? "login_reason_confirm" : book?.status === "Available" ? "login_reason_request" : "login_reason_waitlist";
+  continueWith ||= () => (action === "confirm" ? openConfirmStatusModal(bookId) : openRequestModal(bookId));
   const pop = document.createElement("div");
   pop.id = "lock-pop";
   pop.className = "lock-pop";
@@ -444,7 +445,7 @@ function showLockPopover(btn) {
   loginBtn.textContent = t("nav_login");
   loginBtn.addEventListener("click", () => {
     hideLockPopover();
-    requireLogin(reasonKey, () => (action === "confirm" ? openConfirmStatusModal(bookId) : openRequestModal(bookId)));
+    requireLogin(reasonKey, continueWith);
   });
   document.body.appendChild(pop);
   const r = btn.getBoundingClientRect();
@@ -471,6 +472,26 @@ function hideLockPopover() {
   if (lockScroll) window.removeEventListener("scroll", lockScroll);
   lockScroll = null;
   document.removeEventListener("click", onLockOutside, true);
+}
+
+// Bookshelf "+ Add Book": looks disabled while logged out (tap = popup).
+function onShelfAddClick(btn) {
+  if (currentMember) openModal("add-book-modal");
+  else showLockPopover(btn, "login_reason_add", () => openModal("add-book-modal"));
+}
+
+function renderShelfAddBtn() {
+  const btn = document.getElementById("shelf-add-btn");
+  if (!btn) return;
+  const locked = !currentMember;
+  btn.classList.toggle("is-locked", locked);
+  if (locked) {
+    btn.setAttribute("aria-disabled", "true");
+    btn.dataset.tip = t("login_tip_add");
+  } else {
+    btn.removeAttribute("aria-disabled");
+    delete btn.dataset.tip;
+  }
 }
 
 // The scrolling reminder at the bottom for visitors who aren't logged in.
@@ -567,6 +588,7 @@ function renderMemberNav() {
   const count = currentMember ? newNotificationCount() : 0;
   document.body.classList.toggle("is-member", Boolean(currentMember));
   renderLoginTicker();
+  renderShelfAddBtn();
   for (const id of ["member-nav-label"]) {
     const el = document.getElementById(id);
     if (el) el.textContent = label;
@@ -990,13 +1012,13 @@ const I18N = {
   en: {
     nav_login: "Log in",
     login_to_use: "Log in to use this",
+    login_tip_add: "Log in to add a book",
     login_ticker: "Members: log in to add books, request a book, join a waitlist and see My page.",
     login_reason_add: "Please log in to add a book.",
     login_reason_request: "Please log in to request this book.",
     login_reason_waitlist: "Please log in to join the waitlist.",
     login_reason_confirm: "Please log in to confirm a book's status.",
     inv_btn_login: "Log in with this ID →",
-    shelf_login_hint: "Log in to request books, join a waitlist or confirm a status.",
     nav_my_page: "My page",
     nav_logout: "Log out",
     login_eyebrow: "Members",
@@ -1304,13 +1326,13 @@ const I18N = {
   ja: {
     nav_login: "ログイン",
     login_to_use: "ログインすると使えます",
+    login_tip_add: "ログインして本を登録",
     login_ticker: "メンバーの方へ：ログインすると、本の登録・リクエスト・順番待ち・マイページが使えます。",
     login_reason_add: "本を登録するにはログインしてください。",
     login_reason_request: "この本をリクエストするにはログインしてください。",
     login_reason_waitlist: "順番待ちに登録するにはログインしてください。",
     login_reason_confirm: "ステータスを更新するにはログインしてください。",
     inv_btn_login: "このIDでログイン →",
-    shelf_login_hint: "本のリクエスト・順番待ち・ステータス更新にはログインが必要です。",
     nav_my_page: "マイページ",
     nav_logout: "ログアウト",
     login_eyebrow: "メンバー",
@@ -3170,6 +3192,7 @@ window.copyIssuedId = copyIssuedId;
 window.useIssuedIdToAddBook = useIssuedIdToAddBook;
 window.loginWithIssuedId = loginWithIssuedId;
 window.closeLoginTicker = closeLoginTicker;
+window.onShelfAddClick = onShelfAddClick;
 window.submitNewBook = submitNewBook;
 window.openConfirmStatusModal = openConfirmStatusModal;
 window.toggleRecipientEmailField = toggleRecipientEmailField;
