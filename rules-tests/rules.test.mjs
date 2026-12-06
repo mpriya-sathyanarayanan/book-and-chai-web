@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, updateDoc, writeBatch, serverTimestamp, deleteField, collection, getDocs } from "firebase/firestore";
+import { doc, getDoc, setDoc, updateDoc, writeBatch, serverTimestamp, deleteField, collection, getDocs, query, where, Timestamp } from "firebase/firestore";
 import { describe, it, beforeAll, beforeEach, afterAll } from "vitest";
 
 const D = "artifacts/book-and-chai-japan/public/data";
@@ -130,5 +130,132 @@ describe("requests and confirmations still work", () => {
   it("request create", async () => {
     const v = as("v");
     await assertSucceeds(setDoc(doc(v, D, "requests", "r1"), { bookId: "lend-1", bookTitle: "T", tier: "lend", owner: "Priya", ownerEmail: PRIYA.email, requesterMemberId: VARUN.id, requesterName: "Varun", requesterContact: VARUN.email, handoff: "h", station: "s", type: "Request", requestEmailSent: true, requestEmailError: "", formspreeLogged: false, createdAt: 1 }));
+  });
+});
+
+const reqData = (over = {}) => ({ bookId: "lend-1", bookTitle: "T", tier: "lend", owner: "Priya", ownerEmail: PRIYA.email, ownerMemberId: PRIYA.id, requesterMemberId: VARUN.id, requesterName: "Varun", requesterContact: VARUN.email, handoff: "h", station: "s", type: "Request", requestEmailSent: true, requestEmailError: "", formspreeLogged: false, createdAt: 1, ...over });
+const confData = (over = {}) => ({ bookId: "lend-1", bookTitle: "T", tier: "lend", actionType: "flag-checkin", followUpRequired: true, followUpNote: "", newStatus: "Available", verifiedByEmail: VARUN.email, memberId: VARUN.id, ownerMemberId: PRIYA.id, recipientEmail: "", confirmedAt: 1, ...over });
+const ev = (db, bookId, id) => doc(db, D, "books", bookId, "events", id);
+
+describe("member login sessions", () => {
+  it("expire after 30 days", async () => {
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), D, "member_sessions", "old"), { memberId: VARUN.id, email: VARUN.email, verifiedAt: Timestamp.fromMillis(Date.now() - 31 * 86400000) }));
+    await assertFails(getDoc(doc(as("old"), D, "book_contacts", "lend-1")));
+    await login(as("old"), "old", VARUN);
+    await assertSucceeds(getDoc(doc(as("old"), D, "book_contacts", "lend-1")));
+  });
+  it("can be deleted by the member (log out)", async () => {
+    const { deleteDoc } = await import("firebase/firestore");
+    await login(as("u1"), "u1", PRIYA);
+    await assertSucceeds(deleteDoc(doc(as("u1"), D, "member_sessions", "u1")));
+  });
+});
+
+describe("My page reads", () => {
+  it("lists only my own book records", async () => {
+    const p = as("p"); await login(p, "p", PRIYA);
+    await assertSucceeds(getDocs(query(collection(p, D, "book_contacts"), where("ownerMemberId", "==", PRIYA.id))));
+    await assertFails(getDocs(query(collection(p, D, "book_contacts"), where("ownerMemberId", "==", VARUN.id))));
+    await assertFails(getDocs(collection(p, D, "book_contacts")));
+    await assertFails(getDocs(query(collection(as("anon"), D, "book_contacts"), where("ownerMemberId", "==", PRIYA.id))));
+  });
+  it("requests: the owner sees requests for their books, the requester their own, nobody else", async () => {
+    await assertSucceeds(setDoc(doc(as("v0"), D, "requests", "r1"), reqData()));
+    const p = as("p"); await login(p, "p", PRIYA);
+    const v = as("v"); await login(v, "v", VARUN);
+    await assertSucceeds(getDocs(query(collection(p, D, "requests"), where("ownerMemberId", "==", PRIYA.id))));
+    await assertSucceeds(getDoc(doc(p, D, "requests", "r1")));
+    await assertSucceeds(getDocs(query(collection(v, D, "requests"), where("requesterMemberId", "==", VARUN.id))));
+    await assertFails(getDocs(query(collection(v, D, "requests"), where("ownerMemberId", "==", PRIYA.id))));
+    await assertFails(getDocs(collection(p, D, "requests")));
+    await assertFails(getDocs(query(collection(as("anon"), D, "requests"), where("ownerMemberId", "==", PRIYA.id))));
+  });
+  it("requests must name the book's real owner", async () => {
+    await assertFails(setDoc(doc(as("v0"), D, "requests", "r2"), reqData({ ownerMemberId: VARUN.id })));
+    const { ownerMemberId, ...legacy } = reqData();
+    await assertSucceeds(setDoc(doc(as("v0"), D, "requests", "r3"), legacy));
+  });
+  it("confirmations: the owner sees those for their books", async () => {
+    await assertSucceeds(setDoc(doc(as("v0"), D, "confirmations", "c1"), confData()));
+    await assertFails(setDoc(doc(as("v0"), D, "confirmations", "c2"), confData({ ownerMemberId: VARUN.id })));
+    const p = as("p"); await login(p, "p", PRIYA);
+    await assertSucceeds(getDocs(query(collection(p, D, "confirmations"), where("ownerMemberId", "==", PRIYA.id))));
+    await assertFails(getDocs(collection(p, D, "confirmations")));
+  });
+});
+
+describe("book history (events)", () => {
+  it("is public to read", async () => {
+    await env.withSecurityRulesDisabled((c) => setDoc(ev(c.firestore(), "lend-1", "e0"), { type: "listed", at: Timestamp.now() }));
+    await assertSucceeds(getDocs(collection(env.unauthenticatedContext().firestore(), D, "books", "lend-1", "events")));
+  });
+  it("a step must come with the matching book change", async () => {
+    const v = as("v"); await login(v, "v", VARUN);
+    await assertFails(setDoc(ev(v, "lend-1", "e1"), { type: "requested", at: serverTimestamp() }));
+    let b = writeBatch(v);
+    b.update(doc(v, D, "books", "lend-1"), { status: "Requested", lastEvent: "requested", lastEventAt: serverTimestamp() });
+    b.set(ev(v, "lend-1", "e1"), { type: "requested", at: serverTimestamp() });
+    await assertSucceeds(b.commit());
+    // wrong type for the change
+    b = writeBatch(v);
+    b.update(doc(v, D, "books", "lend-1"), { lastEvent: "waitlisted", lastEventAt: serverTimestamp() });
+    b.set(ev(v, "lend-1", "e2"), { type: "handed_over", at: serverTimestamp() });
+    await assertFails(b.commit());
+    // extra fields (names, emails) are refused
+    b = writeBatch(v);
+    b.update(doc(v, D, "books", "lend-1"), { lastEvent: "waitlisted", lastEventAt: serverTimestamp() });
+    b.set(ev(v, "lend-1", "e3"), { type: "waitlisted", at: serverTimestamp(), who: VARUN.email });
+    await assertFails(b.commit());
+    // owner hands over, then marks returned
+    const p = as("p"); await login(p, "p", PRIYA);
+    b = writeBatch(p);
+    b.update(doc(p, D, "books", "lend-1"), { status: "Borrowed", lastEvent: "borrowed", lastEventAt: serverTimestamp() });
+    b.set(ev(p, "lend-1", "e4"), { type: "handed_over", at: serverTimestamp() });
+    await assertSucceeds(b.commit());
+    b = writeBatch(p);
+    b.update(doc(p, D, "books", "lend-1"), { status: "Available", lastEvent: "available", lastEventAt: serverTimestamp() });
+    b.set(ev(p, "lend-1", "e5"), { type: "passed_along", at: serverTimestamp() });
+    await assertFails(b.commit()); // Lend books are returned, not passed along
+    b = writeBatch(p);
+    b.update(doc(p, D, "books", "lend-1"), { status: "Available", lastEvent: "available", lastEventAt: serverTimestamp() });
+    b.set(ev(p, "lend-1", "e5"), { type: "returned", at: serverTimestamp() });
+    await assertSucceeds(b.commit());
+  });
+  it("listing writes the first step with the book", async () => {
+    const p = as("p"); await login(p, "p", PRIYA);
+    const b = writeBatch(p);
+    b.set(doc(p, D, "books", "n1"), { id: "n1", title: "T", author: "A", tier: "lend", genre: "g", city: "Tokyo", owner: "Priya", status: "Available", coverBg: "x", note: "n", createdAt: 1, lastEvent: "listed", lastEventAt: serverTimestamp() });
+    b.set(doc(p, D, "book_contacts", "n1"), { ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email, updatedAt: 1 });
+    b.set(ev(p, "n1", "e1"), { type: "listed", at: serverTimestamp() });
+    await assertSucceeds(b.commit());
+  });
+  it("a check-in step needs its status confirmation in the same batch", async () => {
+    const v = as("v"); await login(v, "v", VARUN);
+    await assertFails(setDoc(ev(v, "lend-1", "c9"), { type: "checkin", at: serverTimestamp() }));
+    const b = writeBatch(v);
+    b.set(doc(v, D, "confirmations", "c9"), confData());
+    b.set(ev(v, "lend-1", "c9"), { type: "checkin", at: serverTimestamp() });
+    await assertSucceeds(b.commit());
+    // and only for that book
+    const b2 = writeBatch(v);
+    b2.set(doc(v, D, "confirmations", "c10"), confData());
+    b2.set(ev(v, "pass-1", "c10"), { type: "checkin", at: serverTimestamp() });
+    await assertFails(b2.commit());
+  });
+  it("visitors without a session can't write history", async () => {
+    const a = as("anon");
+    await assertFails(setDoc(ev(a, "lend-1", "x"), { type: "listed", at: serverTimestamp() }));
+  });
+});
+
+describe("organizer's member account", () => {
+  const ORG = { id: "BC-BOOK-003", email: "bookandchai.circle@gmail.com" };
+  it("joins like any member and logs in with the circle email", async () => {
+    const o = as("org");
+    await assertSucceeds(setDoc(doc(o, D, "member_directory", ORG.id), { memberId: ORG.id, emailHash: h(ORG.email), name: "Book & Chai", createdAt: 1 }));
+    await assertFails(login(o, "org", ORG, PRIYA.email));
+    await assertSucceeds(login(o, "org", ORG));
+    await assertSucceeds(getDocs(query(collection(o, D, "book_contacts"), where("ownerMemberId", "==", ORG.id))));
+    await assertSucceeds(getDocs(query(collection(o, D, "requests"), where("ownerMemberId", "==", ORG.id))));
   });
 });

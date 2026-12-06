@@ -20,7 +20,8 @@ describe("Add Book form (submitNewBook)", () => {
     fill(validBook);
     await submit("submitNewBook", FORM);
 
-    expect(collectionsWritten()).toEqual(["book_contacts", "books"]);
+    expect(collectionsWritten()).toEqual(["book_contacts", "books", "events"]);
+    expect(writesTo("events")[0].data).toMatchObject({ type: "listed" });
     expect(writesTo("members")).toHaveLength(0);
     expect(writesTo("member_directory")).toHaveLength(0);
     expect(writesTo("member_emails")).toHaveLength(0);

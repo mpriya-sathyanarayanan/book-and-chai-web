@@ -63,9 +63,19 @@ service cloud.firestore {
     function bookPath(bookId) {
       return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/books/$(bookId);
     }
+    function confirmationPath(confId) {
+      return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/confirmations/$(confId);
+    }
+    // The owner (current holder) of a book, from its private record.
+    function bookOwnerId(bookId) {
+      return get(contactsPath(bookId)).data.ownerMemberId;
+    }
+    // A session lasts 30 days from the last ID + email check; after that the
+    // member logs in again (any form with ID + email also renews it).
     function hasSession() {
       return request.auth != null && exists(sessionPath())
-        && isMember(get(sessionPath()).data.memberId);
+        && isMember(get(sessionPath()).data.memberId)
+        && get(sessionPath()).data.verifiedAt > request.time - duration.value(30, 'd');
     }
     function sessionMember() {
       return get(sessionPath()).data.memberId;
@@ -144,13 +154,45 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ---------- book history (public, no personal details) ----------
+    // One entry per step in a book's life, shown as its progress timeline:
+    // listed, requested, waitlisted, handed_over, returned, passed_along,
+    // available (a request fell through) and checkin (a member asked the
+    // circle to check the status). Each entry holds only its type and time.
+    // A step must be written in the same batch as the book change it records
+    // (the book's lastEventAt is this same request's time), and a check-in
+    // together with its status confirmation, so nobody can invent history.
+    function eventMatchesBook(bookId, type) {
+      let b = getAfter(bookPath(bookId)).data;
+      return b.lastEventAt == request.time && (
+        (type == b.lastEvent && type in ['listed', 'requested', 'waitlisted'])
+        || (type == 'handed_over' && b.lastEvent == 'borrowed')
+        || (b.lastEvent == 'available'
+            && (type == 'available'
+                || (type == 'returned' && b.tier == 'lend')
+                || (type == 'passed_along' && b.tier == 'pass-along'))));
+    }
+    match /artifacts/book-and-chai-japan/public/data/books/{bookId}/events/{eventId} {
+      allow read: if true;
+      allow create: if hasSession()
+        && request.resource.data.keys().hasOnly(['type', 'at'])
+        && request.resource.data.at == request.time
+        && (eventMatchesBook(bookId, request.resource.data.type)
+            || (request.resource.data.type == 'checkin'
+                && !exists(confirmationPath(eventId))
+                && getAfter(confirmationPath(eventId)).data.bookId == bookId));
+      allow update, delete: if isAdmin();
+    }
+
     // ---------- book contacts (private) ----------
     // The owner's (or Pass Along holder's) email and Member ID for each book.
     // Anonymous visitors can't read it. A verified member can read one book's
     // record at a time, so the site can email the owner about a request.
     match /artifacts/book-and-chai-japan/public/data/book_contacts/{bookId} {
       allow get: if isAdmin() || hasSession();
-      allow list: if isAdmin();
+      // My page: a member can list the books they own or hold.
+      allow list: if isAdmin()
+        || (hasSession() && resource.data.ownerMemberId == sessionMember());
 
       // Only in the same batch that lists the book, and only naming yourself.
       allow create: if isAdmin() || (hasSession()
@@ -174,8 +216,8 @@ service cloud.firestore {
     }
 
     // ---------- member sessions ----------
-    // Written when a visitor enters a matching Member ID and email (and later by
-    // the member login screen). Keyed by the sign-in uid, readable only by that
+    // Written when a visitor enters a matching Member ID and email, on the
+    // member login screen or any member form. Keyed by the sign-in uid, readable only by that
     // visitor and the admin.
     match /artifacts/book-and-chai-japan/public/data/member_sessions/{uid} {
       allow get: if isAdmin() || (request.auth != null && request.auth.uid == uid);
@@ -226,15 +268,23 @@ service cloud.firestore {
     }
 
     // ---------- requests ----------
+    // ownerMemberId (the book's owner when it was requested) must match the
+    // private book record; it lets the owner see requests for their books on
+    // My page. The requester can see their own requests.
     match /artifacts/book-and-chai-japan/public/data/requests/{reqId} {
       allow create: if isSignedIn()
         && request.resource.data.keys().hasOnly([
-             'bookId', 'bookTitle', 'tier', 'owner', 'ownerEmail', 'requesterMemberId',
+             'bookId', 'bookTitle', 'tier', 'owner', 'ownerEmail', 'ownerMemberId', 'requesterMemberId',
              'requesterName', 'requesterContact', 'handoff', 'station', 'type',
              'requestEmailSent', 'requestEmailError', 'formspreeLogged', 'createdAt'])
         && isMember(request.resource.data.requesterMemberId)
-        && emailMatches(request.resource.data.requesterMemberId, request.resource.data.requesterContact);
-      allow read, update, delete: if isAdmin();
+        && emailMatches(request.resource.data.requesterMemberId, request.resource.data.requesterContact)
+        && (!('ownerMemberId' in request.resource.data)
+            || request.resource.data.ownerMemberId == bookOwnerId(request.resource.data.bookId));
+      allow read: if isAdmin() || (hasSession()
+        && (resource.data.ownerMemberId == sessionMember()
+            || resource.data.requesterMemberId == sessionMember()));
+      allow update, delete: if isAdmin();
     }
 
     // ---------- status confirmations ----------
@@ -242,10 +292,16 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && request.resource.data.keys().hasOnly([
              'bookId', 'bookTitle', 'tier', 'actionType', 'followUpRequired', 'followUpNote',
-             'newStatus', 'verifiedByEmail', 'memberId', 'recipientEmail', 'confirmedAt'])
+             'newStatus', 'verifiedByEmail', 'memberId', 'ownerMemberId', 'recipientEmail', 'confirmedAt'])
         && isMember(request.resource.data.memberId)
-        && emailMatches(request.resource.data.memberId, request.resource.data.verifiedByEmail);
-      allow read, update, delete: if isAdmin();
+        && emailMatches(request.resource.data.memberId, request.resource.data.verifiedByEmail)
+        && (!('ownerMemberId' in request.resource.data)
+            || request.resource.data.ownerMemberId == bookOwnerId(request.resource.data.bookId));
+      // The book's owner (on My page) and the member who sent it can read it.
+      allow read: if isAdmin() || (hasSession()
+        && (resource.data.ownerMemberId == sessionMember()
+            || resource.data.memberId == sessionMember()));
+      allow update, delete: if isAdmin();
     }
 
     // ---------- deletion audit log ----------

@@ -4,13 +4,18 @@ import emailjs from "@emailjs/browser";
 import { initializeApp } from "firebase/app";
 import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "firebase/auth";
 import { emailKey } from "./emailKey";
+import { bookProgress } from "./progress";
 import {
   getFirestore,
   collection,
   doc,
   getDoc,
+  getDocs,
   setDoc,
   updateDoc,
+  deleteDoc,
+  query,
+  where,
   runTransaction,
   writeBatch,
   serverTimestamp,
@@ -187,6 +192,8 @@ async function initCloudSync() {
     }
   });
 
+  await loadMemberSession();
+
   const booksCol = collection(db, "artifacts", appId, "public", "data", "books");
 
   onSnapshot(
@@ -199,6 +206,7 @@ async function initCloudSync() {
       liveBooks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       books = liveBooks;
       renderBooks();
+      renderMyPage();
     },
     (err) => {
       console.error("Books listener error:", err);
@@ -288,6 +296,8 @@ async function verifyExistingMember(memberIdInput, emailInput = "") {
       return { valid: false, reason: "email_mismatch" };
     }
     await recordMemberSession(normalizedId, normalizedEmail);
+    // A matching ID + email also logs the member in on this device.
+    setCurrentMember({ id: normalizedId, email: normalizedEmail, name: memberData.name || "" });
     return { valid: true, member: memberData };
   } catch (err) {
     // Couldn't reach the server: don't tell a real member they aren't one.
@@ -296,8 +306,617 @@ async function verifyExistingMember(memberIdInput, emailInput = "") {
   }
 }
 
+// ---------- Member login and My page ----------
+// Members log in with their Member ID and email (the same check as the
+// forms). The login is the member_sessions/{uid} record for this browser's
+// anonymous sign-in, so it lasts until they log out or for 30 days, matching
+// the Firestore rules. Every form that checks an ID and email renews it.
+const SESSION_DAYS = 30;
+const SESSION_MAX_MS = SESSION_DAYS * 24 * 60 * 60 * 1000;
+let currentMember = null; // { id, email, name }
+let memberUnsubs = [];
+const memberData = { bookIds: new Set(), ownerRequests: [], myRequests: [], ownerConfirmations: [], loaded: false };
+let myTab = "notifications";
+let notifSeenBefore = 0;
+const NOTIF_SEEN_KEY = "bc_notif_seen_v1";
+
+function dataCol(...segs) {
+  return collection(db, "artifacts", appId, "public", "data", ...segs);
+}
+
+// Back from an earlier visit: use the saved login if it's still valid.
+async function loadMemberSession() {
+  if (!db || !currentUser) return;
+  try {
+    const snap = await getDoc(doc(db, "artifacts", appId, "public", "data", "member_sessions", currentUser.uid));
+    const s = snap.exists() ? snap.data() : null;
+    const verifiedMs = s?.verifiedAt ? toMillis(s.verifiedAt) : 0;
+    if (!s || !s.memberId || Date.now() - verifiedMs > SESSION_MAX_MS) {
+      setCurrentMember(null);
+      return;
+    }
+    const dir = await getDoc(doc(db, "artifacts", appId, "public", "data", "member_directory", s.memberId));
+    setCurrentMember({ id: s.memberId, email: s.email || "", name: dir.exists() ? dir.data().name || "" : "" });
+  } catch (err) {
+    console.error("Member session load error:", err?.code, err?.message, err);
+    setCurrentMember(null);
+  }
+}
+
+function setCurrentMember(member) {
+  const changed = (currentMember?.id || "") !== (member?.id || "");
+  currentMember = member;
+  if (changed) {
+    stopMemberListeners();
+    if (member) startMemberListeners();
+  }
+  renderMemberNav();
+  if (!member) closeModal("my-page-modal");
+  renderMyPage();
+}
+
+// Live lists for My page. The rules only allow each query for the member's own ID.
+function startMemberListeners() {
+  if (!db || !currentMember) return;
+  const me = currentMember.id;
+  const listen = (q, apply, label) => {
+    memberUnsubs.push(
+      onSnapshot(
+        q,
+        (snap) => {
+          const rows = [];
+          snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
+          apply(rows);
+          memberData.loaded = true;
+          renderMemberNav();
+          renderMyPage();
+        },
+        (err) => console.error(`My page ${label} error:`, err?.code, err?.message, err)
+      )
+    );
+  };
+  listen(query(dataCol("book_contacts"), where("ownerMemberId", "==", me)), (rows) => {
+    memberData.bookIds = new Set(rows.map((r) => String(r.id)));
+  }, "books");
+  listen(query(dataCol("requests"), where("ownerMemberId", "==", me)), (rows) => {
+    memberData.ownerRequests = rows;
+  }, "requests for my books");
+  listen(query(dataCol("requests"), where("requesterMemberId", "==", me)), (rows) => {
+    memberData.myRequests = rows;
+  }, "my requests");
+  listen(query(dataCol("confirmations"), where("ownerMemberId", "==", me)), (rows) => {
+    memberData.ownerConfirmations = rows;
+  }, "status updates");
+}
+
+function stopMemberListeners() {
+  memberUnsubs.forEach((fn) => fn());
+  memberUnsubs = [];
+  memberData.bookIds = new Set();
+  memberData.ownerRequests = [];
+  memberData.myRequests = [];
+  memberData.ownerConfirmations = [];
+  memberData.loaded = false;
+}
+
+async function submitLogin(event) {
+  event.preventDefault();
+  const memberId = document.getElementById("login-member-id").value.trim().toUpperCase();
+  const email = document.getElementById("login-email").value.trim().toLowerCase();
+  if (isOffline()) {
+    showInlineError("login-error", "login-error-text", t("err_offline"), false);
+    return;
+  }
+  const btn = document.querySelector("#login-form button[type='submit']");
+  if (btn) btn.disabled = true;
+  const check = await verifyExistingMember(memberId, email);
+  if (btn) btn.disabled = false;
+  if (!check.valid) {
+    if (check.reason === "email_mismatch") {
+      showInlineError("login-error", "login-error-text", t("err_member_email_mismatch"), false);
+    } else if (check.reason === "connection" || check.reason === "offline") {
+      showInlineError("login-error", "login-error-text", t("err_connection"), false);
+    } else {
+      showInlineError("login-error", "login-error-text", t("err_member_not_found"), true);
+    }
+    return;
+  }
+  hideInlineError("login-error");
+  event.target.reset();
+  closeModal("login-modal");
+  showToast(t("login_welcome_title"), fillTemplate(t("login_welcome_msg"), { name: currentMember?.name || memberId }));
+  openMyPage();
+}
+
+async function logoutMember() {
+  if (db && currentUser) {
+    try {
+      await withTimeout(deleteDoc(doc(db, "artifacts", appId, "public", "data", "member_sessions", currentUser.uid)));
+    } catch (err) {
+      console.error("Log out error:", err?.code, err?.message, err);
+    }
+  }
+  setCurrentMember(null);
+  closeNavMenu();
+  showToast(t("logout_title"), t("logout_msg"));
+}
+
+// Header button: "Log in" or "My page" with the number of new notifications.
+function onMemberNavClick() {
+  closeNavMenu();
+  if (currentMember) openMyPage();
+  else openModal("login-modal");
+}
+
+function renderMemberNav() {
+  const label = currentMember ? t("nav_my_page") : t("nav_login");
+  const count = currentMember ? newNotificationCount() : 0;
+  for (const id of ["member-nav-label", "drawer-member-label"]) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = label;
+  }
+  for (const id of ["member-nav-badge", "drawer-member-badge", "menu-nav-badge"]) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.textContent = String(count);
+    el.classList.toggle("hidden", count === 0);
+  }
+  document.getElementById("drawer-logout-btn")?.classList.toggle("hidden", !currentMember);
+  const navBtn = document.getElementById("member-nav-btn");
+  if (navBtn) navBtn.setAttribute("aria-label", count ? `${label} (${count})` : label);
+}
+
+// Fill the member's ID, email and name into a form they open.
+function prefillMemberFields(modalId) {
+  if (!currentMember) return;
+  const fields = {
+    "request-modal": { "req-member-id": currentMember.id, "req-contact": currentMember.email, "req-member-name": currentMember.name },
+    "add-book-modal": { "new-member-id": currentMember.id, "new-owner-email": currentMember.email, "new-owner": currentMember.name },
+    "confirm-status-modal": { "confirm-member-id": currentMember.id, "confirm-email": currentMember.email }
+  }[modalId];
+  for (const [id, value] of Object.entries(fields || {})) {
+    const el = document.getElementById(id);
+    if (el && !el.value && value) el.value = value;
+  }
+}
+
+// ---------- Notifications (shown on My page; the emails still go out) ----------
+function seenMap() {
+  try {
+    return JSON.parse(localStorage.getItem(NOTIF_SEEN_KEY) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+function getNotifSeen() {
+  return currentMember ? Number(seenMap()[currentMember.id] || 0) : 0;
+}
+function setNotifSeen(ms) {
+  if (!currentMember) return;
+  const map = seenMap();
+  map[currentMember.id] = ms;
+  localStorage.setItem(NOTIF_SEEN_KEY, JSON.stringify(map));
+}
+
+function myNotifications() {
+  if (!currentMember) return [];
+  const items = [];
+  for (const r of memberData.ownerRequests) {
+    if (r.requesterMemberId === currentMember.id) continue;
+    items.push({ kind: r.type === "Waitlist" ? "waitlist" : "request", at: Number(r.createdAt) || 0, bookId: String(r.bookId), title: r.bookTitle, request: r });
+  }
+  for (const c of memberData.ownerConfirmations) {
+    if (c.actionType !== "checkin_flag" || c.memberId === currentMember.id) continue;
+    items.push({ kind: "checkin", at: Number(c.confirmedAt) || 0, bookId: String(c.bookId), title: c.bookTitle });
+  }
+  return items.sort((a, b) => b.at - a.at);
+}
+
+function newNotificationCount() {
+  const seen = getNotifSeen();
+  return myNotifications().filter((n) => n.at > seen).length;
+}
+
+// ---------- Book history (books/{id}/events) ----------
+// Public steps with no personal details, written in the same batch as the
+// book change they record (the rules check this). Read for the timeline.
+const eventCache = new Map(); // bookId -> { stamp, events, loading }
+
+function newEventId() {
+  return `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function addBookEvent(batch, bookId, type, eventId = newEventId()) {
+  batch.set(doc(db, "artifacts", appId, "public", "data", "books", String(bookId), "events", eventId), {
+    type,
+    at: serverTimestamp()
+  });
+}
+
+// Changes when the book changes, so its history is loaded again. A server
+// time that is still being written has no value yet: it counts as "pending".
+function eventStamp(book) {
+  const v = book?.lastEventAt;
+  const ms = typeof v === "number" ? v : v && (typeof v.toMillis === "function" || typeof v.seconds === "number") ? toMillis(v) : "pending";
+  return `${book?.lastEvent || ""}:${ms}`;
+}
+
+function cachedEvents(bookId) {
+  return eventCache.get(String(bookId))?.events || [];
+}
+
+// Load history for these books (again when the book changed), then call onLoaded.
+function ensureEvents(bookList, onLoaded) {
+  if (!db) return;
+  for (const book of bookList) {
+    const id = String(book.id);
+    const stamp = eventStamp(book);
+    const cached = eventCache.get(id);
+    if (cached && (cached.stamp === stamp || cached.loading)) continue;
+    eventCache.set(id, { stamp, events: cached?.events || [], loading: true });
+    getDocs(collection(db, "artifacts", appId, "public", "data", "books", id, "events"))
+      .then((snap) => {
+        const events = [];
+        snap.forEach((d) => {
+          const e = d.data();
+          events.push({ type: e.type, at: toMillis(e.at) });
+        });
+        eventCache.set(id, { stamp, events, loading: false });
+        onLoaded?.();
+      })
+      .catch((err) => {
+        console.error("Book history load error:", err?.code, err?.message, err);
+        eventCache.set(id, { stamp, events: cached?.events || [], loading: false });
+      });
+  }
+}
+
+function progressFor(book) {
+  return bookProgress(
+    {
+      tier: book.tier,
+      status: book.status,
+      createdAt: book.createdAt ? toMillis(book.createdAt) : null,
+      lastEvent: book.lastEvent,
+      lastEventAt: book.lastEventAt ? toMillis(book.lastEventAt) : null
+    },
+    cachedEvents(book.id)
+  );
+}
+
+function exactTime(ms) {
+  return new Date(ms).toLocaleString(currentLang === "ja" ? "ja-JP" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
+}
+
+// The four-step timeline: listed, requested, handed over, returned / passed along.
+function progressStepsHtml(book) {
+  const { steps, completed } = progressFor(book);
+  const items = steps
+    .map((s) => {
+      const cls = s.current ? "is-current" : s.done ? "is-done" : "";
+      const when = s.at ? `<span class="step-time" title="${escapeHtml(exactTime(s.at))}">${escapeHtml(timeAgo(s.at))}</span>` : "";
+      return `<li class="${cls}"><span class="step-dot" aria-hidden="true"></span><span class="step-label">${escapeHtml(t(`step_${s.key}`))}</span>${when}</li>`;
+    })
+    .join("");
+  const note = completed ? `<p class="text-[11px] text-sepia mt-2">${escapeHtml(t("progress_done_note"))}</p>` : "";
+  return `<ol class="progress-steps" aria-label="${escapeHtml(t("progress_title"))}">${items}</ol>${note}`;
+}
+
+function historyHtml(book) {
+  const events = [...cachedEvents(book.id)].sort((a, b) => b.at - a.at);
+  if (!events.length) return `<p class="text-[11px] text-sepia">${escapeHtml(t("progress_no_history"))}</p>`;
+  return `<ul class="progress-history">${events
+    .map((e) => `<li><span>${escapeHtml(t(`ev_${e.type}`))}</span><span class="text-sepia" title="${escapeHtml(exactTime(e.at))}">${escapeHtml(timeAgo(e.at))}</span></li>`)
+    .join("")}</ul>`;
+}
+
+// Public "Progress" view from a book card.
+let progressBookId = "";
+function openProgressModal(bookId) {
+  const book = books.find((b) => String(b.id) === String(bookId));
+  if (!book) return;
+  progressBookId = String(book.id);
+  renderProgressModal();
+  openModal("progress-modal");
+  ensureEvents([book], renderProgressModal);
+}
+
+function renderProgressModal() {
+  const body = document.getElementById("progress-body");
+  const book = books.find((b) => String(b.id) === progressBookId);
+  if (!body || !book) return;
+  document.getElementById("progress-modal-title").textContent = book.title;
+  document.getElementById("progress-modal-meta").textContent = `${book.city || ""} · ${t("card_shared_by")} ${book.owner || ""}`;
+  body.innerHTML = `
+    ${progressStepsHtml(book)}
+    <h4 class="text-xs font-semibold text-ink mt-5 mb-2">${escapeHtml(t("progress_history"))}</h4>
+    ${historyHtml(book)}`;
+}
+
+// ---------- My page ----------
+function openMyPage(tab) {
+  if (!currentMember) {
+    openModal("login-modal");
+    return;
+  }
+  notifSeenBefore = getNotifSeen();
+  myTab = tab || (newNotificationCount() > 0 ? "notifications" : "books");
+  openModal("my-page-modal");
+  renderMyPage();
+}
+
+function setMyTab(tab) {
+  myTab = tab;
+  renderMyPage();
+}
+
+function isMyPageOpen() {
+  const el = document.getElementById("my-page-modal");
+  return Boolean(el && !el.classList.contains("hidden"));
+}
+
+function bookById(id) {
+  return books.find((b) => String(b.id) === String(id));
+}
+
+function myBooks() {
+  return books.filter((b) => memberData.bookIds.has(String(b.id)));
+}
+
+// One entry per book I asked for: my latest request for it.
+function myBorrowing() {
+  const latest = new Map();
+  for (const r of memberData.myRequests) {
+    const prev = latest.get(String(r.bookId));
+    if (!prev || (Number(r.createdAt) || 0) > (Number(prev.createdAt) || 0)) latest.set(String(r.bookId), r);
+  }
+  return [...latest.values()].sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+}
+
+function latestRequestFor(bookId) {
+  return memberData.ownerRequests
+    .filter((r) => String(r.bookId) === String(bookId) && r.type !== "Waitlist")
+    .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))[0];
+}
+
+function statusLabel(status) {
+  return status === "Available" ? t("status_available_label") : status === "Requested" ? t("status_requested_label") : t("status_borrowed_label");
+}
+
+function myBookHead(book) {
+  const stamp = book.tier === "pass-along"
+    ? `<span class="stamp-pass">${escapeHtml(t("filter_pass"))}</span>`
+    : `<span class="stamp-lend">${escapeHtml(t("filter_lend"))}</span>`;
+  return `
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        ${stamp}
+        <h4 class="book-title mt-1.5">${escapeHtml(book.title)}</h4>
+        <p class="text-xs text-sepia mt-0.5">${escapeHtml(t("card_by"))} ${escapeHtml(book.author)} · ${escapeHtml(statusLabel(book.status))}</p>
+      </div>
+    </div>`;
+}
+
+function myActionBtn(action, bookId, labelKey, primary = false) {
+  return `<button type="button" data-my-action="${action}" data-book-id="${escapeHtml(bookId)}" class="${primary ? "book-btn-primary" : "book-btn-secondary"} cursor-pointer">${escapeHtml(t(labelKey))}</button>`;
+}
+
+function renderMyBooksPanel() {
+  const list = myBooks();
+  ensureEvents(list, renderMyPage);
+  if (!list.length) {
+    return `<div class="my-empty"><p>${escapeHtml(t("my_books_empty"))}</p>
+      <button type="button" onclick="closeModal('my-page-modal'); openModal('add-book-modal')" class="btn btn-primary btn-sm mt-3 cursor-pointer">${escapeHtml(t("shelf_add_btn"))}</button></div>`;
+  }
+  return list
+    .map((book) => {
+      const id = String(book.id);
+      const req = book.status !== "Available" ? latestRequestFor(id) : null;
+      const reqInfo = req
+        ? `<p class="text-[11px] text-ink mt-3">${escapeHtml(fillTemplate(t("my_requested_by"), { name: req.requesterName || req.requesterMemberId }))}
+             · <a class="text-link" href="mailto:${escapeHtml(req.requesterContact)}">${escapeHtml(req.requesterContact)}</a></p>
+           <p class="text-[11px] text-sepia mt-0.5">${escapeHtml(req.handoff || "")}${req.station ? ` · ${escapeHtml(req.station)}` : ""}</p>`
+        : "";
+      let actions = "";
+      if (book.status === "Requested") {
+        actions = myActionBtn("handed-over", id, "my_btn_handed_over", true) + myActionBtn("fell-through", id, "my_btn_fell_through");
+      } else if (book.status === "Borrowed" && book.tier !== "pass-along") {
+        actions = myActionBtn("returned", id, "my_btn_returned", true);
+      } else if (book.status === "Borrowed") {
+        actions = `<p class="text-[11px] text-sepia">${escapeHtml(t("my_hint_pass_borrowed"))}</p>`;
+      }
+      return `
+        <article class="my-card" data-my-book="${escapeHtml(id)}">
+          ${myBookHead(book)}
+          <div class="mt-3">${progressStepsHtml(book)}</div>
+          ${reqInfo}
+          ${actions ? `<div class="book-actions mt-3">${actions}</div>` : ""}
+        </article>`;
+    })
+    .join("");
+}
+
+function renderBorrowingPanel() {
+  const entries = myBorrowing();
+  ensureEvents(entries.map((r) => bookById(r.bookId)).filter(Boolean), renderMyPage);
+  if (!entries.length) {
+    return `<div class="my-empty"><p>${escapeHtml(t("my_borrow_empty"))}</p>
+      <a href="#catalog" onclick="closeModal('my-page-modal')" class="btn btn-outline btn-sm mt-3">${escapeHtml(t("hero_cta_browse"))}</a></div>`;
+  }
+  return entries
+    .map((r) => {
+      const book = bookById(r.bookId);
+      const when = timeAgo(Number(r.createdAt) || Date.now());
+      const mine = fillTemplate(t(r.type === "Waitlist" ? "my_your_waitlist" : "my_your_request"), { when });
+      if (!book) {
+        return `<article class="my-card"><h4 class="book-title">${escapeHtml(r.bookTitle)}</h4>
+          <p class="text-[11px] text-sepia mt-1">${escapeHtml(mine)} · ${escapeHtml(t("my_book_gone"))}</p></article>`;
+      }
+      const passOn =
+        book.tier === "pass-along" && book.status === "Borrowed" && !memberData.bookIds.has(String(book.id))
+          ? `<div class="book-actions mt-3">${myActionBtn("pass-on", String(book.id), "my_btn_pass_on", true)}</div>`
+          : "";
+      return `
+        <article class="my-card">
+          ${myBookHead(book)}
+          <p class="text-[11px] text-sepia mt-1">${escapeHtml(mine)} · ${escapeHtml(fillTemplate(t("my_shared_by"), { owner: book.owner || "" }))}</p>
+          <div class="mt-3">${progressStepsHtml(book)}</div>
+          ${passOn}
+        </article>`;
+    })
+    .join("");
+}
+
+function renderNotificationsPanel() {
+  const items = myNotifications();
+  if (!items.length) return `<div class="my-empty"><p>${escapeHtml(t("my_notif_empty"))}</p></div>`;
+  return `<p class="text-[11px] text-sepia mb-3">${escapeHtml(t("my_notif_email_note"))}</p><ul class="my-notifs">${items
+    .map((n) => {
+      const isNew = n.at > notifSeenBefore;
+      const title = fillTemplate(t(`my_notif_${n.kind}`), { name: n.request?.requesterName || "", title: n.title || "" });
+      const r = n.request;
+      const details = r
+        ? `<p class="text-[11px] text-sepia mt-0.5">${escapeHtml(r.handoff || "")}${r.station ? ` · ${escapeHtml(r.station)}` : ""} ·
+             <a class="text-link" href="mailto:${escapeHtml(r.requesterContact)}">${escapeHtml(r.requesterContact)}</a></p>`
+        : "";
+      return `<li class="${isNew ? "is-new" : ""}">
+          <div class="flex items-start justify-between gap-3">
+            <p class="text-xs text-ink font-medium">${escapeHtml(title)}</p>
+            ${isNew ? `<span class="my-new">${escapeHtml(t("my_notif_new"))}</span>` : ""}
+          </div>
+          ${details}
+          <p class="text-[11px] text-sepia mt-0.5" title="${escapeHtml(exactTime(n.at))}">${escapeHtml(timeAgo(n.at))}</p>
+        </li>`;
+    })
+    .join("")}</ul>`;
+}
+
+function renderMyPage() {
+  if (!isMyPageOpen() || !currentMember) return;
+  document.getElementById("my-name").textContent = currentMember.name || currentMember.id;
+  document.getElementById("my-id").textContent = currentMember.id;
+  const count = myNotifications().filter((n) => n.at > notifSeenBefore).length;
+  document.querySelectorAll("[data-my-tab]").forEach((btn) => {
+    const active = btn.dataset.myTab === myTab;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
+  const badge = document.getElementById("my-notif-count");
+  if (badge) {
+    badge.textContent = String(count);
+    badge.classList.toggle("hidden", count === 0);
+  }
+  const panel = document.getElementById("my-panel");
+  if (!panel) return;
+  if (!memberData.loaded) {
+    panel.innerHTML = `<p class="text-xs text-sepia">${escapeHtml(t("my_loading"))}</p>`;
+    return;
+  }
+  panel.innerHTML =
+    myTab === "books" ? renderMyBooksPanel() : myTab === "borrowing" ? renderBorrowingPanel() : renderNotificationsPanel();
+  if (myTab === "notifications") {
+    // Seen: clear the header badge (the "New" labels stay while the page is open).
+    setNotifSeen(Date.now());
+    renderMemberNav();
+  }
+}
+
+// Buttons on My page: the logged-in member changes a book's status.
+async function onMyPageAction(action, bookId) {
+  const book = bookById(bookId);
+  if (!book || !currentMember) return;
+  const map = {
+    "handed-over": { action: "mark-borrowed", recipientEmail: latestRequestFor(bookId)?.requesterContact || "" },
+    "fell-through": { action: "mark-available" },
+    returned: { action: "mark-available" },
+    "pass-on": { action: "mark-available" }
+  }[action];
+  if (!map) return;
+  if (isOffline()) {
+    showToast(t("my_err_title"), t("err_offline"));
+    return;
+  }
+  document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = true));
+  const result = await applyStatusChange({ book, action: map.action, member: currentMember, recipientEmail: map.recipientEmail || "" });
+  document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = false));
+  if (!result.ok) {
+    const msg =
+      result.error === "lend_owner_only" ? t("conf_err_lend_owner_only")
+      : result.err?.code === "permission-denied" ? t("my_err_relogin")
+      : result.error === "connection" ? t("err_connection")
+      : saveErrorText(result.err);
+    showToast(t("my_err_title"), msg);
+    if (result.err?.code === "permission-denied") {
+      // The 30-day login ran out: ask them to log in again.
+      setCurrentMember(null);
+      openModal("login-modal");
+    }
+    return;
+  }
+  showToast(t("my_status_updated"), fillTemplate(t("my_updated_msg"), { title: book.title, status: statusLabel(book.status) }));
+}
+
 const I18N = {
   en: {
+    nav_login: "Log in",
+    nav_my_page: "My page",
+    nav_logout: "Log out",
+    login_eyebrow: "Members",
+    login_title: "Log in to My page",
+    login_sub: "Use your Member ID and the email you joined with. My page shows your books, the books you asked for, and new requests for your books.",
+    login_btn: "Log in",
+    login_shared_hint: "On a shared computer, log out when you're done.",
+    login_not_member: "Not a member yet?",
+    login_welcome_title: "Logged in",
+    login_welcome_msg: "Welcome back, {name}.",
+    logout_title: "Logged out",
+    logout_msg: "You've been logged out on this device.",
+    my_eyebrow: "My page",
+    my_tab_notifications: "Notifications",
+    my_tab_books: "My books",
+    my_tab_borrowing: "Requested & borrowed",
+    my_loading: "Loading…",
+    my_notif_empty: "No notifications yet. When someone requests one of your books, it shows up here.",
+    my_notif_email_note: "Requests for your books. You also get each one by email.",
+    my_notif_request: "{name} requested “{title}”",
+    my_notif_waitlist: "{name} joined the waitlist for “{title}”",
+    my_notif_checkin: "A member asked the circle to check the status of “{title}”",
+    my_notif_new: "New",
+    my_books_empty: "You haven't listed any books yet.",
+    my_borrow_empty: "You haven't requested any books yet.",
+    my_requested_by: "Requested by {name}",
+    my_your_request: "Your request: {when}",
+    my_your_waitlist: "You joined the waitlist {when}",
+    my_shared_by: "Shared by {owner}",
+    my_book_gone: "This book is no longer on the shelf.",
+    my_btn_handed_over: "Mark as handed over",
+    my_btn_fell_through: "Request fell through: make available",
+    my_btn_returned: "Mark as returned",
+    my_btn_pass_on: "I've finished: pass it to the next reader",
+    my_hint_pass_borrowed: "When the reader finishes, they mark it available on their My page and become its holder.",
+    my_status_updated: "Status updated",
+    my_updated_msg: "“{title}” is now {status}.",
+    my_err_title: "Couldn't update",
+    my_err_relogin: "Your login has expired. Please log in again.",
+    my_member_id: "Member ID",
+    progress_btn: "Progress",
+    progress_title: "Book progress",
+    progress_history: "History",
+    progress_no_history: "No history recorded yet. Steps are recorded from now on.",
+    progress_done_note: "Back on the shelf for the next reader.",
+    step_listed: "Listed",
+    step_requested: "Requested",
+    step_handed_over: "Handed over",
+    step_returned: "Returned",
+    step_passed_along: "Passed along",
+    ev_listed: "Listed on the shelf",
+    ev_requested: "Requested",
+    ev_waitlisted: "Someone joined the waitlist",
+    ev_handed_over: "Handed over",
+    ev_returned: "Returned to the owner",
+    ev_passed_along: "Passed along to the next reader",
+    ev_available: "Request fell through, available again",
+    ev_checkin: "Status check requested",
     nav_menu: "Menu",
     nav_two_tier: "Two-Tier Shelf",
     nav_bookshelf: "Bookshelf",
@@ -545,6 +1164,65 @@ const I18N = {
     contact_btn_submit: "Send Message"
   },
   ja: {
+    nav_login: "ログイン",
+    nav_my_page: "マイページ",
+    nav_logout: "ログアウト",
+    login_eyebrow: "メンバー",
+    login_title: "マイページにログイン",
+    login_sub: "メンバーIDと登録したメールアドレスを入力してください。マイページでは、登録した本、リクエストした本、あなたの本へのリクエストを確認できます。",
+    login_btn: "ログイン",
+    login_shared_hint: "共用のパソコンでは、使い終わったらログアウトしてください。",
+    login_not_member: "まだメンバーではありませんか？",
+    login_welcome_title: "ログインしました",
+    login_welcome_msg: "{name} さん、おかえりなさい。",
+    logout_title: "ログアウトしました",
+    logout_msg: "この端末からログアウトしました。",
+    my_eyebrow: "マイページ",
+    my_tab_notifications: "お知らせ",
+    my_tab_books: "登録した本",
+    my_tab_borrowing: "リクエスト・借りた本",
+    my_loading: "読み込み中…",
+    my_notif_empty: "お知らせはまだありません。あなたの本にリクエストが届くと、ここに表示されます。",
+    my_notif_email_note: "あなたの本へのリクエストです。同じ内容はメールでも届きます。",
+    my_notif_request: "{name} さんが「{title}」をリクエストしました",
+    my_notif_waitlist: "{name} さんが「{title}」の順番待ちに登録しました",
+    my_notif_checkin: "メンバーが「{title}」のステータス確認を依頼しました",
+    my_notif_new: "新着",
+    my_books_empty: "まだ本を登録していません。",
+    my_borrow_empty: "まだ本をリクエストしていません。",
+    my_requested_by: "リクエスト：{name} さん",
+    my_your_request: "あなたのリクエスト：{when}",
+    my_your_waitlist: "順番待ちに登録：{when}",
+    my_shared_by: "シェア：{owner} さん",
+    my_book_gone: "この本は本棚から削除されました。",
+    my_btn_handed_over: "受け渡し完了にする",
+    my_btn_fell_through: "リクエスト取り消し（貸出可能に戻す）",
+    my_btn_returned: "返却済みにする",
+    my_btn_pass_on: "読み終えたので次の読者へ回す",
+    my_hint_pass_borrowed: "読み終えた人がマイページで「貸出可能」に戻すと、その人が次の持ち主になります。",
+    my_status_updated: "ステータスを更新しました",
+    my_updated_msg: "「{title}」を「{status}」にしました。",
+    my_err_title: "更新できませんでした",
+    my_err_relogin: "ログインの有効期限が切れました。もう一度ログインしてください。",
+    my_member_id: "メンバーID",
+    progress_btn: "進み具合",
+    progress_title: "本の進み具合",
+    progress_history: "これまでの記録",
+    progress_no_history: "まだ記録がありません。これからの動きが記録されます。",
+    progress_done_note: "次の読者のために本棚に戻りました。",
+    step_listed: "登録",
+    step_requested: "リクエスト",
+    step_handed_over: "受け渡し",
+    step_returned: "返却",
+    step_passed_along: "次の読者へ",
+    ev_listed: "本棚に登録",
+    ev_requested: "リクエスト",
+    ev_waitlisted: "順番待ちの登録",
+    ev_handed_over: "受け渡し完了",
+    ev_returned: "持ち主へ返却",
+    ev_passed_along: "次の読者へ",
+    ev_available: "リクエスト取り消し・貸出可能に戻る",
+    ev_checkin: "ステータス確認の依頼",
     nav_menu: "メニュー",
     nav_two_tier: "2つの棚の仕組み",
     nav_bookshelf: "本棚を見る",
@@ -834,6 +1512,9 @@ function setLanguage(lang) {
 
   renderVideo();
   renderBooks();
+  renderMemberNav();
+  renderMyPage();
+  renderProgressModal();
 }
 
 function toggleNavMenu() {
@@ -858,6 +1539,8 @@ function openModal(id) {
     hideInlineError("add-id-error");
     hideSharePanel();
   }
+  if (id === "login-modal") hideInlineError("login-error");
+  prefillMemberFields(id);
 }
 
 function closeModal(id) {
@@ -1247,6 +1930,7 @@ function renderBooks() {
             <button data-book-action="share" data-book-id="${safeId}" class="book-btn-share cursor-pointer" title="${escapeHtml(t("share_card_btn"))}" aria-label="${escapeHtml(t("share_card_btn"))}: ${escapeHtml(book.title)}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg>
             </button>
+            <button data-book-action="progress" data-book-id="${safeId}" class="book-btn-link cursor-pointer">${escapeHtml(t("progress_btn"))}</button>
             <button data-book-action="confirm" data-book-id="${safeId}" class="book-btn-link cursor-pointer">${escapeHtml(t("action_confirm"))}</button>
           </div>
         </article>
@@ -1358,7 +2042,10 @@ async function submitBookRequest(event) {
   if (wasAvailable) {
     try {
       const bookRef = doc(db, "artifacts", appId, "public", "data", "books", String(book.id));
-      await withTimeout(updateDoc(bookRef, { status: "Requested", lastEvent: "requested", lastEventAt: serverTimestamp() }));
+      const batch = writeBatch(db);
+      batch.update(bookRef, { status: "Requested", lastEvent: "requested", lastEventAt: serverTimestamp() });
+      addBookEvent(batch, book.id, "requested");
+      await withTimeout(batch.commit());
     } catch (err) {
       console.error("Cloud status update error:", err?.code, err?.message, err);
       showInlineError("req-id-error", "req-id-error-text", saveErrorText(err), false);
@@ -1371,7 +2058,10 @@ async function submitBookRequest(event) {
     // Best effort; the request itself doesn't depend on it.
     try {
       const bookRef = doc(db, "artifacts", appId, "public", "data", "books", String(book.id));
-      await withTimeout(updateDoc(bookRef, { lastEvent: "waitlisted", lastEventAt: serverTimestamp() }));
+      const batch = writeBatch(db);
+      batch.update(bookRef, { lastEvent: "waitlisted", lastEventAt: serverTimestamp() });
+      addBookEvent(batch, book.id, "waitlisted");
+      await withTimeout(batch.commit());
     } catch (err) {
       console.error("Waitlist activity stamp error:", err?.code, err?.message, err);
     }
@@ -1469,6 +2159,8 @@ async function submitBookRequest(event) {
         tier: book.tier || "lend",
         owner: book.owner || "",
         ownerEmail,
+        // Shows the request to the owner on My page (the rules check it).
+        ...(contacts?.ownerMemberId ? { ownerMemberId: contacts.ownerMemberId } : {}),
         requesterMemberId,
         requesterName: memberName,
         requesterContact: contact,
@@ -1622,7 +2314,7 @@ async function ensureSignedIn() {
   return Boolean(currentUser);
 }
 
-const ALL_MODAL_IDS = ["request-modal", "add-book-modal", "invite-modal", "confirm-status-modal", "contact-modal", "mail-modal"];
+const ALL_MODAL_IDS = ["request-modal", "add-book-modal", "invite-modal", "confirm-status-modal", "contact-modal", "mail-modal", "login-modal", "my-page-modal", "progress-modal"];
 
 // Fill a message template like "Hello {name}".
 function fillTemplate(text, values) {
@@ -1913,6 +2605,7 @@ async function submitNewBook(event) {
       ownerEmail,
       updatedAt: Date.now()
     });
+    addBookEvent(batch, bookId, "listed");
     await withTimeout(batch.commit());
   } catch (err) {
     console.error("Cloud new book error:", err?.code, err?.message, err);
@@ -2072,47 +2765,109 @@ async function submitConfirmStatus(event) {
     return;
   }
 
+  hideInlineError("confirm-error");
+  const result = await applyStatusChange({
+    book,
+    action,
+    member: { id: memberIdInput, email: emailInput, name: memberCheck.member?.name || "" },
+    recipientEmail: recipientEmailInput
+  });
+  if (!result.ok) {
+    if (result.error === "lend_owner_only") {
+      showInlineError("confirm-error", "confirm-error-text", t("conf_err_lend_owner_only"), false);
+    } else if (result.error === "connection") {
+      showInlineError("confirm-error", "confirm-error-text", t("err_connection"), false);
+    } else {
+      showInlineError("confirm-error", "confirm-error-text", saveErrorText(result.err), false);
+    }
+    return;
+  }
+
+  showToast(
+    result.isCheckInFlag ? "Check-In Logged" : "Status Updated",
+    result.isCheckInFlag
+      ? t("conf_checkin_logged")
+      : `"${book.title}" is now marked as ${book.status}.`
+  );
+
+  event.target.reset();
+  closeModal("confirm-status-modal");
+}
+
+// Change a book's status as a verified member (Confirm Status form and the
+// My page buttons). Saves the book, its history step and, on a Pass Along
+// handover, the new holder's private record in one batch; then logs the
+// organizer's status confirmation.
+// Returns { ok: true, isCheckInFlag } or { ok: false, error, err }.
+async function applyStatusChange({ book, action, member, recipientEmail = "" }) {
   const isCheckInFlag = action === "flag-checkin";
   const isLendBook = book.tier !== "pass-along";
   // The member's email was already checked against their ID, so the owner
   // check only needs the Member ID from the private owner record.
-  const contacts = isCheckInFlag ? null : await getBookContacts(book);
-  const isOwner = (contacts?.ownerMemberId || "").trim().toUpperCase() === memberIdInput;
+  const contacts = await getBookContacts(book);
+  const isOwner = (contacts?.ownerMemberId || "").trim().toUpperCase() === member.id;
 
   if (!isCheckInFlag && isLendBook && !isOwner) {
-    showInlineError("confirm-error", "confirm-error-text", contacts ? t("conf_err_lend_owner_only") : t("err_connection"), false);
-    return;
+    return { ok: false, error: contacts ? "lend_owner_only" : "connection" };
   }
-
-  hideInlineError("confirm-error");
 
   // Work out the new values without touching the shelf until they're saved.
   // Borrower emails are recorded only in the admin-only confirmation.
   const updated = { status: book.status, owner: book.owner };
-  const recipientEmail = action === "mark-borrowed" ? recipientEmailInput : "";
+  if (action !== "mark-borrowed") recipientEmail = "";
   // Pass Along handover: whoever marks the book Available again becomes its holder.
   let handover = false;
+  let eventType = "";
   if (action === "mark-borrowed") {
     updated.status = "Borrowed";
+    eventType = "handed_over";
   } else if (action === "mark-available") {
     updated.status = "Available";
+    eventType = book.status === "Borrowed" ? (isLendBook ? "returned" : "passed_along") : "available";
     handover = !isLendBook && !isOwner && book.status !== "Available";
     if (handover) {
-      updated.owner = memberCheck.member?.name || book.owner;
+      updated.owner = member.name || book.owner;
     }
   }
+  const ownerAfter = handover ? member.id : contacts?.ownerMemberId || "";
 
   const nowTs = Date.now();
-  const saveFailed = (err, what) => {
+  const confId = `${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
+  const failed = (err, what) => {
     console.error(what, err?.code, err?.message, err);
-    showInlineError("confirm-error", "confirm-error-text", saveErrorText(err), false);
+    return { ok: false, error: "save", err };
   };
 
-  if (!db || !currentUser) {
-    saveFailed(new Error("database unavailable"), "Status update skipped:");
-    return;
-  }
-  if (!isCheckInFlag) {
+  if (!db || !currentUser) return failed(new Error("database unavailable"), "Status update skipped:");
+
+  const confirmation = {
+    bookId: String(book.id),
+    bookTitle: book.title,
+    tier: book.tier || "lend",
+    actionType: isCheckInFlag ? "checkin_flag" : action,
+    followUpRequired: isCheckInFlag,
+    followUpNote: isCheckInFlag ? "Admin needs to follow up" : "",
+    newStatus: updated.status,
+    verifiedByEmail: member.email,
+    memberId: member.id,
+    recipientEmail,
+    confirmedAt: nowTs
+  };
+  // Lets the book's owner see it on My page (the rules check it).
+  if (ownerAfter) confirmation.ownerMemberId = ownerAfter;
+  const confRef = doc(db, "artifacts", appId, "public", "data", "confirmations", confId);
+
+  if (isCheckInFlag) {
+    // For a check-in flag the confirmation IS the action; its history step goes with it.
+    try {
+      const batch = writeBatch(db);
+      batch.set(confRef, confirmation);
+      addBookEvent(batch, book.id, "checkin", confId);
+      await withTimeout(batch.commit());
+    } catch (err) {
+      return failed(err, "Cloud check-in flag error:");
+    }
+  } else {
     try {
       const bookRef = doc(db, "artifacts", appId, "public", "data", "books", String(book.id));
       const activity = { lastEvent: action === "mark-borrowed" ? "borrowed" : "available", lastEventAt: serverTimestamp() };
@@ -2120,43 +2875,23 @@ async function submitConfirmStatus(event) {
       batch.update(bookRef, { ...updated, ...activity });
       if (handover) {
         batch.set(doc(db, "artifacts", appId, "public", "data", "book_contacts", String(book.id)), {
-          ownerMemberId: memberIdInput,
-          ownerEmail: emailInput,
+          ownerMemberId: member.id,
+          ownerEmail: member.email,
           updatedAt: nowTs
         });
       }
+      addBookEvent(batch, book.id, eventType);
       await withTimeout(batch.commit());
     } catch (err) {
-      saveFailed(err, "Cloud status sync error:");
-      return;
+      return failed(err, "Cloud status sync error:");
     }
-  }
-  Object.assign(book, updated);
-  renderBooks();
+    Object.assign(book, updated);
+    renderBooks();
+    renderMyPage();
 
-  {
     try {
-      const confId = `${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
-      const confRef = doc(db, "artifacts", appId, "public", "data", "confirmations", confId);
-      await withTimeout(setDoc(confRef, {
-        bookId: String(book.id),
-        bookTitle: book.title,
-        tier: book.tier || "lend",
-        actionType: isCheckInFlag ? "checkin_flag" : action,
-        followUpRequired: isCheckInFlag,
-        followUpNote: isCheckInFlag ? "Admin needs to follow up" : "",
-        newStatus: book.status,
-        verifiedByEmail: emailInput,
-        memberId: memberIdInput,
-        recipientEmail,
-        confirmedAt: nowTs
-      }));
+      await withTimeout(setDoc(confRef, confirmation));
     } catch (err) {
-      // For a check-in flag this record IS the action, so report the failure.
-      if (isCheckInFlag) {
-        saveFailed(err, "Cloud check-in flag error:");
-        return;
-      }
       console.error("Cloud confirmation log error:", err?.code, err?.message, err);
     }
   }
@@ -2170,8 +2905,8 @@ async function submitConfirmStatus(event) {
           _subject: `[Book & Chai] Status Updated (${book.status}): ${book.title}`,
           bookTitle: book.title,
           newStatus: book.status,
-          verifiedByEmail: emailInput,
-          memberId: memberIdInput,
+          verifiedByEmail: member.email,
+          memberId: member.id,
           recipientEmail: recipientEmail || "Not specified"
         })
       });
@@ -2180,15 +2915,7 @@ async function submitConfirmStatus(event) {
     }
   }
 
-  showToast(
-    isCheckInFlag ? "Check-In Logged" : "Status Updated",
-    isCheckInFlag
-      ? t("conf_checkin_logged")
-      : `"${book.title}" is now marked as ${book.status}.`
-  );
-
-  event.target.reset();
-  closeModal("confirm-status-modal");
+  return { ok: true, isCheckInFlag };
 }
 
 async function submitContactForm(event) {
@@ -2275,6 +3002,11 @@ window.openConfirmStatusModal = openConfirmStatusModal;
 window.toggleRecipientEmailField = toggleRecipientEmailField;
 window.submitConfirmStatus = submitConfirmStatus;
 window.submitContactForm = submitContactForm;
+window.submitLogin = submitLogin;
+window.logoutMember = logoutMember;
+window.onMemberNavClick = onMemberNavClick;
+window.openMyPage = openMyPage;
+window.openProgressModal = openProgressModal;
 
 window.addEventListener("click", (e) => {
   ALL_MODAL_IDS.forEach((id) => {
@@ -2293,14 +3025,25 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("share-add-another")?.addEventListener("click", hideSharePanel);
   document.getElementById("shelf-more-btn")?.addEventListener("click", showMoreBooks);
   // Refresh relative times ("5 minutes ago") once a minute.
-  setInterval(() => renderBooks(), 60000);
+  setInterval(() => {
+    renderBooks();
+    renderMyPage();
+  }, 60000);
   document.getElementById("books-list")?.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-book-action]");
     if (!btn) return;
     if (btn.dataset.bookAction === "request") openRequestModal(btn.dataset.bookId);
     else if (btn.dataset.bookAction === "confirm") openConfirmStatusModal(btn.dataset.bookId);
     else if (btn.dataset.bookAction === "share") shareBookFromCard(btn.dataset.bookId);
+    else if (btn.dataset.bookAction === "progress") openProgressModal(btn.dataset.bookId);
   });
+  document.getElementById("my-page-modal")?.addEventListener("click", (e) => {
+    const tabBtn = e.target.closest("[data-my-tab]");
+    if (tabBtn) setMyTab(tabBtn.dataset.myTab);
+    const actionBtn = e.target.closest("[data-my-action]");
+    if (actionBtn) onMyPageAction(actionBtn.dataset.myAction, actionBtn.dataset.bookId);
+  });
+  renderMemberNav();
   showYouTubeLink();
   const yearEl = document.getElementById("footer-year");
   if (yearEl) yearEl.textContent = `© ${new Date().getFullYear()}`;

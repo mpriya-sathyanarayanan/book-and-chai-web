@@ -33,6 +33,13 @@ sends real emails. Each test checks which collections a form writes to, what it 
 which emails it sends and what the visitor sees; for example, Add Book must only ever
 write to `books`.
 
+Also covered: member login (Member ID + email), My page (notifications, My books,
+Requested & borrowed, and the "Mark as handed over" / "Mark as returned" buttons) in
+`tests/member.test.ts`, and the book progress timeline in `tests/progress.test.ts`.
+
+`npm run test:rules` checks `firestore.rules` against the local Firestore emulator
+(needs Java; not run in CI).
+
 - **Pull requests:** `.github/workflows/test.yml` runs the tests (and the build) on every PR to `main`, so a failure shows on the PR before merging.
 - **Deploys:** `.github/workflows/deploy.yml` runs the tests before building. If any test fails, the build fails, the deploy is skipped, and the live site stays on the last good version.
 

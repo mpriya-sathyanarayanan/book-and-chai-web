@@ -1,0 +1,396 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { fake, fill, isHidden, loadSite, PRIYA, settle, submit, text, VARUN, writesTo } from "./site";
+import { pathOf, putDoc } from "./fakes";
+
+const SESSION = pathOf("member_sessions", "anon-test");
+
+async function logIn(who: { id: string; email: string }) {
+  (window as any).openModal("login-modal");
+  fill({ "login-member-id": who.id.toLowerCase(), "login-email": who.email.toUpperCase() });
+  await submit("submitLogin", "#login-form");
+}
+
+function click(el: Element | null) {
+  if (!el) throw new Error("Nothing to click");
+  el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+}
+const tab = (name: string) => click(document.querySelector(`[data-my-tab="${name}"]`));
+const panel = () => document.getElementById("my-panel")?.textContent?.replace(/\s+/g, " ") || "";
+
+/** Varun asked for Priya's Lend book (as the request form would have saved it). */
+function seedRequest(over: Record<string, unknown> = {}) {
+  putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Requested", lastEvent: "requested", lastEventAt: Date.now() - 1000 });
+  putDoc(pathOf("requests", "r1"), {
+    bookId: "lend-1", bookTitle: "The Psychology of Money", tier: "lend", owner: PRIYA.name, ownerEmail: PRIYA.email,
+    ownerMemberId: PRIYA.id, requesterMemberId: VARUN.id, requesterName: VARUN.name, requesterContact: VARUN.email,
+    handoff: "Local Station Handoff (Free)", station: "Shibuya", type: "Request", createdAt: Date.now() - 1000, ...over
+  });
+}
+
+describe("Member login", () => {
+  beforeEach(loadSite);
+
+  it("shows Log in until a member logs in", () => {
+    expect(text("member-nav-label")).toBe("Log in");
+    expect(isHidden("drawer-logout-btn")).toBe(true);
+  });
+
+  it("logs in with Member ID and email, saves the session and opens My page", async () => {
+    await logIn(PRIYA);
+
+    expect(fake.store.get(SESSION)).toMatchObject({ memberId: PRIYA.id, email: PRIYA.email });
+    expect(text("member-nav-label")).toBe("My page");
+    expect(isHidden("login-modal")).toBe(true);
+    expect(isHidden("my-page-modal")).toBe(false);
+    expect(text("my-name")).toBe(PRIYA.name);
+    expect(text("my-id")).toBe(PRIYA.id);
+  });
+
+  it("refuses a wrong email and stays logged out", async () => {
+    (window as any).openModal("login-modal");
+    fill({ "login-member-id": PRIYA.id, "login-email": VARUN.email });
+    await submit("submitLogin", "#login-form");
+
+    expect(fake.store.get(SESSION)).toBeUndefined();
+    expect(text("login-error-text")).toMatch(/does not match/);
+    expect(text("member-nav-label")).toBe("Log in");
+  });
+
+  it("refuses an unknown Member ID with a Join link", async () => {
+    (window as any).openModal("login-modal");
+    fill({ "login-member-id": "BC-NOPE-999", "login-email": PRIYA.email });
+    await submit("submitLogin", "#login-form");
+
+    expect(text("login-error-text")).toMatch(/Member not found/);
+    expect(fake.store.get(SESSION)).toBeUndefined();
+  });
+
+  it("logs out: deletes the session on this device", async () => {
+    await logIn(PRIYA);
+    await (window as any).logoutMember();
+    await settle();
+
+    expect(fake.deletes).toContain(SESSION);
+    expect(text("member-nav-label")).toBe("Log in");
+    expect(isHidden("my-page-modal")).toBe(true);
+  });
+
+  it("stays logged in on the next visit, for up to 30 days", async () => {
+    putDoc(SESSION, { memberId: VARUN.id, email: VARUN.email, verifiedAt: Date.now() - 29 * 86400000 });
+    document.dispatchEvent(new Event("DOMContentLoaded", { bubbles: true }));
+    await settle();
+    expect(text("member-nav-label")).toBe("My page");
+
+    putDoc(SESSION, { memberId: VARUN.id, email: VARUN.email, verifiedAt: Date.now() - 31 * 86400000 });
+    document.dispatchEvent(new Event("DOMContentLoaded", { bubbles: true }));
+    await settle();
+    expect(text("member-nav-label")).toBe("Log in");
+  });
+
+  it("fills the member's details into the forms", async () => {
+    await logIn(VARUN);
+    (window as any).closeModal("my-page-modal");
+    (window as any).openRequestModal("lend-1");
+
+    expect((document.getElementById("req-member-id") as HTMLInputElement).value).toBe(VARUN.id);
+    expect((document.getElementById("req-contact") as HTMLInputElement).value).toBe(VARUN.email);
+    expect((document.getElementById("req-member-name") as HTMLInputElement).value).toBe(VARUN.name);
+  });
+});
+
+describe("My page", () => {
+  beforeEach(loadSite);
+
+  it("shows new requests for my books as notifications, with a badge", async () => {
+    seedRequest();
+    await logIn(PRIYA);
+
+    expect(panel()).toContain("Varun requested “The Psychology of Money”");
+    expect(panel()).toContain("Shibuya");
+    expect(panel()).toContain("New");
+    // Seen once My page shows them.
+    expect(isHidden("member-nav-badge")).toBe(true);
+  });
+
+  it("counts requests that arrive while logged in", async () => {
+    await logIn(PRIYA);
+    (window as any).closeModal("my-page-modal");
+    seedRequest({ createdAt: Date.now() + 1000 });
+    await settle();
+
+    expect(text("member-nav-badge")).toBe("1");
+  });
+
+  it("doesn't show other members' requests", async () => {
+    seedRequest();
+    await logIn(VARUN);
+    tab("notifications");
+
+    expect(panel()).not.toContain("requested “The Psychology of Money”");
+  });
+
+  it("lists my books with their progress, and the owner can mark one handed over", async () => {
+    seedRequest();
+    await logIn(PRIYA);
+    tab("books");
+
+    expect(panel()).toContain("The Psychology of Money");
+    expect(panel()).not.toContain("Ikigai"); // Varun's book
+    expect(panel()).toContain("Requested by Varun");
+    expect(document.querySelector('#my-panel .progress-steps li.is-current')?.textContent).toContain("Requested");
+
+    fake.writes = [];
+    click(document.querySelector('[data-my-action="handed-over"][data-book-id="lend-1"]'));
+    await settle();
+
+    expect(writesTo("books")[0].data).toMatchObject({ status: "Borrowed", lastEvent: "borrowed" });
+    expect(writesTo("events")[0].data).toMatchObject({ type: "handed_over" });
+    // The borrower's email goes only to the organizer's private record.
+    expect(writesTo("confirmations")[0].data).toMatchObject({ actionType: "mark-borrowed", recipientEmail: VARUN.email, memberId: PRIYA.id });
+    expect(document.querySelector('#my-panel .progress-steps li.is-current')?.textContent).toContain("Handed over");
+    expect(document.querySelector('[data-my-action="returned"][data-book-id="lend-1"]')).not.toBeNull();
+  });
+
+  it("marks a Lend book returned", async () => {
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Borrowed" });
+    await logIn(PRIYA);
+    tab("books");
+    fake.writes = [];
+    click(document.querySelector('[data-my-action="returned"]'));
+    await settle();
+
+    expect(writesTo("books")[0].data).toMatchObject({ status: "Available", lastEvent: "available" });
+    expect(writesTo("events")[0].data).toMatchObject({ type: "returned" });
+  });
+
+  it("shows the books I asked for and their progress", async () => {
+    seedRequest();
+    await logIn(VARUN);
+    tab("borrowing");
+
+    expect(panel()).toContain("The Psychology of Money");
+    expect(panel()).toContain("Your request");
+    expect(panel()).toContain("Shared by Priya");
+  });
+
+  it("lets the reader of a Pass Along book pass it on, becoming its holder", async () => {
+    putDoc(pathOf("books", "pass-1"), { ...fake.store.get(pathOf("books", "pass-1")), status: "Borrowed" });
+    putDoc(pathOf("requests", "r2"), {
+      bookId: "pass-1", bookTitle: "Ikigai", tier: "pass-along", owner: VARUN.name, ownerMemberId: VARUN.id,
+      requesterMemberId: PRIYA.id, requesterName: PRIYA.name, requesterContact: PRIYA.email, type: "Request", createdAt: 5
+    });
+    await logIn(PRIYA);
+    tab("borrowing");
+    fake.writes = [];
+    click(document.querySelector('[data-my-action="pass-on"][data-book-id="pass-1"]'));
+    await settle();
+
+    expect(writesTo("books")[0].data).toMatchObject({ status: "Available", owner: PRIYA.name });
+    expect(writesTo("book_contacts")[0].data).toMatchObject({ ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email });
+    expect(writesTo("events")[0].data).toMatchObject({ type: "passed_along" });
+  });
+});
+
+describe("Book progress from the shelf", () => {
+  beforeEach(loadSite);
+
+  it("opens a public timeline with the book's history", async () => {
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Borrowed", lastEvent: "borrowed", lastEventAt: 30 });
+    putDoc(`${pathOf("books", "lend-1")}/events/e1`, { type: "listed", at: 10 });
+    putDoc(`${pathOf("books", "lend-1")}/events/e2`, { type: "requested", at: 20 });
+    putDoc(`${pathOf("books", "lend-1")}/events/e3`, { type: "handed_over", at: 30 });
+    click(document.querySelector('[data-book-action="progress"][data-book-id="lend-1"]'));
+    await settle();
+
+    expect(isHidden("progress-modal")).toBe(false);
+    const steps = [...document.querySelectorAll("#progress-body .progress-steps li")];
+    expect(steps.map((li) => li.className)).toEqual(["is-done", "is-done", "is-current", ""]);
+    expect(steps[3].textContent).toContain("Returned");
+    expect(text("progress-body")).toContain("Handed over");
+    expect(text("progress-body")).toContain("Listed on the shelf");
+  });
+});
+
+// The organizer joins the circle like any member, with the circle's own email,
+// and uses that Member ID to log in (the admin page keeps its separate Google sign-in).
+describe("Organizer's member account (Book & Chai)", () => {
+  const ADMIN_EMAIL = "bookandchai.circle@gmail.com";
+  beforeEach(loadSite);
+
+  async function joinAsOrganizer() {
+    (window as any).openModal("invite-modal");
+    fill({
+      "inv-name": "Book & Chai",
+      "inv-email": ADMIN_EMAIL,
+      "inv-phone": "090-0000-0000",
+      "inv-city": "Yokohama",
+      "inv-vouch": "Organizer",
+      "inv-book": ""
+    });
+    await submit("submitInviteRequest", "#inv-form");
+    return text("inv-issued-id");
+  }
+
+  it("joins through Join the Circle and gets a Member ID", async () => {
+    const id = await joinAsOrganizer();
+
+    expect(id).toBe("BC-BOOK-003");
+    expect(fake.store.get(pathOf("member_directory", id))).toMatchObject({ memberId: id, name: "Book & Chai" });
+    // Joining doesn't log anyone in.
+    expect(text("member-nav-label")).toBe("Log in");
+  });
+
+  it("logs in with that ID and the organizer email, and opens My page", async () => {
+    const id = await joinAsOrganizer();
+    (window as any).closeModal("invite-modal");
+    await logIn({ id, email: ADMIN_EMAIL });
+
+    expect(fake.store.get(SESSION)).toMatchObject({ memberId: id, email: ADMIN_EMAIL });
+    expect(text("my-name")).toBe("Book & Chai");
+    expect(text("my-id")).toBe(id);
+    expect(text("member-nav-label")).toBe("My page");
+  });
+
+  it("refuses the organizer ID with another member's email", async () => {
+    const id = await joinAsOrganizer();
+    (window as any).closeModal("invite-modal");
+    await logIn({ id, email: PRIYA.email });
+
+    expect(fake.store.get(SESSION)).toBeUndefined();
+    expect(text("login-error-text")).toMatch(/does not match/);
+  });
+
+  it("lists a book while logged in and sees requests for it on My page", async () => {
+    const id = await joinAsOrganizer();
+    (window as any).closeModal("invite-modal");
+    await logIn({ id, email: ADMIN_EMAIL });
+    (window as any).closeModal("my-page-modal");
+
+    (window as any).openModal("add-book-modal");
+    // Member ID, email and name come pre-filled from the login.
+    expect((document.getElementById("new-member-id") as HTMLInputElement).value).toBe(id);
+    expect((document.getElementById("new-owner-email") as HTMLInputElement).value).toBe(ADMIN_EMAIL);
+    fill({ "new-title": "Kafka on the Shore", "new-author": "Haruki Murakami", "new-tier": "lend", "new-city": "Yokohama" });
+    await submit("submitNewBook", "#add-book-form");
+    const bookId = writesTo("books")[0].path.split("/").pop()!;
+    expect(fake.store.get(pathOf("book_contacts", bookId))).toMatchObject({ ownerMemberId: id, ownerEmail: ADMIN_EMAIL });
+
+    putDoc(pathOf("requests", "r-org"), {
+      bookId, bookTitle: "Kafka on the Shore", ownerMemberId: id, requesterMemberId: VARUN.id, requesterName: VARUN.name,
+      requesterContact: VARUN.email, handoff: "Local Station Handoff (Free)", station: "Yokohama", type: "Request", createdAt: Date.now() + 1000
+    });
+    await settle();
+    expect(text("member-nav-badge")).toBe("1");
+
+    (window as any).openMyPage("books");
+    expect(panel()).toContain("Kafka on the Shore");
+    tab("notifications");
+    expect(panel()).toContain("Varun requested “Kafka on the Shore”");
+  });
+});
+
+// My page buttons and the timeline steps they record, over a whole loan.
+describe("My page: Mark as handed over / Mark as returned", () => {
+  beforeEach(loadSite);
+
+  const stepClasses = () => [...document.querySelectorAll("#my-panel .progress-steps li")].map((li) => li.className);
+  const eventsOf = (bookId: string) => writesTo("events").filter((w) => w.path.includes(`/books/${bookId}/events/`)).map((w) => w.data.type);
+  const btn = (action: string) => document.querySelector(`[data-my-action="${action}"][data-book-id="lend-1"]`);
+
+  it("takes a Lend book through requested, handed over and returned", async () => {
+    seedRequest();
+    await logIn(PRIYA);
+    tab("books");
+    expect(stepClasses()).toEqual(["is-done", "is-current", "", ""]);
+    expect(btn("returned")).toBeNull();
+    fake.writes = [];
+
+    click(btn("handed-over"));
+    await settle();
+    expect(fake.store.get(pathOf("books", "lend-1"))).toMatchObject({ status: "Borrowed", lastEvent: "borrowed" });
+    expect(stepClasses()).toEqual(["is-done", "is-done", "is-current", ""]);
+    expect(btn("handed-over")).toBeNull();
+    expect(text("toast-container")).toContain("Status updated");
+
+    click(btn("returned"));
+    await settle();
+    expect(fake.store.get(pathOf("books", "lend-1"))).toMatchObject({ status: "Available", lastEvent: "available" });
+    expect(eventsOf("lend-1")).toEqual(["handed_over", "returned"]);
+    // Round finished: every step done, back on the shelf.
+    expect(stepClasses()).toEqual(["is-done", "is-done", "is-done", "is-done"]);
+    expect(panel()).toContain("Back on the shelf for the next reader.");
+    expect(btn("returned")).toBeNull();
+
+    // Each change is also in the organizer's status updates.
+    expect(writesTo("confirmations").map((w) => w.data.actionType)).toEqual(["mark-borrowed", "mark-available"]);
+    expect(writesTo("confirmations")[0].data).toMatchObject({ recipientEmail: VARUN.email, ownerMemberId: PRIYA.id });
+    expect(writesTo("confirmations")[1].data).toMatchObject({ recipientEmail: "", newStatus: "Available" });
+  });
+
+  it("shows the same steps on the public Progress view", async () => {
+    seedRequest();
+    await logIn(PRIYA);
+    tab("books");
+    click(btn("handed-over"));
+    await settle();
+    // The history the buttons wrote, as the shelf reads it back.
+    (window as any).closeModal("my-page-modal");
+    click(document.querySelector('[data-book-action="progress"][data-book-id="lend-1"]'));
+    await settle();
+
+    const steps = [...document.querySelectorAll("#progress-body .progress-steps li")].map((li) => li.className);
+    expect(steps).toEqual(["is-done", "is-done", "is-current", ""]);
+    expect(text("progress-body")).toContain("Handed over");
+  });
+
+  it("Request fell through puts the book back to Listed", async () => {
+    seedRequest();
+    await logIn(PRIYA);
+    tab("books");
+    fake.writes = [];
+    click(btn("fell-through"));
+    await settle();
+
+    expect(fake.store.get(pathOf("books", "lend-1"))).toMatchObject({ status: "Available" });
+    expect(eventsOf("lend-1")).toEqual(["available"]);
+    expect(stepClasses()).toEqual(["is-current", "", "", ""]);
+  });
+
+  it("only the owner gets the buttons", async () => {
+    seedRequest();
+    await logIn(VARUN);
+    tab("books");
+    expect(btn("handed-over")).toBeNull();
+    tab("borrowing");
+    expect(btn("handed-over")).toBeNull();
+    expect(btn("returned")).toBeNull();
+  });
+
+  it("reports a failed save and changes nothing", async () => {
+    seedRequest();
+    await logIn(PRIYA);
+    tab("books");
+    fake.writes = [];
+    fake.failWrite = (_op, path) => (path.includes("/books/") ? Object.assign(new Error("x"), { code: "unavailable" }) : null);
+    click(btn("handed-over"));
+    await settle();
+
+    expect(fake.store.get(pathOf("books", "lend-1"))).toMatchObject({ status: "Requested" });
+    expect(writesTo("events")).toHaveLength(0);
+    expect(text("toast-container")).toContain("Couldn't update");
+    expect(stepClasses()).toEqual(["is-done", "is-current", "", ""]);
+  });
+
+  it("asks to log in again when the 30-day login has run out", async () => {
+    seedRequest();
+    await logIn(PRIYA);
+    tab("books");
+    fake.failWrite = () => Object.assign(new Error("denied"), { code: "permission-denied" });
+    click(btn("handed-over"));
+    await settle();
+
+    expect(text("toast-container")).toContain("Your login has expired");
+    expect(isHidden("login-modal")).toBe(false);
+    expect(text("member-nav-label")).toBe("Log in");
+  });
+});

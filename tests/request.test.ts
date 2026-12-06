@@ -19,13 +19,16 @@ describe("Request / Waitlist form (submitBookRequest)", () => {
     fill(asVarun("lend-1"));
     await submit("submitBookRequest", FORM);
 
-    expect(collectionsWritten()).toEqual(["books", "requests"]);
+    expect(collectionsWritten()).toEqual(["books", "events", "requests"]);
+    expect(writesTo("events")[0].data).toMatchObject({ type: "requested" });
     expect(writesTo("books")[0]).toMatchObject({ op: "update", data: { status: "Requested", lastEvent: "requested" } });
     expect(writesTo("requests")[0].data).toMatchObject({
       bookId: "lend-1",
       requesterMemberId: VARUN.id,
       requesterContact: VARUN.email,
-      type: "Request"
+      type: "Request",
+      // From the private owner record: lets Priya see it on My page.
+      ownerMemberId: PRIYA.id
     });
   });
 

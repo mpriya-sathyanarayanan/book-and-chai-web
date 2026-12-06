@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { bookProgress } from "../src/progress";
+
+const state = (p: ReturnType<typeof bookProgress>) => p.steps.map((s) => (s.current ? "now" : s.done ? "done" : "-"));
+
+describe("bookProgress", () => {
+  it("a new book is at Listed", () => {
+    const p = bookProgress({ tier: "lend", status: "Available", createdAt: 1 }, [{ type: "listed", at: 1 }]);
+    expect(state(p)).toEqual(["now", "-", "-", "-"]);
+    expect(p.steps[3].key).toBe("returned");
+  });
+
+  it("follows requested and handed over, with times", () => {
+    const p = bookProgress({ tier: "lend", status: "Borrowed", createdAt: 1 }, [
+      { type: "listed", at: 1 }, { type: "requested", at: 2 }, { type: "waitlisted", at: 3 }, { type: "handed_over", at: 4 }
+    ]);
+    expect(state(p)).toEqual(["done", "done", "now", "-"]);
+    expect(p.steps.map((s) => s.at)).toEqual([1, 2, 4, null]);
+  });
+
+  it("finishes with Passed along for Pass Along books", () => {
+    const p = bookProgress({ tier: "pass-along", status: "Available", createdAt: 1 }, [
+      { type: "listed", at: 1 }, { type: "requested", at: 2 }, { type: "handed_over", at: 3 }, { type: "passed_along", at: 4 }
+    ]);
+    expect(p.completed).toBe(true);
+    expect(state(p)).toEqual(["done", "done", "done", "done"]);
+    expect(p.steps[3]).toMatchObject({ key: "passed_along", at: 4 });
+  });
+
+  it("starts a new round when the book is requested again", () => {
+    const p = bookProgress({ tier: "lend", status: "Requested", createdAt: 1 }, [
+      { type: "requested", at: 2 }, { type: "handed_over", at: 3 }, { type: "returned", at: 4 }, { type: "requested", at: 5 }
+    ]);
+    expect(state(p)).toEqual(["done", "now", "-", "-"]);
+    expect(p.steps[0].at).toBe(4); // back on the shelf
+    expect(p.steps[1].at).toBe(5);
+  });
+
+  it("goes back to Listed when a request falls through", () => {
+    const p = bookProgress({ tier: "lend", status: "Available", createdAt: 1 }, [{ type: "requested", at: 2 }, { type: "available", at: 3 }]);
+    expect(state(p)).toEqual(["now", "-", "-", "-"]);
+  });
+
+  it("uses the status for books without history", () => {
+    const p = bookProgress({ tier: "lend", status: "Borrowed", createdAt: 1, lastEvent: "borrowed", lastEventAt: 9 }, []);
+    expect(state(p)).toEqual(["done", "done", "now", "-"]);
+    expect(p.steps[2].at).toBe(9);
+    expect(p.steps[1].at).toBeNull();
+  });
+
+  it("ignores check-ins on the timeline", () => {
+    const p = bookProgress({ tier: "lend", status: "Available", createdAt: 1 }, [{ type: "checkin", at: 2 }]);
+    expect(state(p)).toEqual(["now", "-", "-", "-"]);
+  });
+});
