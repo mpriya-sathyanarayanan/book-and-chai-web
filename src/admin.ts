@@ -212,28 +212,61 @@ import { emailKey } from "./emailKey";
       if (moved) showToast(`Housekeeping: moved owner details of ${moved} book${moved > 1 ? "s" : ""} off the public shelf.`);
     }
 
-    // Members see requests and status updates for their books on My page, found
-    // by the owner's Member ID on each record. Records saved before My page
-    // existed don't have it: once per visit, copy it from the private
-    // book_contacts record (the book's current owner).
-    let ownerIdsBackfilled = { requests: false, confirmations: false };
+    // Requests used to carry the owner's email and Member ID, and owners read
+    // the whole request (with the requester's email and Member ID). Now each
+    // request has an owner's view (owner_requests: name and handoff only) and,
+    // for a Request, the requester's email in request_contacts, which the
+    // owner can read only while that request is live. Once per visit, give
+    // older requests these records and take the owner's details off them;
+    // also take owner Member IDs off older status updates.
     const loadedCols = new Set();
-    async function backfillOwnerIds(colName) {
-      if (ownerIdsBackfilled[colName] || !loadedCols.has(colName) || !loadedCols.has("book_contacts")) return;
-      ownerIdsBackfilled[colName] = true;
-      const ownerOf = new Map(store.bookContacts.map((c) => [String(c.id), c.ownerMemberId]));
-      let added = 0;
-      for (const row of store[colName]) {
-        const ownerId = ownerOf.get(String(row.bookId));
-        if (row.ownerMemberId || !ownerId) continue;
+    let requestsSplit = false;
+    async function splitOldRequests() {
+      if (requestsSplit || !loadedCols.has("requests") || !loadedCols.has("confirmations")) return;
+      requestsSplit = true;
+      const base = ["artifacts", APP_ID, "public", "data"];
+      let split = 0;
+      for (const r of store.requests) {
+        if (!("ownerEmail" in r) && !("ownerMemberId" in r)) continue;
         try {
-          await updateDoc(doc(db, "artifacts", APP_ID, "public", "data", colName, row.id), { ownerMemberId: ownerId });
-          added++;
+          const view = {
+            bookId: String(r.bookId || ""),
+            bookTitle: r.bookTitle || "",
+            type: r.type || "Request",
+            requesterName: r.requesterName || "",
+            handoff: r.handoff || "",
+            station: r.station || "",
+            createdAt: r.createdAt || 0
+          };
+          if (r.requestedAt) view.requestedAt = r.requestedAt;
+          await setDoc(doc(db, ...base, "owner_requests", r.id), view);
+          if (view.type === "Request" && r.requestedAt && r.requesterContact) {
+            await setDoc(doc(db, ...base, "request_contacts", r.id), {
+              bookId: view.bookId,
+              requesterContact: r.requesterContact,
+              requestedAt: r.requestedAt
+            });
+          }
+          await updateDoc(doc(db, ...base, "requests", r.id), { ownerEmail: deleteField(), ownerMemberId: deleteField() });
+          split++;
         } catch (err) {
-          console.error(`Owner ID backfill error for ${colName}/${row.id}`, err);
+          console.error("Request split error for", r.id, err);
         }
       }
-      if (added) showToast(`Housekeeping: linked ${added} older ${colName === "requests" ? "request" : "status update"}${added > 1 ? "s" : ""} to their book owners for My page.`);
+      let unlinked = 0;
+      for (const c of store.confirmations) {
+        if (!("ownerMemberId" in c)) continue;
+        try {
+          await updateDoc(doc(db, ...base, "confirmations", c.id), { ownerMemberId: deleteField() });
+          unlinked++;
+        } catch (err) {
+          console.error("Status update cleanup error for", c.id, err);
+        }
+      }
+      const notes = [];
+      if (split) notes.push(`made ${split} older request${split > 1 ? "s" : ""} private`);
+      if (unlinked) notes.push(`took owner IDs off ${unlinked} status update${unlinked > 1 ? "s" : ""}`);
+      if (notes.length) showToast(`Housekeeping: ${notes.join(" and ")}.`);
     }
 
     // The Books tab shows each public book with its private owner details.
@@ -304,10 +337,7 @@ import { emailKey } from "./emailKey";
             }
             loadedCols.add(colName);
             if (colName === "members") backfillMemberEmails(rows);
-            if (colName === "requests" || colName === "confirmations" || colName === "book_contacts") {
-              backfillOwnerIds("requests");
-              backfillOwnerIds("confirmations");
-            }
+            if (colName === "requests" || colName === "confirmations") splitOldRequests();
             updateKPIs();
             renderTable();
           },

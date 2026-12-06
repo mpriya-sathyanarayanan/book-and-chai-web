@@ -37,6 +37,11 @@ Also covered: member login (Member ID + email), My page (notifications, My books
 Requested & borrowed, and the "Mark as handed over" / "Mark as returned" buttons) in
 `tests/member.test.ts`, and the book progress timeline in `tests/progress.test.ts`.
 
+`mail-helper/` is the circle's mail helper, a small Google Apps Script run from the circle
+Gmail that sends the emails needing another member's address (request alerts to owners and
+"available again" to waitlists). Setup steps are in `mail-helper/README.md`; its tests are in
+`tests/mail-helper.test.ts`.
+
 `npm run test:rules` checks `firestore.rules` against the local Firestore emulator
 (needs Java; not run in CI).
 

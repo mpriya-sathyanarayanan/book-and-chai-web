@@ -21,8 +21,8 @@ describe("Confirm Status form (submitConfirmStatus)", () => {
     expect(collectionsWritten()).toEqual(["books", "confirmations", "events"]);
     expect(writesTo("books")[0].data).toMatchObject({ status: "Borrowed", lastEvent: "borrowed" });
     expect(writesTo("events")[0]).toMatchObject({ path: expect.stringContaining("/books/lend-1/events/"), data: { type: "handed_over" } });
-    // The owner sees it on My page.
-    expect(writesTo("confirmations")[0].data).toMatchObject({ ownerMemberId: PRIYA.id });
+    // The status update is the organizer's record: no owner Member ID on it.
+    expect(Object.keys(writesTo("confirmations")[0].data)).not.toContain("ownerMemberId");
     expect(Object.keys(writesTo("books")[0].data)).not.toContain("borrowerEmail");
   });
 
@@ -44,6 +44,21 @@ describe("Confirm Status form (submitConfirmStatus)", () => {
     } finally {
       (window as any).setLanguage("en");
     }
+  });
+
+  it("doesn't let a member who isn't the owner record a borrower's email", async () => {
+    putDoc(pathOf("books", "pass-1"), { ...fake.store.get(pathOf("books", "pass-1")), status: "Requested" });
+    fill(as(PRIYA, "pass-1", "mark-borrowed", "reader@example.com"));
+    await submit("submitConfirmStatus", FORM);
+    expect(writesTo("books")[0].data).toMatchObject({ status: "Borrowed" });
+    expect(writesTo("confirmations")[0].data).toMatchObject({ recipientEmail: "" });
+  });
+
+  it("asks the mail helper to email the waitlist when a book is Available again", async () => {
+    putDoc(pathOf("books", "pass-1"), { ...fake.store.get(pathOf("books", "pass-1")), status: "Borrowed" });
+    fill(as(VARUN, "pass-1", "mark-available"));
+    await submit("submitConfirmStatus", FORM);
+    expect(fake.helperCalls.map((c) => c.body)).toEqual([{ action: "available", idToken: "token-for-anon-test", bookId: "pass-1" }]);
   });
 
   it("refuses a Lend book update from someone who isn't the owner", async () => {
@@ -92,7 +107,9 @@ describe("Confirm Status form (submitConfirmStatus)", () => {
     await submit("submitConfirmStatus", FORM);
 
     expect(writesTo("books")).toHaveLength(0);
-    expect(writesTo("confirmations")[0].data).toMatchObject({ actionType: "checkin_flag", followUpRequired: true, ownerMemberId: PRIYA.id });
+    expect(writesTo("confirmations")[0].data).toMatchObject({ actionType: "checkin_flag", followUpRequired: true });
+    // Varun can't read Priya's private record, and nothing of hers is saved.
+    expect(JSON.stringify(writesTo("confirmations")[0].data)).not.toContain(PRIYA.id);
     // The check-in shows on the book's progress, under the same id as the confirmation.
     const confId = writesTo("confirmations")[0].path.split("/").pop();
     expect(writesTo("events")[0]).toMatchObject({ path: expect.stringContaining(`/books/lend-1/events/${confId}`), data: { type: "checkin" } });

@@ -15,8 +15,13 @@ export const fake = {
   /** Return an error to make a write fail, e.g. (op, path) => path.includes("/books/") ? err : null */
   failWrite: null as null | ((op: string, path: string) => unknown),
   emails: [] as { serviceId: string; templateId: string; params: Record<string, unknown> }[],
-  fetches: [] as { url: string; body: unknown }[]
+  fetches: [] as { url: string; body: unknown }[],
+  /** Calls to the circle's mail helper (Apps Script), and the emails it would send. */
+  helperCalls: [] as { action: string; body: Record<string, unknown> }[],
+  helperEmails: [] as { to: string; kind: string; bookId: string }[]
 };
+
+export const MAIL_HELPER_URL = "https://mail-helper.test/exec";
 
 const DATA = "artifacts/book-and-chai-japan/public/data";
 export const pathOf = (collection: string, id: string) => `${DATA}/${collection}/${id}`;
@@ -34,6 +39,8 @@ export function resetFake(seed: Record<string, Record<string, unknown>> = {}) {
   fake.failWrite = null;
   fake.emails = [];
   fake.fetches = [];
+  fake.helperCalls = [];
+  fake.helperEmails = [];
   notifyAll();
 }
 
@@ -84,12 +91,35 @@ function write(op: "set" | "update", path: string, data: Record<string, unknown>
 
 type Ref = { path: string; id: string; filters?: Filter[] };
 
+// Like the real rules for the private records: only a book's owner reads its
+// book_contacts, only the requester reads their full request, and only the
+// owner reads a requester's email while the book is Requested.
+function sessionMemberId() {
+  const s = fake.store.get(`${DATA}/member_sessions/anon-test`) || fake.store.get(`${DATA}/member_sessions/token-test`);
+  return (s?.memberId as string) || "";
+}
+function ownerOf(bookId: unknown) {
+  return (fake.store.get(`${DATA}/book_contacts/${bookId}`)?.ownerMemberId as string) || "";
+}
+function checkRead(path: string, data: Record<string, unknown> | undefined) {
+  if (!data) return;
+  const col = collectionOf(path);
+  const me = sessionMemberId();
+  if (col === "book_contacts" && (!me || data.ownerMemberId !== me)) throw denied();
+  if (col === "requests" && (!me || data.requesterMemberId !== me)) throw denied();
+  if (col === "request_contacts") {
+    const book = fake.store.get(`${DATA}/books/${data.bookId}`);
+    if (!me || ownerOf(data.bookId) !== me || book?.status !== "Requested") throw denied();
+  }
+}
+
 export const firestoreModule = {
   getFirestore: () => ({ fake: true }),
   collection: (_db: unknown, ...segs: string[]): Ref => ({ path: segs.join("/"), id: segs[segs.length - 1] }),
   doc: (_db: unknown, ...segs: string[]): Ref => ({ path: segs.join("/"), id: segs[segs.length - 1] }),
   getDoc: async (ref: Ref) => {
     const data = fake.store.get(ref.path);
+    checkRead(ref.path, data);
     return { id: ref.id, exists: () => Boolean(data), data: () => (data ? structuredClone(data) : undefined) };
   },
   query: (ref: Ref, ...filters: Filter[]): Ref => ({ ...ref, filters: [...(ref.filters || []), ...filters] }),
@@ -170,15 +200,16 @@ export const firestoreModule = {
   }
 };
 
-const authState = { currentUser: null as null | { uid: string } };
+const authState = { currentUser: null as null | { uid: string; getIdToken: () => Promise<string> } };
+const user = (uid: string) => ({ uid, getIdToken: async () => `token-for-${uid}` });
 export const authModule = {
   getAuth: () => authState,
   signInAnonymously: async (auth: typeof authState) => {
-    auth.currentUser = { uid: "anon-test" };
+    auth.currentUser = user("anon-test");
     return { user: auth.currentUser };
   },
   signInWithCustomToken: async (auth: typeof authState) => {
-    auth.currentUser = { uid: "token-test" };
+    auth.currentUser = user("token-test");
     return { user: auth.currentUser };
   },
   onAuthStateChanged: () => () => {}
@@ -196,9 +227,47 @@ export const emailjsModule = {
   }
 };
 
+// The circle's mail helper, as mail-helper/Code.js behaves: it reads the
+// database itself (rules don't apply to it) and sends to addresses the page
+// never sees.
+function mailHelper(body: Record<string, unknown>) {
+  fake.helperCalls.push({ action: String(body.action), body });
+  const me = sessionMemberId();
+  const all = [...fake.store.entries()].filter(([p]) => collectionOf(p) === "requests" && p.startsWith(`${DATA}/requests/`));
+  if (body.action === "request") {
+    const r = fake.store.get(`${DATA}/requests/${body.requestId}`);
+    if (!r || r.requesterMemberId !== me) return { ok: false, error: "not_found" };
+    const owner = fake.store.get(`${DATA}/book_contacts/${r.bookId}`);
+    if (!owner) return { ok: false, error: "no_owner" };
+    fake.helperEmails.push({ to: String(owner.ownerEmail), kind: String(r.type), bookId: String(r.bookId) });
+    return { ok: true, sent: 1 };
+  }
+  if (body.action === "available") {
+    if (ownerOf(body.bookId) !== me) return { ok: false, error: "not_owner" };
+    const latest = new Map<string, Record<string, unknown>>();
+    for (const [, r] of all) {
+      if (r.bookId !== body.bookId) continue;
+      const prev = latest.get(String(r.requesterMemberId));
+      if (!prev || Number(r.createdAt) > Number(prev.createdAt)) latest.set(String(r.requesterMemberId), r);
+    }
+    let sent = 0;
+    for (const [who, r] of latest) {
+      if (who === me || r.type !== "Waitlist") continue;
+      fake.helperEmails.push({ to: String(r.requesterContact), kind: "available", bookId: String(body.bookId) });
+      sent++;
+    }
+    return { ok: true, sent };
+  }
+  return { ok: false, error: "unknown_action" };
+}
+
 /** fetch: Open Library answers "no results"; everything else (Formspree) succeeds. */
 export async function fakeFetch(url: string | URL, init?: RequestInit) {
   const href = String(url);
+  if (href === MAIL_HELPER_URL) {
+    const res = mailHelper(JSON.parse(String(init?.body || "{}")));
+    return new Response(JSON.stringify(res), { status: 200, headers: { "Content-Type": "application/json" } });
+  }
   if (href.includes("openlibrary.org")) {
     return new Response(JSON.stringify({ docs: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
   }

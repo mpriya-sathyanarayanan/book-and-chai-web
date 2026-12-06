@@ -24,7 +24,8 @@ export default defineConfig({
       VITE_FORMSPREE_ENDPOINT: "https://formspree.test/f/contact",
       VITE_ENABLE_FORMSPREE_OTHER_FORMS: "false",
       VITE_CIRCLE_EMAIL: "circle@example.com",
-      VITE_ADMIN_EMAIL: "circle@example.com"
+      VITE_ADMIN_EMAIL: "circle@example.com",
+      VITE_MAIL_HELPER_URL: "https://mail-helper.test/exec"
     }
   }
 });

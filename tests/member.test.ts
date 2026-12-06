@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { fake, fill, isHidden, loadSite, PRIYA, settle, submit, text, VARUN, writesTo } from "./site";
+import { fake, fill, isHidden, loadSite, PRIYA, putRequest, settle, submit, text, VARUN, writesTo } from "./site";
 import { pathOf, putDoc } from "./fakes";
 
 const SESSION = pathOf("member_sessions", "anon-test");
@@ -20,7 +20,7 @@ const panel = () => document.getElementById("my-panel")?.textContent?.replace(/\
 /** Varun asked for Priya's Lend book (as the request form would have saved it). */
 function seedRequest(over: Record<string, unknown> = {}) {
   putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Requested", lastEvent: "requested", lastEventAt: Date.now() - 1000 });
-  putDoc(pathOf("requests", "r1"), {
+  putRequest("r1", {
     bookId: "lend-1", bookTitle: "The Psychology of Money", tier: "lend", owner: PRIYA.name, ownerEmail: PRIYA.email,
     ownerMemberId: PRIYA.id, requesterMemberId: VARUN.id, requesterName: VARUN.name, requesterContact: VARUN.email,
     handoff: "Local Station Handoff (Free)", station: "Shibuya", type: "Request", createdAt: Date.now() - 1000, ...over
@@ -242,7 +242,7 @@ describe("My page", () => {
 
   it("lets the reader of a Pass Along book pass it on, becoming its holder", async () => {
     putDoc(pathOf("books", "pass-1"), { ...fake.store.get(pathOf("books", "pass-1")), status: "Borrowed" });
-    putDoc(pathOf("requests", "r2"), {
+    putRequest("r2", {
       bookId: "pass-1", bookTitle: "Ikigai", tier: "pass-along", owner: VARUN.name, ownerMemberId: VARUN.id,
       requesterMemberId: PRIYA.id, requesterName: PRIYA.name, requesterContact: PRIYA.email, type: "Request", createdAt: 5
     });
@@ -344,7 +344,7 @@ describe("Organizer's member account (Book & Chai)", () => {
     const bookId = writesTo("books")[0].path.split("/").pop()!;
     expect(fake.store.get(pathOf("book_contacts", bookId))).toMatchObject({ ownerMemberId: id, ownerEmail: ADMIN_EMAIL });
 
-    putDoc(pathOf("requests", "r-org"), {
+    putRequest("r-org", {
       bookId, bookTitle: "Kafka on the Shore", ownerMemberId: id, requesterMemberId: VARUN.id, requesterName: VARUN.name,
       requesterContact: VARUN.email, handoff: "Local Station Handoff (Free)", station: "Yokohama", type: "Request", createdAt: Date.now() + 1000
     });
@@ -392,7 +392,8 @@ describe("My page: Mark as handed over / Mark as returned", () => {
 
     // Each change is also in the organizer's status updates.
     expect(writesTo("confirmations").map((w) => w.data.actionType)).toEqual(["mark-borrowed", "mark-available"]);
-    expect(writesTo("confirmations")[0].data).toMatchObject({ recipientEmail: VARUN.email, ownerMemberId: PRIYA.id });
+    expect(writesTo("confirmations")[0].data).toMatchObject({ recipientEmail: VARUN.email });
+    expect(Object.keys(writesTo("confirmations")[0].data)).not.toContain("ownerMemberId");
     expect(writesTo("confirmations")[1].data).toMatchObject({ recipientEmail: "", newStatus: "Available" });
   });
 
@@ -697,10 +698,10 @@ describe("Waitlist count and actionable notifications", () => {
   const eventsOf = (id: string) => [...fake.store.entries()].filter(([p]) => p.startsWith(pathOf("books", id) + "/events/")).map(([, d]) => d.type);
 
   it("shows how many members are waiting for each of my books", async () => {
-    putDoc(pathOf("requests", "w1"), { bookId: "lend-1", bookTitle: "The Psychology of Money", ownerMemberId: PRIYA.id, requesterMemberId: "BC-AIKO-003", requesterName: "Aiko", requesterContact: "aiko@example.com", type: "Waitlist", createdAt: Date.now() - 5000 });
-    putDoc(pathOf("requests", "w2"), { bookId: "lend-1", bookTitle: "The Psychology of Money", ownerMemberId: PRIYA.id, requesterMemberId: "BC-KENJ-004", requesterName: "Kenji", requesterContact: "kenji@example.com", type: "Waitlist", createdAt: Date.now() - 4000 });
+    putRequest("w1", { bookId: "lend-1", bookTitle: "The Psychology of Money", ownerMemberId: PRIYA.id, requesterMemberId: "BC-AIKO-003", requesterName: "Aiko", requesterContact: "aiko@example.com", type: "Waitlist", createdAt: Date.now() - 5000 });
+    putRequest("w2", { bookId: "lend-1", bookTitle: "The Psychology of Money", ownerMemberId: PRIYA.id, requesterMemberId: "BC-KENJ-004", requesterName: "Kenji", requesterContact: "kenji@example.com", type: "Waitlist", createdAt: Date.now() - 4000 });
     // Varun waited, then requested it: no longer waiting.
-    putDoc(pathOf("requests", "w3"), { bookId: "lend-1", bookTitle: "The Psychology of Money", ownerMemberId: PRIYA.id, requesterMemberId: VARUN.id, requesterName: "Varun", requesterContact: VARUN.email, type: "Waitlist", createdAt: Date.now() - 9000 });
+    putRequest("w3", { bookId: "lend-1", bookTitle: "The Psychology of Money", ownerMemberId: PRIYA.id, requesterMemberId: VARUN.id, requesterName: "Varun", requesterContact: VARUN.email, type: "Waitlist", createdAt: Date.now() - 9000 });
     seedRequest();
     await logIn(PRIYA);
     tab("books");
@@ -755,7 +756,8 @@ describe("Waitlist count and actionable notifications", () => {
   });
 
   it("status check: the owner confirms it is still available", async () => {
-    putDoc(pathOf("confirmations", "c1"), { bookId: "lend-1", bookTitle: "The Psychology of Money", actionType: "checkin_flag", memberId: VARUN.id, ownerMemberId: PRIYA.id, confirmedAt: Date.now() - 1000 });
+    // A member asked to check the status: a check-in step in the book's history.
+    putDoc(`${pathOf("books", "lend-1")}/events/c1`, { type: "checkin", at: Date.now() - 1000 });
     await logIn(PRIYA);
     tab("notifications");
     expect(panel()).toContain("It shows as Available now. Is that right?");
@@ -769,7 +771,7 @@ describe("Waitlist count and actionable notifications", () => {
 
   it("status check on a requested book: Request fell through makes it available", async () => {
     seedRequest();
-    putDoc(pathOf("confirmations", "c1"), { bookId: "lend-1", bookTitle: "The Psychology of Money", actionType: "checkin_flag", memberId: VARUN.id, ownerMemberId: PRIYA.id, confirmedAt: Date.now() });
+    putDoc(`${pathOf("books", "lend-1")}/events/c1`, { type: "checkin", at: Date.now() });
     await logIn(PRIYA);
     tab("notifications");
     const item = [...document.querySelectorAll(".my-notifs li")].find((li) => li.textContent?.includes("check the status")) as HTMLElement;
@@ -789,14 +791,14 @@ describe("Waitlist: the book is available again", () => {
   function seedBorrowedWithWaitlist() {
     putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Borrowed", lastEvent: "borrowed", lastEventAt: Date.now() - 50000 });
     const base = { bookId: "lend-1", bookTitle: "The Psychology of Money", tier: "lend", owner: PRIYA.name, ownerMemberId: PRIYA.id, handoff: "Local Station Handoff (Free)", station: "Shibuya" };
-    putDoc(pathOf("requests", "r1"), { ...base, requesterMemberId: VARUN.id, requesterName: VARUN.name, requesterContact: VARUN.email, type: "Request", createdAt: Date.now() - 90000 });
-    putDoc(pathOf("requests", "w1"), { ...base, requesterMemberId: AIKO.id, requesterName: AIKO.name, requesterContact: AIKO.email, type: "Waitlist", createdAt: Date.now() - 40000 });
-    putDoc(pathOf("requests", "w2"), { ...base, requesterMemberId: "BC-KENJ-004", requesterName: "Kenji", requesterContact: "kenji@example.com", type: "Waitlist", createdAt: Date.now() - 30000 });
+    putRequest("r1", { ...base, requesterMemberId: VARUN.id, requesterName: VARUN.name, requesterContact: VARUN.email, type: "Request", createdAt: Date.now() - 90000 });
+    putRequest("w1", { ...base, requesterMemberId: AIKO.id, requesterName: AIKO.name, requesterContact: AIKO.email, type: "Waitlist", createdAt: Date.now() - 40000 });
+    putRequest("w2", { ...base, requesterMemberId: "BC-KENJ-004", requesterName: "Kenji", requesterContact: "kenji@example.com", type: "Waitlist", createdAt: Date.now() - 30000 });
     // Varun also once joined the waitlist; he's the borrower now, so no email for him.
-    putDoc(pathOf("requests", "w0"), { ...base, requesterMemberId: VARUN.id, requesterName: VARUN.name, requesterContact: VARUN.email, type: "Waitlist", createdAt: Date.now() - 95000 });
+    putRequest("w0", { ...base, requesterMemberId: VARUN.id, requesterName: VARUN.name, requesterContact: VARUN.email, type: "Waitlist", createdAt: Date.now() - 95000 });
   }
 
-  it("emails everyone on the waitlist when the owner marks it returned", async () => {
+  it("has the mail helper email everyone on the waitlist when the owner marks it returned", async () => {
     seedBorrowedWithWaitlist();
     await logIn(PRIYA);
     tab("books");
@@ -805,25 +807,22 @@ describe("Waitlist: the book is available again", () => {
     await settle();
 
     expect(fake.store.get(pathOf("books", "lend-1"))?.status).toBe("Available");
-    expect(fake.emails.map((e) => e.params.to_email).sort()).toEqual([AIKO.email, "kenji@example.com"]);
-    expect(String(fake.emails[0].params.email_intro)).toContain("is available again");
+    // The page never sees the waitlisters' addresses: the helper sends.
+    expect(fake.helperCalls.map((c) => c.body)).toEqual([{ action: "available", idToken: "token-for-anon-test", bookId: "lend-1" }]);
+    expect(fake.helperEmails.map((e) => e.to).sort()).toEqual([AIKO.email, "kenji@example.com"]);
+    expect(fake.emails).toHaveLength(0);
     expect(text("toast-container")).toContain("We emailed 2 member(s) on the waitlist.");
-    // Generic template values: its own subject, an escaped details box and a footer.
-    const aiko = fake.emails.find((e) => e.params.to_email === AIKO.email)!;
-    expect(aiko.params.subject).toBe('Book & Chai: "The Psychology of Money" is available again');
-    expect(String(aiko.params.details_html)).toContain("<strong>Book:</strong> The Psychology of Money");
-    expect(String(aiko.params.details_html)).toContain("Local Station Handoff (Free) · Shibuya");
-    expect(String(aiko.params.footer_note)).toContain("Request now");
   });
 
-  it("sends no Member IDs in the “available again” emails", async () => {
+  it("shows the owner waitlisters' names, never their emails or Member IDs", async () => {
     seedBorrowedWithWaitlist();
     await logIn(PRIYA);
     tab("books");
-    click(document.querySelector('[data-my-action="returned"][data-book-id="lend-1"]'));
-    await settle();
-    expect(fake.emails.length).toBeGreaterThan(0);
-    for (const e of fake.emails) expect(JSON.stringify(e.params)).not.toMatch(/BC-[A-Z]{4}-\d{3}/);
+    const html = document.getElementById("my-panel")!.innerHTML;
+    expect(html).toContain("Aiko");
+    for (const secret of [AIKO.email, AIKO.id, "kenji@example.com", "BC-KENJ-004", VARUN.id]) expect(html).not.toContain(secret);
+    // Varun's handed-over request is no longer live, so his email isn't shown either.
+    expect(html).not.toContain(VARUN.email);
   });
 
   it("shows people on the waitlist Request now on My page, then their request", async () => {
@@ -861,7 +860,7 @@ describe("Waitlist: the book is available again", () => {
   it("joining the waitlist leaves the book alone, so the reader keeps Pass on", async () => {
     // Priya received Varun's Pass Along book.
     putDoc(pathOf("books", "pass-1"), { ...fake.store.get(pathOf("books", "pass-1")), status: "Borrowed", lastEvent: "borrowed", lastEventAt: Date.now() - 5000 });
-    putDoc(pathOf("requests", "r2"), {
+    putRequest("r2", {
       bookId: "pass-1", bookTitle: "Ikigai", tier: "pass-along", owner: VARUN.name, ownerMemberId: VARUN.id,
       requesterMemberId: PRIYA.id, requesterName: PRIYA.name, requesterContact: PRIYA.email, type: "Request", createdAt: Date.now() - 10000
     });
@@ -882,16 +881,17 @@ describe("Waitlist: the book is available again", () => {
 describe("Requests for a Pass Along book I passed on", () => {
   beforeEach(loadSite);
 
-  it("shows the old request, but no Email button once the book isn't mine", async () => {
+  it("no longer shows its requests once the book isn't mine", async () => {
     // Priya held Ikigai when Aiko asked for it; Varun holds it now, and it's Requested again.
     putDoc(pathOf("books", "pass-1"), { ...fake.store.get(pathOf("books", "pass-1")), status: "Requested", lastEvent: "requested", lastEventAt: Date.now() - 1000 });
-    putDoc(pathOf("requests", "old"), {
+    putRequest("old", {
       bookId: "pass-1", bookTitle: "Ikigai", tier: "pass-along", owner: PRIYA.name, ownerMemberId: PRIYA.id,
       requesterMemberId: "BC-AIKO-003", requesterName: "Aiko", requesterContact: "aiko@example.com", type: "Request", createdAt: Date.now() - 90000
     });
     await logIn(PRIYA);
     tab("notifications");
-    expect(panel()).toContain("Aiko requested “Ikigai”");
+    // Requests for a book are shown to its current holder only.
+    expect(panel()).not.toContain("Aiko requested “Ikigai”");
     expect(document.querySelector('[data-my-action="email"][data-book-id="pass-1"]')).toBeNull();
   });
 });

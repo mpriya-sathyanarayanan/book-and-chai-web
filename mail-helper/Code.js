@@ -1,0 +1,263 @@
+// Book & Chai mail helper (Google Apps Script web app).
+//
+// Runs as the circle Gmail. The site asks it to send the emails that need
+// another member's address, which members' browsers can no longer read:
+//   - "request":   a member requested (or joined the waitlist for) a book;
+//                  emails the book's owner.
+//   - "available": an owner marked a book Available again; emails everyone
+//                  on its waitlist.
+// It checks the caller's member login, and reads the database itself to see
+// that the thing really just happened, so it can't be used to email anyone
+// else or to send the same email twice.
+//
+// Setup: see README.md in this folder. Paste this file and appsscript.json
+// into a new Apps Script project signed in as the circle Gmail.
+
+var CONFIG = {
+  PROJECT_ID: "book-and-chai",
+  APP_ID: "book-and-chai-japan",
+  SITE_URL: "https://mpriya-sathyanarayanan.github.io/book-and-chai-web/",
+  // How long after a request / a book coming back the email may be sent.
+  FRESH_MINUTES: 15,
+  // Member logins last this long (same as the site and the Firestore rules).
+  SESSION_DAYS: 30
+};
+
+var FS = "https://firestore.googleapis.com/v1/projects/" + CONFIG.PROJECT_ID + "/databases/(default)/documents";
+var DATA = "artifacts/" + CONFIG.APP_ID + "/public/data";
+
+function doPost(e) {
+  var out;
+  try {
+    out = handle(JSON.parse((e && e.postData && e.postData.contents) || "{}"));
+  } catch (err) {
+    console.error("Mail helper error: " + (err && err.stack ? err.stack : err));
+    out = { ok: false, error: "server" };
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// A quick check that the helper is deployed: open its URL in a browser.
+function doGet() {
+  return ContentService.createTextOutput("Book & Chai mail helper is running.");
+}
+
+function handle(body) {
+  var member = callerMember(body.idToken);
+  if (!member) return { ok: false, error: "not_logged_in" };
+  if (body.action === "request") return sendRequestAlert(member, String(body.requestId || ""));
+  if (body.action === "available") return sendAvailableAgain(member, String(body.bookId || ""));
+  return { ok: false, error: "unknown_action" };
+}
+
+// ---------- who is asking ----------
+// The site sends the visitor's Firebase sign-in token. Reading their own
+// member_sessions record WITH that token proves the token is real (Firestore
+// checks it and the security rules only allow your own record), and the
+// record says which member logged in on that browser.
+function callerMember(idToken) {
+  if (!idToken || typeof idToken !== "string") return null;
+  var uid = tokenUid(idToken);
+  if (!uid || !/^[A-Za-z0-9_-]{1,128}$/.test(uid)) return null;
+  var res = UrlFetchApp.fetch(FS + "/" + DATA + "/member_sessions/" + uid, {
+    headers: { Authorization: "Bearer " + idToken },
+    muteHttpExceptions: true
+  });
+  if (res.getResponseCode() !== 200) return null;
+  var s = fromDoc(JSON.parse(res.getContentText()));
+  var verifiedMs = s.verifiedAt ? Date.parse(s.verifiedAt) : 0;
+  if (!s.memberId || !verifiedMs || Date.now() - verifiedMs > CONFIG.SESSION_DAYS * 86400000) return null;
+  return { id: String(s.memberId), email: String(s.email || "") };
+}
+
+function tokenUid(idToken) {
+  try {
+    var part = idToken.split(".")[1];
+    var json = Utilities.newBlob(Utilities.base64DecodeWebSafe(part + "===".slice((part.length + 3) % 4))).getDataAsString();
+    var p = JSON.parse(json);
+    if (p.aud !== CONFIG.PROJECT_ID) return "";
+    return String(p.user_id || p.sub || "");
+  } catch (err) {
+    return "";
+  }
+}
+
+// ---------- the two emails ----------
+function sendRequestAlert(member, requestId) {
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(requestId)) return { ok: false, error: "bad_request" };
+  var r = getDoc("requests/" + requestId);
+  if (!r || r.requesterMemberId !== member.id) return { ok: false, error: "not_found" };
+  if (!isFresh(r.requestedAt)) return { ok: false, error: "too_late" };
+  var bookId = String(r.bookId || "");
+  var contacts = getDoc("book_contacts/" + bookId);
+  var book = getDoc("books/" + bookId);
+  if (!contacts || !book || !isEmail(contacts.ownerEmail)) return { ok: false, error: "no_owner" };
+  if (contacts.ownerMemberId === member.id) return { ok: true, sent: 0 };
+  // Once per request, and at most one waitlist alert per member, book and day.
+  if (!claim("request_" + requestId)) return { ok: true, sent: 0, duplicate: true };
+  if (r.type === "Waitlist" && !claim("waitlist_" + bookId + "_" + member.id + "_" + dayKey())) {
+    return { ok: true, sent: 0, duplicate: true };
+  }
+  var name = String(r.requesterName || "A member");
+  var title = String(book.title || r.bookTitle || "your book");
+  var isRequest = r.type !== "Waitlist";
+  var rows = [["Book", title], ["Requested by", name], ["Handoff", r.handoff], ["Station / City", r.station]];
+  var mail = {
+    to: String(contacts.ownerEmail),
+    subject: isRequest ? 'Book & Chai: New request for "' + title + '"' : "Book & Chai: Waitlist: " + name + ' is waiting for "' + title + '"',
+    name: "Book & Chai",
+    htmlBody: emailHtml(
+      isRequest ? name + ' just requested your book "' + title + '" on Book & Chai!' : name + ' joined the waitlist for your book "' + title + '" on Book & Chai.',
+      rows,
+      isRequest
+        ? "Reply to this email to arrange the handoff with " + name + ". It's also on your My page, where you can mark it as handed over."
+        : name + " will be emailed when the book is available again. You can see your waitlist on My page: " + CONFIG.SITE_URL
+    )
+  };
+  // Only a live request shares the requester's address with the owner (by
+  // replying). Waitlist alerts don't.
+  if (isRequest && isEmail(r.requesterContact)) mail.replyTo = String(r.requesterContact);
+  MailApp.sendEmail(mail);
+  return { ok: true, sent: 1 };
+}
+
+function sendAvailableAgain(member, bookId) {
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(bookId)) return { ok: false, error: "bad_request" };
+  var contacts = getDoc("book_contacts/" + bookId);
+  if (!contacts || contacts.ownerMemberId !== member.id) return { ok: false, error: "not_owner" };
+  var book = getDoc("books/" + bookId);
+  if (!book || book.status !== "Available" || book.lastEvent !== "available" || !isFresh(book.lastEventAt)) {
+    return { ok: false, error: "not_available_again" };
+  }
+  if (!claim("available_" + bookId + "_" + Date.parse(book.lastEventAt))) return { ok: true, sent: 0, duplicate: true };
+
+  // Each member's latest entry for the book; a later request of theirs
+  // takes them off the waitlist (the reader who just returned it, too).
+  var latest = {};
+  queryEqual("requests", "bookId", bookId).forEach(function (r) {
+    var who = String(r.requesterMemberId || "");
+    if (!who) return;
+    if (!latest[who] || reqTime(r) > reqTime(latest[who])) latest[who] = r;
+  });
+  var title = String(book.title || "a book");
+  var sent = 0;
+  Object.keys(latest).forEach(function (who) {
+    var r = latest[who];
+    if (who === member.id || r.type !== "Waitlist" || !isEmail(r.requesterContact)) return;
+    if (MailApp.getRemainingDailyQuota() < 1) return;
+    MailApp.sendEmail({
+      to: String(r.requesterContact),
+      subject: 'Book & Chai: "' + title + '" is available again',
+      name: "Book & Chai",
+      htmlBody: emailHtml(
+        'Good news: "' + title + '" is available again on Book & Chai. You were on its waitlist.',
+        [["Book", title], ["Shared by", book.owner], ["Your handoff choice", [r.handoff, r.station].filter(Boolean).join(" · ")]],
+        'First come, first served: Log in at ' + CONFIG.SITE_URL + ' and tap "Request now" on My page.'
+      )
+    });
+    sent++;
+  });
+  return { ok: true, sent: sent };
+}
+
+// ---------- email body ----------
+function emailHtml(intro, rows, footer) {
+  var box = rows
+    .filter(function (r) { return r[1]; })
+    .map(function (r) { return "<div><strong>" + esc(r[0]) + ":</strong> " + esc(String(r[1])) + "</div>"; })
+    .join("");
+  return (
+    '<div style="font-family:Georgia,serif;color:#1e2a4a;font-size:15px;line-height:1.5">' +
+    "<p>" + esc(intro) + "</p>" +
+    (box ? '<div style="border:1px solid #e5ddd0;background:#faf7f1;padding:12px 14px;margin:14px 0">' + box + "</div>" : "") +
+    '<p style="color:#5f6577;font-size:13px">' + esc(footer) + "</p>" +
+    '<p style="color:#5f6577;font-size:12px">Book &amp; Chai · ' + esc(CONFIG.SITE_URL) + "</p></div>"
+  );
+}
+
+function esc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function isEmail(v) {
+  return typeof v === "string" && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
+}
+
+function isFresh(ts) {
+  var ms = ts ? Date.parse(ts) : NaN;
+  return !isNaN(ms) && Date.now() - ms < CONFIG.FRESH_MINUTES * 60000 && ms - Date.now() < 60000;
+}
+
+function reqTime(r) {
+  return (r.requestedAt ? Date.parse(r.requestedAt) : 0) || Number(r.createdAt) || 0;
+}
+
+function dayKey() {
+  return Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyyMMdd");
+}
+
+// ---------- Firestore (as the circle Gmail, which owns the project) ----------
+function adminHeaders() {
+  // x-goog-user-project: count the calls against the Firebase project.
+  return { Authorization: "Bearer " + ScriptApp.getOAuthToken(), "x-goog-user-project": CONFIG.PROJECT_ID };
+}
+
+function getDoc(path) {
+  var res = UrlFetchApp.fetch(FS + "/" + DATA + "/" + path, { headers: adminHeaders(), muteHttpExceptions: true });
+  if (res.getResponseCode() === 404) return null;
+  if (res.getResponseCode() !== 200) throw new Error("Firestore read " + path + ": " + res.getResponseCode() + " " + res.getContentText());
+  return fromDoc(JSON.parse(res.getContentText()));
+}
+
+// Create mail_log/{id}; false if it already exists (that email was sent).
+// Members can't read or write mail_log: the rules have no entry for it.
+function claim(id) {
+  var res = UrlFetchApp.fetch(FS + "/" + DATA + "/mail_log?documentId=" + encodeURIComponent(id), {
+    method: "post",
+    contentType: "application/json",
+    headers: adminHeaders(),
+    payload: JSON.stringify({ fields: { sentAt: { timestampValue: new Date().toISOString() } } }),
+    muteHttpExceptions: true
+  });
+  if (res.getResponseCode() === 409) return false;
+  if (res.getResponseCode() !== 200) throw new Error("Firestore mail_log: " + res.getResponseCode() + " " + res.getContentText());
+  return true;
+}
+
+function queryEqual(collectionId, field, value) {
+  var res = UrlFetchApp.fetch(FS + "/" + DATA + ":runQuery", {
+    method: "post",
+    contentType: "application/json",
+    headers: adminHeaders(),
+    payload: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: collectionId }],
+        where: { fieldFilter: { field: { fieldPath: field }, op: "EQUAL", value: { stringValue: value } } }
+      }
+    }),
+    muteHttpExceptions: true
+  });
+  if (res.getResponseCode() !== 200) throw new Error("Firestore query: " + res.getResponseCode() + " " + res.getContentText());
+  return JSON.parse(res.getContentText())
+    .filter(function (row) { return row.document; })
+    .map(function (row) { return fromDoc(row.document); });
+}
+
+function fromDoc(d) {
+  var out = {};
+  var fields = (d && d.fields) || {};
+  Object.keys(fields).forEach(function (k) { out[k] = fromValue(fields[k]); });
+  return out;
+}
+
+function fromValue(v) {
+  if ("stringValue" in v) return v.stringValue;
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return v.doubleValue;
+  if ("booleanValue" in v) return v.booleanValue;
+  if ("timestampValue" in v) return v.timestampValue;
+  if ("nullValue" in v) return null;
+  if ("mapValue" in v) return fromDoc(v.mapValue);
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(fromValue);
+  return null;
+}
