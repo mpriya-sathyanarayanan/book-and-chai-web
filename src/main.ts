@@ -897,7 +897,7 @@ function waitlistFor(bookId) {
 
 function waitlistChip(book) {
   const list = waitlistFor(book.id);
-  const names = list.map((r) => r.requesterName || r.requesterMemberId).join(", ");
+  const names = list.map((r) => r.requesterName || t("member_fallback")).join(", ");
   return `<span class="my-waitlist${list.length ? " has-wait" : ""}" data-waitlist-count="${list.length}"${names ? ` title="${escapeHtml(names)}"` : ""}>${escapeHtml(fillTemplate(t("my_waitlist_count"), { n: String(list.length) }))}</span>`;
 }
 
@@ -968,7 +968,7 @@ function renderMyBooksPanel() {
       const id = String(book.id);
       const req = book.status !== "Available" ? latestRequestFor(id) : null;
       const reqInfo = req
-        ? `<p class="text-[11px] text-ink mt-3">${escapeHtml(fillTemplate(t("my_requested_by"), { name: req.requesterName || req.requesterMemberId }))}
+        ? `<p class="text-[11px] text-ink mt-3">${escapeHtml(fillTemplate(t("my_requested_by"), { name: req.requesterName || t("member_fallback") }))}
              · <a class="text-link" href="mailto:${escapeHtml(req.requesterContact)}">${escapeHtml(req.requesterContact)}</a></p>
            <p class="text-[11px] text-sepia mt-0.5">${escapeHtml(req.handoff || "")}${req.station ? ` · ${escapeHtml(req.station)}` : ""}</p>`
         : "";
@@ -1003,7 +1003,7 @@ function contactedAtFor(bookId, req) {
 // A ready-to-send email to the member who asked for my book.
 function requesterMailto(book, req) {
   const vars = {
-    name: req.requesterName || req.requesterMemberId || "",
+    name: req.requesterName || "",
     title: book.title || req.bookTitle || "",
     owner: currentMember?.name || currentMember?.id || "",
     handoff: req.handoff || "",
@@ -1025,11 +1025,11 @@ function requestNotificationActions(n) {
   const id = escapeHtml(String(book.id));
   const contactedAt = contactedAtFor(book.id, req);
   if (contactedAt) {
-    return `<p class="text-[11px] text-ink mt-2">✓ ${escapeHtml(fillTemplate(t("my_contacted_done"), { name: req.requesterName || req.requesterMemberId, when: timeAgo(contactedAt) }))}</p>`;
+    return `<p class="text-[11px] text-ink mt-2">✓ ${escapeHtml(fillTemplate(t("my_contacted_done"), { name: req.requesterName || t("member_fallback"), when: timeAgo(contactedAt) }))}</p>`;
   }
   if (emailAskBookId === String(book.id)) {
     return `<div class="my-ask mt-2" role="group">
-        <p class="text-xs text-ink">${escapeHtml(fillTemplate(t("my_email_ask"), { name: req.requesterName || req.requesterMemberId }))}</p>
+        <p class="text-xs text-ink">${escapeHtml(fillTemplate(t("my_email_ask"), { name: req.requesterName || t("member_fallback") }))}</p>
         <div class="flex flex-wrap gap-2 mt-2">
           ${myActionBtn("email-sent", book.id, "my_email_yes", true)}
           ${myActionBtn("email-not-yet", book.id, "my_email_not_yet")}
@@ -1039,7 +1039,7 @@ function requestNotificationActions(n) {
   }
   return `<div class="flex flex-wrap items-center gap-3 mt-2">
       <a href="${escapeHtml(requesterMailto(book, req))}" data-my-action="email" data-book-id="${id}" class="book-btn-primary my-email-btn cursor-pointer">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>${escapeHtml(fillTemplate(t("my_email_btn"), { name: req.requesterName || req.requesterMemberId }))}</a>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>${escapeHtml(fillTemplate(t("my_email_btn"), { name: req.requesterName || t("member_fallback") }))}</a>
     </div>`;
 }
 
@@ -1104,7 +1104,7 @@ function renderNotificationsPanel() {
   return `<p class="text-[11px] text-sepia mb-3">${escapeHtml(t("my_notif_email_note"))}</p><ul class="my-notifs">${items
     .map((n) => {
       const isNew = isNewNotification(n, notifSeenBefore);
-      const title = fillTemplate(t(`my_notif_${n.kind}`), { name: n.request?.requesterName || n.request?.requesterMemberId || "", title: n.title || "", owner: n.book?.owner || "" });
+      const title = fillTemplate(t(`my_notif_${n.kind}`), { name: n.request?.requesterName || t("member_fallback"), title: n.title || "", owner: n.book?.owner || "" });
       const r = n.followUp ? null : n.request;
       const details = r
         ? `<p class="text-[11px] text-sepia mt-0.5">${[r.handoff, r.station].filter(Boolean).map((x) => `${escapeHtml(x)} · `).join("")}<a class="text-link" href="mailto:${escapeHtml(r.requesterContact)}">${escapeHtml(r.requesterContact)}</a></p>`
@@ -1279,6 +1279,7 @@ async function onMyPageAction(action, bookId) {
 const I18N = {
   en: {
     nav_login: "Log in",
+    member_fallback: "A member",
     login_to_use: "Log in to use this",
     login_tip_add: "Log in to add a book",
     login_ticker: "Already a member? Log in to add, request and waitlist books, and track them on My page.",
@@ -1640,6 +1641,7 @@ const I18N = {
   },
   ja: {
     nav_login: "ログイン",
+    member_fallback: "メンバー",
     login_to_use: "ログインすると使えます",
     login_tip_add: "ログインして本を登録",
     login_ticker: "すでにメンバーの方は、ログインして本の登録・リクエスト・順番待ちができ、マイページで状況も確認できます。",
@@ -2649,11 +2651,11 @@ async function submitBookRequest(event) {
           to_name: book.owner,
           to_email: ownerEmail,
           email_intro: wasAvailable
-            ? `${memberName} (${requesterMemberId}) just requested your book "${book.title}" on Book & Chai!`
-            : `${memberName} (${requesterMemberId}) joined the waitlist for your book "${book.title}" on Book & Chai.`,
+            ? `${memberName} just requested your book "${book.title}" on Book & Chai!`
+            : `${memberName} joined the waitlist for your book "${book.title}" on Book & Chai.`,
           ...mailExtras({
             subject: wasAvailable ? `New request for "${book.title}"` : `Waitlist: ${memberName} is waiting for "${book.title}"`,
-            rows: [["Book", book.title], ["Requested by", `${memberName} (${requesterMemberId}) · ${contact}`], ["Handoff", handoff], ["Station / City", station]],
+            rows: [["Book", book.title], ["Requested by", `${memberName} · ${contact}`], ["Handoff", handoff], ["Station / City", station]],
             footer: wasAvailable
               ? `Reply to this email to arrange the handoff with ${memberName}. It's also on your My page, where you can mark it as handed over.`
               : `${memberName} will be emailed when the book is available again. You can see your waitlist on My page.`
@@ -2661,7 +2663,7 @@ async function submitBookRequest(event) {
           book_title: book.title,
           owner_name: book.owner,
           owner_email: ownerEmail,
-          requester_name: `${memberName} (${requesterMemberId})`,
+          requester_name: memberName,
           requester_contact: contact,
           handoff_method: handoff,
           station_or_city: station,
@@ -2696,7 +2698,7 @@ async function submitBookRequest(event) {
             book_title: book.title,
             owner_name: book.owner,
             owner_email: ownerEmail,
-            requester_name: `${memberName} (${requesterMemberId})`,
+            requester_name: memberName,
             requester_contact: contact,
             handoff_method: handoff,
             station_or_city: station,
@@ -3450,7 +3452,7 @@ async function notifyWaitlist(book, member, exclude = []) {
         EMAILJS_SERVICE_ID,
         templateId,
         {
-          to_name: r.requesterName || r.requesterMemberId,
+          to_name: r.requesterName || t("member_fallback"),
           to_email: r.requesterContact,
           email_intro: `Good news: "${book.title}" is available again on Book & Chai. You were on its waitlist.`,
           ...mailExtras({
@@ -3461,7 +3463,7 @@ async function notifyWaitlist(book, member, exclude = []) {
           book_title: book.title,
           owner_name: book.owner,
           owner_email: "",
-          requester_name: `${r.requesterName || ""} (${r.requesterMemberId})`,
+          requester_name: r.requesterName || "",
           requester_contact: r.requesterContact,
           handoff_method: r.handoff || "",
           station_or_city: r.station || "",
