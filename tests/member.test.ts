@@ -38,6 +38,10 @@ describe("Member login", () => {
     const guestOnly = [...document.querySelectorAll(".guest-only")].map((el) => el.textContent?.trim());
     expect(guestOnly).toEqual(expect.arrayContaining(["Log in", "Join Circle →", "Join the Circle"]));
     expect(document.querySelector("#drawer-my-page-btn")?.classList.contains("member-only")).toBe(true);
+    // Hero: "+ Add a book" next to Browse the Shelf instead of Join.
+    const heroAdd = document.querySelector('#hero [data-i18n="hero_btn_add"]');
+    expect(heroAdd?.classList.contains("member-only")).toBe(true);
+    expect(heroAdd?.nextElementSibling?.textContent).toBe("Browse the Shelf");
     expect(text("toast-container")).toContain("My page any time from the menu");
     await (window as any).logoutMember();
     expect(document.body.classList.contains("is-member")).toBe(false);

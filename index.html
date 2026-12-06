@@ -84,7 +84,7 @@
 
         <div class="mt-8 flex flex-wrap items-center gap-3">
           <button type="button" onclick="openModal('invite-modal')" data-i18n="hero_cta_join" class="guest-only btn btn-primary btn-lg cursor-pointer">Join the Circle</button>
-          <button type="button" onclick="onMemberNavClick()" data-i18n="nav_my_page" class="member-only btn btn-primary btn-lg cursor-pointer">My page</button>
+          <button type="button" onclick="openModal('add-book-modal')" data-i18n="hero_btn_add" class="member-only btn btn-primary btn-lg cursor-pointer">+ Add a book</button>
           <a href="#catalog" data-i18n="hero_cta_browse" class="btn btn-outline btn-lg">Browse the Shelf</a>
         </div>
         <p class="mt-4 text-sm text-sepia">
@@ -93,7 +93,8 @@
             <button type="button" onclick="onMemberNavClick()" data-i18n="nav_login" class="text-link cursor-pointer">Log in</button>
             <span aria-hidden="true">·</span>
           </span>
-          <button type="button" onclick="openModal('add-book-modal')" data-i18n="hero_cta_add" class="text-link cursor-pointer">Add a book →</button>
+          <button type="button" onclick="openModal('add-book-modal')" data-i18n="hero_cta_add" class="guest-only text-link cursor-pointer">Add a book →</button>
+          <button type="button" onclick="onMemberNavClick()" data-i18n="hero_my_page" class="member-only text-link cursor-pointer">My page →</button>
         </p>
 
       </div>
