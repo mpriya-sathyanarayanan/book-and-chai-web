@@ -53,20 +53,19 @@
 
       <!-- Mobile menu -->
       <div id="nav-menu-drawer" class="hidden absolute right-4 sm:right-8 top-[64px] sm:top-[68px] w-60 bg-white border border-hairline rounded-2xl shadow-xl p-2 z-50">
-        <a href="#how" onclick="closeNavMenu()" data-i18n="nav_how" class="drawer-link">How it works</a>
-        <a href="#two-tier" onclick="closeNavMenu()" data-i18n="nav_two_tier" class="drawer-link">Two-Tier Shelf</a>
-        <a href="#catalog" onclick="closeNavMenu()" data-i18n="nav_bookshelf" class="drawer-link">Bookshelf</a>
-        <a href="#pledge" onclick="closeNavMenu()" data-i18n="nav_book_care" class="drawer-link">Book Care</a>
-        <a href="#handoff" onclick="closeNavMenu()" data-i18n="nav_mail" class="drawer-link">Mail &amp; Handoff</a>
-        <a href="#faq" onclick="closeNavMenu()" data-i18n="nav_faq" class="drawer-link">FAQ</a>
-        <button onclick="openModal('contact-modal')" data-i18n="nav_contact" class="drawer-link cursor-pointer">Contact</button>
-        <div class="my-1.5 border-t border-hairline"></div>
-        <button type="button" onclick="onMemberNavClick()" class="drawer-link cursor-pointer flex items-center justify-between">
-          <span id="drawer-member-label">Log in</span>
+        <!-- Logged in: My page first. Logged out: Log in and Join. -->
+        <button id="drawer-my-page-btn" type="button" onclick="onMemberNavClick()" class="member-only drawer-link drawer-strong cursor-pointer flex items-center justify-between">
+          <span data-i18n="nav_my_page">My page</span>
           <span id="drawer-member-badge" class="member-badge hidden">0</span>
         </button>
-        <button id="drawer-logout-btn" type="button" onclick="logoutMember()" data-i18n="nav_logout" class="drawer-link hidden cursor-pointer">Log out</button>
-        <button onclick="openModal('invite-modal')" data-i18n="nav_invite" class="drawer-link font-semibold !text-forest cursor-pointer">Join Circle →</button>
+        <button id="drawer-login-btn" type="button" onclick="onMemberNavClick()" data-i18n="nav_login" class="guest-only drawer-link drawer-strong cursor-pointer">Log in</button>
+        <button type="button" onclick="openModal('invite-modal')" data-i18n="nav_invite" class="guest-only drawer-link font-semibold !text-forest cursor-pointer">Join Circle →</button>
+        <div class="my-1.5 border-t border-hairline"></div>
+        <a href="#catalog" onclick="closeNavMenu()" data-i18n="nav_bookshelf" class="drawer-link">Bookshelf</a>
+        <a href="#how" onclick="closeNavMenu()" data-i18n="nav_how" class="drawer-link">How it works</a>
+        <a href="#faq" onclick="closeNavMenu()" data-i18n="nav_faq" class="drawer-link">FAQ</a>
+        <button onclick="openModal('contact-modal')" data-i18n="nav_contact" class="drawer-link cursor-pointer">Contact</button>
+        <button id="drawer-logout-btn" type="button" onclick="logoutMember()" data-i18n="nav_logout" class="member-only drawer-link drawer-quiet cursor-pointer">Log out</button>
       </div>
     </div>
   </header>
@@ -84,13 +83,16 @@
         </p>
 
         <div class="mt-8 flex flex-wrap items-center gap-3">
-          <button type="button" onclick="openModal('invite-modal')" data-i18n="hero_cta_join" class="btn btn-primary btn-lg cursor-pointer">Join the Circle</button>
+          <button type="button" onclick="openModal('invite-modal')" data-i18n="hero_cta_join" class="guest-only btn btn-primary btn-lg cursor-pointer">Join the Circle</button>
+          <button type="button" onclick="onMemberNavClick()" data-i18n="nav_my_page" class="member-only btn btn-primary btn-lg cursor-pointer">My page</button>
           <a href="#catalog" data-i18n="hero_cta_browse" class="btn btn-outline btn-lg">Browse the Shelf</a>
         </div>
         <p class="mt-4 text-sm text-sepia">
-          <span data-i18n="hero_member_q">Already a member?</span>
-          <button type="button" onclick="onMemberNavClick()" data-i18n="nav_login" class="text-link cursor-pointer">Log in</button>
-          <span aria-hidden="true">·</span>
+          <span class="guest-only">
+            <span data-i18n="hero_member_q">Already a member?</span>
+            <button type="button" onclick="onMemberNavClick()" data-i18n="nav_login" class="text-link cursor-pointer">Log in</button>
+            <span aria-hidden="true">·</span>
+          </span>
           <button type="button" onclick="openModal('add-book-modal')" data-i18n="hero_cta_add" class="text-link cursor-pointer">Add a book →</button>
         </p>
 
@@ -205,7 +207,7 @@
 
       <div id="shared-banner" class="hidden mt-5 p-4 rounded-xl border border-terracotta/30 bg-terracotta/5">
         <p class="text-sm text-ink leading-relaxed"><span id="shared-banner-text"></span></p>
-        <button type="button" onclick="openModal('invite-modal')" data-i18n="share_banner_join" class="link-quiet mt-2 text-sm font-semibold text-terracotta cursor-pointer">Join the Circle →</button>
+        <button type="button" onclick="openModal('invite-modal')" data-i18n="share_banner_join" class="guest-only link-quiet mt-2 text-sm font-semibold text-terracotta cursor-pointer">Join the Circle →</button>
       </div>
       <div id="books-list"></div>
       <div id="shelf-more" class="hidden mt-8 text-center">
@@ -300,7 +302,7 @@
           <p data-i18n="cta_desc" class="cta-desc">Join free, list one book, and start borrowing from readers across Japan.</p>
         </div>
         <div class="flex flex-wrap gap-3 shrink-0">
-          <button type="button" onclick="openModal('invite-modal')" data-i18n="hero_cta_join" class="btn btn-primary btn-lg cursor-pointer">Join the Circle</button>
+          <button type="button" onclick="openModal('invite-modal')" data-i18n="hero_cta_join" class="guest-only btn btn-primary btn-lg cursor-pointer">Join the Circle</button>
           <a href="#catalog" data-i18n="hero_cta_browse" class="btn btn-outline btn-lg">Browse the Shelf</a>
         </div>
       </div>
@@ -403,7 +405,7 @@
         <div>
           <div class="flex items-center justify-between mb-1">
             <label data-i18n="req_label_id" class="text-xs font-medium text-ink">Member Invite ID *</label>
-            <button type="button" onclick="switchFromRequestToInviteModal()" data-i18n="add_get_id_link" class="link-quiet text-[11px] text-terracotta cursor-pointer">
+            <button type="button" onclick="switchFromRequestToInviteModal()" data-i18n="add_get_id_link" class="guest-only link-quiet text-[11px] text-terracotta cursor-pointer">
               Need an ID? Join Circle →
             </button>
           </div>
@@ -489,7 +491,7 @@
         <div>
           <div class="flex items-center justify-between mb-1">
             <label data-i18n="add_label_id" class="text-xs font-medium text-ink">Member Invite ID *</label>
-            <button type="button" onclick="switchToInviteModal()" data-i18n="add_get_id_link" class="link-quiet text-[11px] text-terracotta cursor-pointer">
+            <button type="button" onclick="switchToInviteModal()" data-i18n="add_get_id_link" class="guest-only link-quiet text-[11px] text-terracotta cursor-pointer">
               Need an ID? Join Circle →
             </button>
           </div>
@@ -661,7 +663,7 @@
         <div>
           <div class="flex items-center justify-between mb-1">
             <label data-i18n="conf_id_label" class="text-xs font-medium text-ink">Member Invite ID *</label>
-            <button type="button" onclick="switchFromConfirmToInviteModal()" data-i18n="add_get_id_link" class="link-quiet text-[11px] text-terracotta cursor-pointer">
+            <button type="button" onclick="switchFromConfirmToInviteModal()" data-i18n="add_get_id_link" class="guest-only link-quiet text-[11px] text-terracotta cursor-pointer">
               Need an ID? Join Circle →
             </button>
           </div>
@@ -738,7 +740,6 @@
       <div class="my-tabs mt-5" role="tablist">
         <button type="button" role="tab" data-my-tab="notifications" class="cursor-pointer"><span data-i18n="my_tab_notifications">Notifications</span> <span id="my-notif-count" class="member-badge hidden">0</span></button>
         <button type="button" role="tab" data-my-tab="books" data-i18n="my_tab_books" class="cursor-pointer">My books</button>
-        <button type="button" role="tab" data-my-tab="borrowing" data-i18n="my_tab_borrowing" class="cursor-pointer">Requested &amp; borrowed</button>
       </div>
       <div id="my-panel" class="mt-4" role="tabpanel"></div>
     </div>

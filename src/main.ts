@@ -425,6 +425,12 @@ async function submitLogin(event) {
   event.target.reset();
   closeModal("login-modal");
   showToast(t("login_welcome_title"), fillTemplate(t("login_welcome_msg"), { name: currentMember?.name || memberId }));
+  // Point out where My page lives from now on (the menu button on phones).
+  const menuBtn = document.getElementById("nav-menu-btn");
+  if (menuBtn) {
+    menuBtn.classList.add("hint-pulse");
+    setTimeout(() => menuBtn.classList.remove("hint-pulse"), 6000);
+  }
   openMyPage();
 }
 
@@ -451,7 +457,8 @@ function onMemberNavClick() {
 function renderMemberNav() {
   const label = currentMember ? t("nav_my_page") : t("nav_login");
   const count = currentMember ? newNotificationCount() : 0;
-  for (const id of ["member-nav-label", "drawer-member-label"]) {
+  document.body.classList.toggle("is-member", Boolean(currentMember));
+  for (const id of ["member-nav-label"]) {
     const el = document.getElementById(id);
     if (el) el.textContent = label;
   }
@@ -461,7 +468,6 @@ function renderMemberNav() {
     el.textContent = String(count);
     el.classList.toggle("hidden", count === 0);
   }
-  document.getElementById("drawer-logout-btn")?.classList.toggle("hidden", !currentMember);
   const navBtn = document.getElementById("member-nav-btn");
   if (navBtn) navBtn.setAttribute("aria-label", count ? `${label} (${count})` : label);
 }
@@ -509,12 +515,36 @@ function myNotifications() {
     if (c.actionType !== "checkin_flag" || c.memberId === currentMember.id) continue;
     items.push({ kind: "checkin", at: Number(c.confirmedAt) || 0, bookId: String(c.bookId), title: c.bookTitle });
   }
+  // Books I asked for: my request (my own action, never "new"), and what
+  // happened to the book after it (handed over / available again).
+  for (const r of myBorrowing()) {
+    const bookId = String(r.bookId);
+    if (memberData.bookIds.has(bookId)) continue;
+    const at = Number(r.createdAt) || 0;
+    items.push({ kind: r.type === "Waitlist" ? "my_waitlist" : "my_request", at, own: true, bookId, title: r.bookTitle, book: bookById(bookId) });
+    const book = bookById(bookId);
+    const changedAt = book?.lastEventAt ? toMillisOrNull(book.lastEventAt) : null;
+    if (book && changedAt && changedAt > at && (book.lastEvent === "borrowed" || book.lastEvent === "available")) {
+      items.push({ kind: book.lastEvent === "borrowed" ? "my_handed_over" : "my_available", at: changedAt, bookId, title: book.title, book });
+    }
+  }
   return items.sort((a, b) => b.at - a.at);
+}
+
+// A stored time in ms, or null while the server is still writing it.
+function toMillisOrNull(v) {
+  if (typeof v === "number") return v;
+  if (v && (typeof v.toMillis === "function" || typeof v.seconds === "number")) return toMillis(v);
+  return null;
+}
+
+function isNewNotification(n, seen) {
+  return !n.own && n.at > seen;
 }
 
 function newNotificationCount() {
   const seen = getNotifSeen();
-  return myNotifications().filter((n) => n.at > seen).length;
+  return myNotifications().filter((n) => isNewNotification(n, seen)).length;
 }
 
 // ---------- Book history (books/{id}/events) ----------
@@ -640,7 +670,7 @@ function openMyPage(tab) {
     return;
   }
   notifSeenBefore = getNotifSeen();
-  myTab = tab || (newNotificationCount() > 0 ? "notifications" : "books");
+  myTab = tab === "books" ? "books" : tab ? "notifications" : newNotificationCount() > 0 ? "notifications" : "books";
   openModal("my-page-modal");
   renderMyPage();
 }
@@ -736,35 +766,20 @@ function renderMyBooksPanel() {
     .join("");
 }
 
-function renderBorrowingPanel() {
-  const entries = myBorrowing();
-  ensureEvents(entries.map((r) => bookById(r.bookId)).filter(Boolean), renderMyPage);
-  if (!entries.length) {
-    return `<div class="my-empty"><p>${escapeHtml(t("my_borrow_empty"))}</p>
-      <a href="#catalog" onclick="closeModal('my-page-modal')" class="btn btn-outline btn-sm mt-3">${escapeHtml(t("hero_cta_browse"))}</a></div>`;
-  }
-  return entries
-    .map((r) => {
-      const book = bookById(r.bookId);
-      const when = timeAgo(Number(r.createdAt) || Date.now());
-      const mine = fillTemplate(t(r.type === "Waitlist" ? "my_your_waitlist" : "my_your_request"), { when });
-      if (!book) {
-        return `<article class="my-card"><h4 class="book-title">${escapeHtml(r.bookTitle)}</h4>
-          <p class="text-[11px] text-sepia mt-1">${escapeHtml(mine)} · ${escapeHtml(t("my_book_gone"))}</p></article>`;
-      }
-      const passOn =
-        book.tier === "pass-along" && book.status === "Borrowed" && !memberData.bookIds.has(String(book.id))
-          ? `<div class="book-actions mt-3">${myActionBtn("pass-on", String(book.id), "my_btn_pass_on", true)}</div>`
-          : "";
-      return `
-        <article class="my-card">
-          ${myBookHead(book)}
-          <p class="text-[11px] text-sepia mt-1">${escapeHtml(mine)} · ${escapeHtml(fillTemplate(t("my_shared_by"), { owner: book.owner || "" }))}</p>
-          <div class="mt-3">${progressStepsHtml(book)}</div>
-          ${passOn}
-        </article>`;
-    })
-    .join("");
+// Books I asked for: a link to their progress, and for a Pass Along book I
+// received, the button to pass it on (I then hold it).
+function notificationActions(n) {
+  if (!n.kind.startsWith("my_") || !n.book) return "";
+  const id = escapeHtml(n.bookId);
+  const latestForBook = myNotifications().find((x) => x.bookId === n.bookId && x.kind.startsWith("my_"));
+  const passOn =
+    latestForBook?.kind === n.kind && latestForBook?.at === n.at && n.kind === "my_handed_over" && n.book.tier === "pass-along" && n.book.status === "Borrowed"
+      ? myActionBtn("pass-on", n.bookId, "my_btn_pass_on", true)
+      : "";
+  return `<div class="flex flex-wrap items-center gap-3 mt-2">
+      ${passOn}
+      <button type="button" data-my-action="progress" data-book-id="${id}" class="book-btn-link cursor-pointer">${escapeHtml(t("progress_btn"))} →</button>
+    </div>`;
 }
 
 function renderNotificationsPanel() {
@@ -772,8 +787,8 @@ function renderNotificationsPanel() {
   if (!items.length) return `<div class="my-empty"><p>${escapeHtml(t("my_notif_empty"))}</p></div>`;
   return `<p class="text-[11px] text-sepia mb-3">${escapeHtml(t("my_notif_email_note"))}</p><ul class="my-notifs">${items
     .map((n) => {
-      const isNew = n.at > notifSeenBefore;
-      const title = fillTemplate(t(`my_notif_${n.kind}`), { name: n.request?.requesterName || "", title: n.title || "" });
+      const isNew = isNewNotification(n, notifSeenBefore);
+      const title = fillTemplate(t(`my_notif_${n.kind}`), { name: n.request?.requesterName || "", title: n.title || "", owner: n.book?.owner || "" });
       const r = n.request;
       const details = r
         ? `<p class="text-[11px] text-sepia mt-0.5">${escapeHtml(r.handoff || "")}${r.station ? ` · ${escapeHtml(r.station)}` : ""} ·
@@ -786,6 +801,7 @@ function renderNotificationsPanel() {
           </div>
           ${details}
           <p class="text-[11px] text-sepia mt-0.5" title="${escapeHtml(exactTime(n.at))}">${escapeHtml(timeAgo(n.at))}</p>
+          ${notificationActions(n)}
         </li>`;
     })
     .join("")}</ul>`;
@@ -795,7 +811,7 @@ function renderMyPage() {
   if (!isMyPageOpen() || !currentMember) return;
   document.getElementById("my-name").textContent = currentMember.name || currentMember.id;
   document.getElementById("my-id").textContent = currentMember.id;
-  const count = myNotifications().filter((n) => n.at > notifSeenBefore).length;
+  const count = myNotifications().filter((n) => isNewNotification(n, notifSeenBefore)).length;
   document.querySelectorAll("[data-my-tab]").forEach((btn) => {
     const active = btn.dataset.myTab === myTab;
     btn.classList.toggle("is-active", active);
@@ -813,7 +829,7 @@ function renderMyPage() {
     return;
   }
   panel.innerHTML =
-    myTab === "books" ? renderMyBooksPanel() : myTab === "borrowing" ? renderBorrowingPanel() : renderNotificationsPanel();
+    myTab === "books" ? renderMyBooksPanel() : renderNotificationsPanel();
   if (myTab === "notifications") {
     // Seen: clear the header badge (the "New" labels stay while the page is open).
     setNotifSeen(Date.now());
@@ -825,6 +841,11 @@ function renderMyPage() {
 async function onMyPageAction(action, bookId) {
   const book = bookById(bookId);
   if (!book || !currentMember) return;
+  if (action === "progress") {
+    closeModal("my-page-modal");
+    openProgressModal(bookId);
+    return;
+  }
   const map = {
     "handed-over": { action: "mark-borrowed", recipientEmail: latestRequestFor(bookId)?.requesterContact || "" },
     "fell-through": { action: "mark-available" },
@@ -868,27 +889,25 @@ const I18N = {
     login_shared_hint: "On a shared computer, log out when you're done.",
     login_not_member: "Not a member yet?",
     login_welcome_title: "Logged in",
-    login_welcome_msg: "Welcome back, {name}.",
+    login_welcome_msg: "Welcome back, {name}. You can open My page any time from the menu (☰) at the top.",
     logout_title: "Logged out",
     logout_msg: "You've been logged out on this device.",
     my_eyebrow: "My page",
     my_tab_notifications: "Notifications",
     my_tab_books: "My books",
-    my_tab_borrowing: "Requested & borrowed",
     my_loading: "Loading…",
     my_notif_empty: "No notifications yet. When someone requests one of your books, it shows up here.",
-    my_notif_email_note: "Requests for your books. You also get each one by email.",
+    my_notif_email_note: "Requests for your books and updates on books you asked for. Requests also arrive by email.",
     my_notif_request: "{name} requested “{title}”",
     my_notif_waitlist: "{name} joined the waitlist for “{title}”",
     my_notif_checkin: "A member asked the circle to check the status of “{title}”",
     my_notif_new: "New",
+    my_notif_my_request: "You requested “{title}” from {owner}",
+    my_notif_my_waitlist: "You joined the waitlist for “{title}”",
+    my_notif_my_handed_over: "“{title}” was marked as handed over",
+    my_notif_my_available: "“{title}” is available again",
     my_books_empty: "You haven't listed any books yet.",
-    my_borrow_empty: "You haven't requested any books yet.",
     my_requested_by: "Requested by {name}",
-    my_your_request: "Your request: {when}",
-    my_your_waitlist: "You joined the waitlist {when}",
-    my_shared_by: "Shared by {owner}",
-    my_book_gone: "This book is no longer on the shelf.",
     my_btn_handed_over: "Mark as handed over",
     my_btn_fell_through: "Request fell through: make available",
     my_btn_returned: "Mark as returned",
@@ -1174,27 +1193,25 @@ const I18N = {
     login_shared_hint: "共用のパソコンでは、使い終わったらログアウトしてください。",
     login_not_member: "まだメンバーではありませんか？",
     login_welcome_title: "ログインしました",
-    login_welcome_msg: "{name} さん、おかえりなさい。",
+    login_welcome_msg: "{name} さん、おかえりなさい。マイページは画面上部のメニュー（☰）からいつでも開けます。",
     logout_title: "ログアウトしました",
     logout_msg: "この端末からログアウトしました。",
     my_eyebrow: "マイページ",
     my_tab_notifications: "お知らせ",
     my_tab_books: "登録した本",
-    my_tab_borrowing: "リクエスト・借りた本",
     my_loading: "読み込み中…",
     my_notif_empty: "お知らせはまだありません。あなたの本にリクエストが届くと、ここに表示されます。",
-    my_notif_email_note: "あなたの本へのリクエストです。同じ内容はメールでも届きます。",
+    my_notif_email_note: "あなたの本へのリクエストと、リクエストした本の最新情報です。リクエストはメールでも届きます。",
     my_notif_request: "{name} さんが「{title}」をリクエストしました",
     my_notif_waitlist: "{name} さんが「{title}」の順番待ちに登録しました",
     my_notif_checkin: "メンバーが「{title}」のステータス確認を依頼しました",
     my_notif_new: "新着",
+    my_notif_my_request: "{owner} さんの「{title}」をリクエストしました",
+    my_notif_my_waitlist: "「{title}」の順番待ちに登録しました",
+    my_notif_my_handed_over: "「{title}」が受け渡し完了になりました",
+    my_notif_my_available: "「{title}」が貸出可能に戻りました",
     my_books_empty: "まだ本を登録していません。",
-    my_borrow_empty: "まだ本をリクエストしていません。",
     my_requested_by: "リクエスト：{name} さん",
-    my_your_request: "あなたのリクエスト：{when}",
-    my_your_waitlist: "順番待ちに登録：{when}",
-    my_shared_by: "シェア：{owner} さん",
-    my_book_gone: "この本は本棚から削除されました。",
     my_btn_handed_over: "受け渡し完了にする",
     my_btn_fell_through: "リクエスト取り消し（貸出可能に戻す）",
     my_btn_returned: "返却済みにする",

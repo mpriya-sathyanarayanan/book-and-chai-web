@@ -30,9 +30,22 @@ function seedRequest(over: Record<string, unknown> = {}) {
 describe("Member login", () => {
   beforeEach(loadSite);
 
+  it("swaps Join and Log in for My page once logged in", async () => {
+    expect(document.body.classList.contains("is-member")).toBe(false);
+    await logIn(PRIYA);
+    // CSS hides .guest-only and shows .member-only while body has is-member.
+    expect(document.body.classList.contains("is-member")).toBe(true);
+    const guestOnly = [...document.querySelectorAll(".guest-only")].map((el) => el.textContent?.trim());
+    expect(guestOnly).toEqual(expect.arrayContaining(["Log in", "Join Circle →", "Join the Circle"]));
+    expect(document.querySelector("#drawer-my-page-btn")?.classList.contains("member-only")).toBe(true);
+    expect(text("toast-container")).toContain("My page any time from the menu");
+    await (window as any).logoutMember();
+    expect(document.body.classList.contains("is-member")).toBe(false);
+  });
+
   it("shows Log in until a member logs in", () => {
     expect(text("member-nav-label")).toBe("Log in");
-    expect(isHidden("drawer-logout-btn")).toBe(true);
+    expect(document.body.classList.contains("is-member")).toBe(false);
   });
 
   it("logs in with Member ID and email, saves the session and opens My page", async () => {
@@ -126,7 +139,7 @@ describe("My page", () => {
     await logIn(VARUN);
     tab("notifications");
 
-    expect(panel()).not.toContain("requested “The Psychology of Money”");
+    expect(panel()).not.toContain("Varun requested");
   });
 
   it("lists my books with their progress, and the owner can mark one handed over", async () => {
@@ -163,14 +176,32 @@ describe("My page", () => {
     expect(writesTo("events")[0].data).toMatchObject({ type: "returned" });
   });
 
-  it("shows the books I asked for and their progress", async () => {
+  it("has only Notifications and My books", async () => {
+    await logIn(VARUN);
+    expect([...document.querySelectorAll("[data-my-tab]")].map((b) => (b as HTMLElement).dataset.myTab)).toEqual(["notifications", "books"]);
+  });
+
+  it("shows my own requests in Notifications, without counting them as new", async () => {
     seedRequest();
     await logIn(VARUN);
-    tab("borrowing");
+    tab("notifications");
 
-    expect(panel()).toContain("The Psychology of Money");
-    expect(panel()).toContain("Your request");
-    expect(panel()).toContain("Shared by Priya");
+    expect(panel()).toContain("You requested “The Psychology of Money” from Priya");
+    expect(panel()).not.toContain("New");
+    expect(isHidden("member-nav-badge")).toBe(true);
+  });
+
+  it("tells me when a book I asked for is handed over, with a link to its progress", async () => {
+    seedRequest();
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Borrowed", lastEvent: "borrowed", lastEventAt: Date.now() });
+    await logIn(VARUN);
+    tab("notifications");
+
+    expect(panel()).toContain("“The Psychology of Money” was marked as handed over");
+    expect(panel()).toContain("New");
+    click(document.querySelector('#my-panel [data-my-action="progress"][data-book-id="lend-1"]'));
+    await settle();
+    expect(isHidden("progress-modal")).toBe(false);
   });
 
   it("lets the reader of a Pass Along book pass it on, becoming its holder", async () => {
@@ -179,8 +210,10 @@ describe("My page", () => {
       bookId: "pass-1", bookTitle: "Ikigai", tier: "pass-along", owner: VARUN.name, ownerMemberId: VARUN.id,
       requesterMemberId: PRIYA.id, requesterName: PRIYA.name, requesterContact: PRIYA.email, type: "Request", createdAt: 5
     });
+    putDoc(pathOf("books", "pass-1"), { ...fake.store.get(pathOf("books", "pass-1")), lastEvent: "borrowed", lastEventAt: Date.now() });
     await logIn(PRIYA);
-    tab("borrowing");
+    tab("notifications");
+    expect(panel()).toContain("“Ikigai” was marked as handed over");
     fake.writes = [];
     click(document.querySelector('[data-my-action="pass-on"][data-book-id="pass-1"]'));
     await settle();
@@ -361,7 +394,7 @@ describe("My page: Mark as handed over / Mark as returned", () => {
     await logIn(VARUN);
     tab("books");
     expect(btn("handed-over")).toBeNull();
-    tab("borrowing");
+    tab("notifications");
     expect(btn("handed-over")).toBeNull();
     expect(btn("returned")).toBeNull();
   });
