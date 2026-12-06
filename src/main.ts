@@ -51,6 +51,7 @@ if (emailjs && EMAILJS_PUBLIC_KEY) {
 let currentLang = localStorage.getItem(STORAGE_LANG_KEY) || "en";
 let activeTierFilter = "all";
 let lastIssuedMemberId = "";
+let lastIssuedEmail = "";
 
 const appId = typeof __app_id !== "undefined" ? __app_id : (import.meta.env.VITE_APP_ID || "book-and-chai-japan");
 const hasEnvConfig = typeof __firebase_config !== "undefined" && __firebase_config;
@@ -353,6 +354,7 @@ function setCurrentMember(member) {
   renderMemberNav();
   if (!member) closeModal("my-page-modal");
   renderMyPage();
+  renderBooks();
 }
 
 // Live lists for My page. The rules only allow each query for the member's own ID.
@@ -399,6 +401,109 @@ function stopMemberListeners() {
   memberData.loaded = false;
 }
 
+// Requesting, joining a waitlist, confirming a status and adding a book need
+// a logged-in member. A visitor who isn't logged in sees the login screen
+// first (with the reason), and the action continues once they log in.
+let afterLogin = null;
+let loginReasonKey = "";
+
+function requireLogin(reasonKey, action) {
+  if (currentMember) {
+    action();
+    return;
+  }
+  ALL_MODAL_IDS.forEach((id) => id !== "login-modal" && closeModal(id));
+  openModal("login-modal");
+  afterLogin = action;
+  loginReasonKey = reasonKey;
+  renderLoginReason();
+}
+
+function renderLoginReason() {
+  const el = document.getElementById("login-reason");
+  if (!el) return;
+  el.textContent = afterLogin && loginReasonKey ? t(loginReasonKey) : "";
+  el.classList.toggle("hidden", !(afterLogin && loginReasonKey));
+}
+
+// Tapping a disabled (logged-out) action on a book card: a small popup by
+// the button explains why, with a Log in button that continues the action.
+function showLockPopover(btn) {
+  hideLockPopover();
+  const action = btn.dataset.bookAction;
+  const bookId = btn.dataset.bookId;
+  const book = bookById(bookId);
+  const reasonKey = action === "confirm" ? "login_reason_confirm" : book?.status === "Available" ? "login_reason_request" : "login_reason_waitlist";
+  const pop = document.createElement("div");
+  pop.id = "lock-pop";
+  pop.className = "lock-pop";
+  pop.setAttribute("role", "dialog");
+  pop.innerHTML = `<p></p><button type="button" class="book-btn-primary cursor-pointer"></button>`;
+  pop.querySelector("p").textContent = t(reasonKey);
+  const loginBtn = pop.querySelector("button");
+  loginBtn.textContent = t("nav_login");
+  loginBtn.addEventListener("click", () => {
+    hideLockPopover();
+    requireLogin(reasonKey, () => (action === "confirm" ? openConfirmStatusModal(bookId) : openRequestModal(bookId)));
+  });
+  document.body.appendChild(pop);
+  const r = btn.getBoundingClientRect();
+  const w = pop.offsetWidth || 240;
+  pop.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
+  pop.style.top = `${r.top - (pop.offsetHeight || 90) - 8}px`;
+  if (r.top < 120) pop.style.top = `${r.bottom + 8}px`;
+  setTimeout(() => document.addEventListener("click", onLockOutside, true), 0);
+  // Hide it once the page scrolls away from the button.
+  const startY = window.scrollY;
+  lockScroll = () => {
+    if (Math.abs(window.scrollY - startY) > 40) hideLockPopover();
+  };
+  window.addEventListener("scroll", lockScroll, { passive: true });
+}
+let lockScroll = null;
+
+function onLockOutside(e) {
+  if (!e.target.closest("#lock-pop")) hideLockPopover();
+}
+
+function hideLockPopover() {
+  document.getElementById("lock-pop")?.remove();
+  if (lockScroll) window.removeEventListener("scroll", lockScroll);
+  lockScroll = null;
+  document.removeEventListener("click", onLockOutside, true);
+}
+
+// The scrolling reminder at the bottom for visitors who aren't logged in.
+// Dismissed for the rest of the visit with ✕.
+const LOGIN_TICKER_KEY = "bc_login_ticker_closed";
+function renderLoginTicker() {
+  const el = document.getElementById("login-ticker");
+  if (!el) return;
+  let closed = false;
+  try {
+    closed = sessionStorage.getItem(LOGIN_TICKER_KEY) === "1";
+  } catch {}
+  el.classList.toggle("hidden", Boolean(currentMember) || closed);
+}
+
+function closeLoginTicker() {
+  try {
+    sessionStorage.setItem(LOGIN_TICKER_KEY, "1");
+  } catch {}
+  renderLoginTicker();
+}
+
+// After Join the Circle: log in with the new ID straight away.
+function loginWithIssuedId() {
+  const id = document.getElementById("inv-issued-id")?.textContent?.trim() || lastIssuedMemberId;
+  closeModal("invite-modal");
+  openModal("login-modal");
+  const idField = document.getElementById("login-member-id");
+  const emailField = document.getElementById("login-email");
+  if (idField && id) idField.value = id;
+  if (emailField && lastIssuedEmail) emailField.value = lastIssuedEmail;
+}
+
 async function submitLogin(event) {
   event.preventDefault();
   const memberId = document.getElementById("login-member-id").value.trim().toUpperCase();
@@ -423,6 +528,7 @@ async function submitLogin(event) {
   }
   hideInlineError("login-error");
   event.target.reset();
+  const next = afterLogin;
   closeModal("login-modal");
   showToast(t("login_welcome_title"), fillTemplate(t("login_welcome_msg"), { name: currentMember?.name || memberId }));
   // Point out where My page lives from now on (the menu button on phones).
@@ -431,7 +537,9 @@ async function submitLogin(event) {
     menuBtn.classList.add("hint-pulse");
     setTimeout(() => menuBtn.classList.remove("hint-pulse"), 6000);
   }
-  openMyPage();
+  // Continue with what they were doing (request, add a book…), else My page.
+  if (next) next();
+  else openMyPage();
 }
 
 async function logoutMember() {
@@ -458,6 +566,7 @@ function renderMemberNav() {
   const label = currentMember ? t("nav_my_page") : t("nav_login");
   const count = currentMember ? newNotificationCount() : 0;
   document.body.classList.toggle("is-member", Boolean(currentMember));
+  renderLoginTicker();
   for (const id of ["member-nav-label"]) {
     const el = document.getElementById(id);
     if (el) el.textContent = label;
@@ -880,6 +989,14 @@ async function onMyPageAction(action, bookId) {
 const I18N = {
   en: {
     nav_login: "Log in",
+    login_to_use: "Log in to use this",
+    login_ticker: "Members: log in to add books, request a book, join a waitlist and see My page.",
+    login_reason_add: "Please log in to add a book.",
+    login_reason_request: "Please log in to request this book.",
+    login_reason_waitlist: "Please log in to join the waitlist.",
+    login_reason_confirm: "Please log in to confirm a book's status.",
+    inv_btn_login: "Log in with this ID →",
+    shelf_login_hint: "Log in to request books, join a waitlist or confirm a status.",
     nav_my_page: "My page",
     nav_logout: "Log out",
     login_eyebrow: "Members",
@@ -1186,6 +1303,14 @@ const I18N = {
   },
   ja: {
     nav_login: "ログイン",
+    login_to_use: "ログインすると使えます",
+    login_ticker: "メンバーの方へ：ログインすると、本の登録・リクエスト・順番待ち・マイページが使えます。",
+    login_reason_add: "本を登録するにはログインしてください。",
+    login_reason_request: "この本をリクエストするにはログインしてください。",
+    login_reason_waitlist: "順番待ちに登録するにはログインしてください。",
+    login_reason_confirm: "ステータスを更新するにはログインしてください。",
+    inv_btn_login: "このIDでログイン →",
+    shelf_login_hint: "本のリクエスト・順番待ち・ステータス更新にはログインが必要です。",
     nav_my_page: "マイページ",
     nav_logout: "ログアウト",
     login_eyebrow: "メンバー",
@@ -1552,6 +1677,11 @@ function closeNavMenu() {
 
 function openModal(id) {
   closeNavMenu();
+  // Adding a book needs a logged-in member: log in first, then the form opens.
+  if (id === "add-book-modal" && !currentMember) {
+    requireLogin("login_reason_add", () => openModal("add-book-modal"));
+    return;
+  }
   const modal = document.getElementById(id);
   if (!modal) return;
   modal.classList.remove("hidden");
@@ -1560,13 +1690,18 @@ function openModal(id) {
     hideInlineError("add-id-error");
     hideSharePanel();
   }
-  if (id === "login-modal") hideInlineError("login-error");
+  if (id === "login-modal") {
+    hideInlineError("login-error");
+    renderLoginReason();
+  }
   prefillMemberFields(id);
 }
 
 function closeModal(id) {
   const modal = document.getElementById(id);
   if (!modal) return;
+  // Closing the login screen without logging in drops what it was opened for.
+  if (id === "login-modal" && !modal.classList.contains("hidden")) afterLogin = null;
   modal.classList.add("hidden");
   modal.classList.remove("flex");
 }
@@ -1918,9 +2053,16 @@ function renderBooks() {
         : t("status_borrowed_label");
 
       const safeId = escapeHtml(book.id);
+      // Logged out: the member actions look disabled; tapping one asks to log in.
+      const locked = !currentMember;
+      const lockAttrs = locked ? ` aria-disabled="true" data-tip="${escapeHtml(t("login_to_use"))}"` : "";
+      const lockIcon = locked
+        ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lock-icon" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`
+        : "";
+      const lockCls = locked ? " is-locked" : "";
       const primaryAction = isAvailable
-        ? `<button data-book-action="request" data-book-id="${safeId}" class="book-btn-primary cursor-pointer">${escapeHtml(t("action_request"))}</button>`
-        : `<button data-book-action="request" data-book-id="${safeId}" class="book-btn-secondary cursor-pointer">${escapeHtml(t("action_waitlist"))}</button>`;
+        ? `<button data-book-action="request" data-book-id="${safeId}" class="book-btn-primary${lockCls} cursor-pointer"${lockAttrs}>${lockIcon}${escapeHtml(t("action_request"))}</button>`
+        : `<button data-book-action="request" data-book-id="${safeId}" class="book-btn-secondary${lockCls} cursor-pointer"${lockAttrs}>${lockIcon}${escapeHtml(t("action_waitlist"))}</button>`;
 
       const coverClass = isPassAlong ? COVER_PASS : COVER_LEND;
       const coverKey = coverKeyFor(book);
@@ -1951,8 +2093,7 @@ function renderBooks() {
             <button data-book-action="share" data-book-id="${safeId}" class="book-btn-share cursor-pointer" title="${escapeHtml(t("share_card_btn"))}" aria-label="${escapeHtml(t("share_card_btn"))}: ${escapeHtml(book.title)}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg>
             </button>
-            <button data-book-action="progress" data-book-id="${safeId}" class="book-btn-link cursor-pointer">${escapeHtml(t("progress_btn"))}</button>
-            <button data-book-action="confirm" data-book-id="${safeId}" class="book-btn-link cursor-pointer">${escapeHtml(t("action_confirm"))}</button>
+            <button data-book-action="confirm" data-book-id="${safeId}" class="book-btn-link${lockCls} cursor-pointer"${lockAttrs}>${escapeHtml(t("action_confirm"))}</button>
           </div>
         </article>
       `;
@@ -1966,6 +2107,10 @@ function renderBooks() {
 function openRequestModal(bookId) {
   const book = books.find((b) => String(b.id) === String(bookId));
   if (!book) return;
+  if (!currentMember) {
+    requireLogin(book.status === "Available" ? "login_reason_request" : "login_reason_waitlist", () => openRequestModal(bookId));
+    return;
+  }
 
   const reqForm = document.getElementById("req-form");
   const reqSentBox = document.getElementById("req-sent-box");
@@ -2419,6 +2564,7 @@ async function submitInviteRequest(event) {
     return;
   }
   lastIssuedMemberId = memberId;
+  lastIssuedEmail = email;
 
   // 1) Activate the ID first. Only email it to the person once it works.
   try {
@@ -2724,6 +2870,10 @@ function highlightSharedBook() {
 function openConfirmStatusModal(bookId) {
   const book = books.find((b) => String(b.id) === String(bookId));
   if (!book) return;
+  if (!currentMember) {
+    requireLogin("login_reason_confirm", () => openConfirmStatusModal(bookId));
+    return;
+  }
 
   document.getElementById("confirm-book-id").value = String(book.id);
   document.getElementById("confirm-modal-title").textContent = book.title;
@@ -3018,6 +3168,8 @@ window.submitBookRequest = submitBookRequest;
 window.submitInviteRequest = submitInviteRequest;
 window.copyIssuedId = copyIssuedId;
 window.useIssuedIdToAddBook = useIssuedIdToAddBook;
+window.loginWithIssuedId = loginWithIssuedId;
+window.closeLoginTicker = closeLoginTicker;
 window.submitNewBook = submitNewBook;
 window.openConfirmStatusModal = openConfirmStatusModal;
 window.toggleRecipientEmailField = toggleRecipientEmailField;
@@ -3053,6 +3205,10 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("books-list")?.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-book-action]");
     if (!btn) return;
+    if (btn.classList.contains("is-locked")) {
+      showLockPopover(btn);
+      return;
+    }
     if (btn.dataset.bookAction === "request") openRequestModal(btn.dataset.bookId);
     else if (btn.dataset.bookAction === "confirm") openConfirmStatusModal(btn.dataset.bookId);
     else if (btn.dataset.bookAction === "share") shareBookFromCard(btn.dataset.bookId);

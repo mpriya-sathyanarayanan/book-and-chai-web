@@ -490,3 +490,31 @@ body.is-member .hero-add { background: var(--bc-green); color: #fff; border-colo
   .hero-ctas > * { flex: 1 1 0; justify-content: center; text-align: center; padding-left: .75rem; padding-right: .75rem; }
   .hero-ctas > .hero-cta-main { flex-basis: 100%; }
 }
+
+/* Logged out: member actions on book cards look disabled (tap = log in). */
+.is-locked { opacity: .5; display: inline-flex; align-items: center; gap: .3rem; }
+.is-locked:hover { opacity: .75; }
+.lock-icon { width: .8rem; height: .8rem; flex-shrink: 0; }
+
+/* Desktop hover tooltip on disabled actions (phones get the tap popup). */
+@media (hover: hover) {
+  .is-locked[data-tip] { position: relative; }
+  .is-locked[data-tip]:hover::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); white-space: nowrap; padding: .35rem .6rem; border-radius: 8px; background: var(--bc-ink); color: #fff; font-size: .7rem; font-weight: 500; z-index: 5; pointer-events: none; }
+}
+.lock-pop { position: fixed; z-index: 70; width: 15rem; padding: .8rem; border-radius: 12px; background: #fff; border: 1px solid var(--bc-line); box-shadow: var(--bc-shadow); font-size: .8rem; color: var(--bc-ink); }
+.lock-pop p { margin-bottom: .6rem; line-height: 1.4; }
+
+/* Running login reminder at the bottom of the screen. */
+.login-ticker { position: fixed; left: 0; right: 0; bottom: 0; z-index: 35; display: flex; align-items: center; gap: .5rem; padding: .45rem .6rem .45rem 0; background: var(--bc-green); color: #fff; font-size: .8rem; box-shadow: 0 -4px 16px rgba(18, 26, 46, .15); }
+.login-ticker.hidden { display: none; }
+.login-ticker-track { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
+.login-ticker-text { display: inline-block; padding-left: 100%; animation: login-ticker 18s linear infinite; }
+@keyframes login-ticker { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .login-ticker-text { animation: none; padding-left: .75rem; white-space: normal; }
+}
+.login-ticker-btn { flex-shrink: 0; padding: .35rem .8rem; border-radius: 999px; background: var(--bc-gold); color: var(--bc-ink); font-weight: 700; font-size: .75rem; }
+.login-ticker-close { flex-shrink: 0; width: 1.8rem; height: 1.8rem; border-radius: 999px; color: rgba(255, 255, 255, .8); }
+.login-ticker-close:hover { color: #fff; background: rgba(255, 255, 255, .12); }
+body:not(.is-member) #toast-container { bottom: 3.5rem; }
+body:not(.is-member) .site-footer, body:not(.is-member) footer { padding-bottom: 3.5rem; }
