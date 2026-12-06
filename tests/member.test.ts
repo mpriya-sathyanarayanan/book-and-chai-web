@@ -798,6 +798,16 @@ describe("Waitlist: the book is available again", () => {
     expect(String(aiko.params.footer_note)).toContain("Request now");
   });
 
+  it("sends no Member IDs in the “available again” emails", async () => {
+    seedBorrowedWithWaitlist();
+    await logIn(PRIYA);
+    tab("books");
+    click(document.querySelector('[data-my-action="returned"][data-book-id="lend-1"]'));
+    await settle();
+    expect(fake.emails.length).toBeGreaterThan(0);
+    for (const e of fake.emails) expect(JSON.stringify(e.params)).not.toMatch(/BC-[A-Z]{4}-\d{3}/);
+  });
+
   it("shows people on the waitlist Request now on My page, then their request", async () => {
     seedBorrowedWithWaitlist();
     putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Available", lastEvent: "available", lastEventAt: Date.now() - 1000 });
@@ -865,6 +875,75 @@ describe("Requests for a Pass Along book I passed on", () => {
     tab("notifications");
     expect(panel()).toContain("Aiko requested “Ikigai”");
     expect(document.querySelector('[data-my-action="email"][data-book-id="pass-1"]')).toBeNull();
+  });
+});
+
+describe("Header", () => {
+  beforeEach(loadSite);
+
+  it("puts the language switch last, after Menu", () => {
+    const row = document.getElementById("nav-menu-btn")!.parentElement!;
+    const order = [...row.children].map((el) => el.id || el.className.split(" ")[0]);
+    expect(order).toEqual(["member-nav-btn", "nav-menu-btn", "lang-toggle"]);
+  });
+});
+
+describe("Join pop-up (lower right)", () => {
+  beforeEach(async () => {
+    sessionStorage.clear();
+    await loadSite();
+  });
+  const scrollTo = async (y: number) => {
+    Object.defineProperty(window, "scrollY", { value: y, configurable: true });
+    window.dispatchEvent(new Event("scroll"));
+    await settle();
+    await new Promise((r) => setTimeout(r, 50));
+  };
+
+  it("replaces the closing banner", () => {
+    expect(document.querySelector(".cta-band")).toBeNull();
+    expect(document.querySelectorAll('[data-i18n="cta_title"]')).toHaveLength(1);
+  });
+
+  it("shows for a visitor once they scroll down, not at the top", async () => {
+    await scrollTo(0);
+    expect(isHidden("join-popup")).toBe(true);
+    await scrollTo(3000);
+    expect(isHidden("join-popup")).toBe(false);
+    expect(text("join-popup")).toContain("Your next English book is closer than you think.");
+  });
+
+  it("speaks Japanese on the Japanese page", async () => {
+    (window as any).setLanguage("ja");
+    try {
+      await scrollTo(3000);
+      expect(text("join-popup")).toContain("次の英語の本は、意外と近くにあります。");
+      expect(document.getElementById("join-popup-close")?.getAttribute("aria-label")).toBe("閉じる");
+    } finally {
+      (window as any).setLanguage("en");
+    }
+  });
+
+  it("stays closed for this visit once closed", async () => {
+    await scrollTo(3000);
+    click(document.getElementById("join-popup-close"));
+    expect(isHidden("join-popup")).toBe(true);
+    await scrollTo(3500);
+    expect(isHidden("join-popup")).toBe(true);
+  });
+
+  it("Join the Circle opens the join form", async () => {
+    await scrollTo(3000);
+    click(document.querySelector('#join-popup [data-i18n="hero_cta_join"]'));
+    expect(isHidden("invite-modal")).toBe(false);
+    expect(isHidden("join-popup")).toBe(true);
+  });
+
+  it("never shows for a logged-in member", async () => {
+    await logIn(PRIYA);
+    (window as any).closeModal("my-page-modal");
+    await scrollTo(3000);
+    expect(isHidden("join-popup")).toBe(true);
   });
 });
 

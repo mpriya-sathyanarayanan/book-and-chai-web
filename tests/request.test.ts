@@ -49,6 +49,21 @@ describe("Request / Waitlist form (submitBookRequest)", () => {
     expect(String(fake.emails[1].params.footer_note)).toContain("Reply to this email to reach Priya");
   });
 
+  it("never puts a Member ID in the emails (with the email it's the login)", async () => {
+    fill(asVarun("lend-1"));
+    await submit("submitBookRequest", FORM);
+    expect(fake.emails).toHaveLength(2);
+    for (const e of fake.emails) expect(JSON.stringify(e.params)).not.toContain(VARUN.id);
+    expect(fake.emails[0].params).toMatchObject({ requester_name: VARUN.name, requester_contact: VARUN.email });
+  });
+
+  it("leaves the Member ID out of waitlist emails to the owner too", async () => {
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Requested" });
+    fill(asVarun("lend-1"));
+    await submit("submitBookRequest", FORM);
+    for (const e of fake.emails) expect(JSON.stringify(e.params)).not.toContain(VARUN.id);
+  });
+
   it("escapes what members typed in the HTML details box", async () => {
     fill({ ...asVarun("lend-1"), "req-member-name": "<b>Varun</b>" });
     await submit("submitBookRequest", FORM);
