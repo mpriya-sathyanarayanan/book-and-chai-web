@@ -1,6 +1,6 @@
 # ☕ Book & Chai — Circle Home Wiki (Latest)
 
-> **Last synced with main:** `96f868a` (2026-12-05, after PR #21 "Match Open Library covers more reliably")
+> **Last synced with main:** `4821082` (2026-12-06, after PR #35 "Login bar: Already a member? as plain text")
 > This is the current wiki. The older *Home Wiki (Notion/Confluence Template)* is kept
 > for history. For full technical detail, see **Book & Chai — Technical Guide (Latest)**
 > in *01 — Architecture & Tech Stack*.
@@ -11,11 +11,11 @@
 
 | Resource | Link / Identifier | Purpose |
 |---|---|---|
-| Live website | https://mpriya-sathyanarayanan.github.io/book-and-chai-web/ | Public bookshelf, Join Circle, requests, status updates |
+| Live website | https://mpriya-sathyanarayanan.github.io/book-and-chai-web/ | Public bookshelf, Join the Circle, member Log in and My page, requests, status updates |
 | Organizer page | https://mpriya-sathyanarayanan.github.io/book-and-chai-web/admin.html | Members, books, requests, follow-ups (Google sign-in as the circle account) |
 | GitHub repo | https://github.com/mpriya-sathyanarayanan/book-and-chai-web | Source code (Vite + TypeScript); every merge to `main` deploys automatically |
 | Firebase console | https://console.firebase.google.com (project `book-and-chai`) | Firestore database, sign-in, security rules |
-| EmailJS dashboard | https://dashboard.emailjs.com | Welcome emails and book request emails (200/month free) |
+| EmailJS dashboard | https://dashboard.emailjs.com | Welcome email, plus one generic template for request, waitlist and "available again" emails (2 templates and 200 emails/month free) |
 | Formspree inbox | https://formspree.io | Contact form messages (other form logs are optional and off by default) |
 | Circle Gmail | bookandchai.circle@gmail.com | Central inbox with Book&Chai labels; also the only admin account |
 | Instagram | @bookandchai.circle | Community updates, book highlights, meetup invites |
@@ -49,8 +49,9 @@ Available again, and it becomes theirs to pass on.
 
 ### Membership
 - **One membership per email.** Each member gets a Member ID like `BC-PRIY-001`: the first 4 letters of their name, then a number. The ID arrives in a welcome email.
-- **Adding, requesting and updating need the Member ID and the same email used to join.**
-- **Members' emails and phone numbers are private** (organizer only). Owners' emails are visible on the shelf so request emails can reach them.
+- **Members Log in** with their Member ID and the email they joined with (no password). A login lasts 30 days on that device, or until they Log out.
+- **Adding a book, requesting, joining a waitlist and confirming a status need a login.** Visitors who aren't logged in see these buttons locked, with a Log in popup.
+- **Members' emails and phone numbers are private** (organizer only). Since 6 Dec 2026, owners' emails and Member IDs are **no longer on the public shelf**: they're kept in a private record that only logged-in members can read, one book at a time, so request emails can reach the owner.
 
 ---
 
@@ -58,20 +59,27 @@ Available again, and it becomes theirs to pass on.
 
 ### How everything connects
 - **GitHub Pages** serves the site, built from `main` by GitHub Actions. Every merged pull request goes live automatically in about a minute.
-- **Firebase Firestore** stores books, members, requests and status updates. Visitors sign in anonymously behind the scenes. The **security rules** (`firestore.rules`) decide what anyone can read or change, and they're published separately with the Firebase command-line tool.
-- **EmailJS** sends the **welcome email** (with the Member ID) and the **book request email** to the owner, with a copy to the requester.
+- **Firebase Firestore** stores books, members, requests and status updates, plus each book's private owner details, member logins and each book's progress history (steps and times only). Visitors sign in anonymously behind the scenes; a member login is added on top when they Log in. The **security rules** (`firestore.rules`) decide what anyone can read or change, and they're published separately with the Firebase command-line tool.
+- **EmailJS** sends the **welcome email** (with the Member ID), and with one generic template: the **request** or **waitlist** email to the owner, a copy to the requester, and an **"available again"** email to everyone on a book's waitlist.
 - **Formspree** receives **Contact form** messages.
 - **Look:** since 5 Dec 2026 the site uses the "Midnight & Saffron" design: white pages, indigo buttons, saffron-gold accents, terracotta for Lend books and errors. The same look is used on the organizer page.
-- **Homepage, top to bottom:** hero with the 29-second intro video (English and Japanese versions) → How it works → Two-Tier Shelf → Community Bookshelf → Book Lovers' Pledge → Mail & Handoff → FAQ → Join banner → footer. The **Menu** in the header follows the same order.
+- **Homepage, top to bottom:** hero with the 29-second intro video (English and Japanese versions) and the Join the Circle, Browse the Shelf and **+ Add a book** buttons → How it works → Two-Tier Shelf → Community Bookshelf → Book Lovers' Pledge → Mail & Handoff → FAQ → Join banner → footer.
+- **Logged out vs logged in:**
+  - **Visitors** see Join the Circle and Log in, a Menu with the page sections, and a bar at the bottom: "Already a member? Log in to add, request and waitlist books, and track them on My page." with a Log in button (it scrolls on phones and stays still on computers).
+  - **Members** don't see Join the Circle, Log in or the bar. Their Menu has **My page** (with a count of new notifications), Bookshelf, Contact and Log out. Their own books on the shelf show a gold **My book** badge and **Manage in My page**.
+- **My page** has two tabs:
+  - **Notifications:** requests and waitlist joins for your books (with an **Email {name}** button and "Did you send it?"), status checks other members asked for, and updates on books you asked for, including **Request now** when a waitlisted book is available again.
+  - **My books:** each book's progress (Listed → Requested → Handed over → Returned or Passed along), "Waitlist: N", and the buttons **Mark as handed over**, **Request fell through** and **Mark as returned**. A book can be **deleted** while it's Available.
 - **Book covers** come from **Open Library** automatically when it has the book. Books without a cover show an indigo (Pass Along) or terracotta (Lend) block.
 - **Sharing:** every book card has a share icon that copies the book's link. After adding a book, the member also gets a link to copy (or, on phones, a **Share…** button) and posts it wherever they like: LINE, a group chat, social media. Links show a title and description preview, but no image yet.
 - **Contact:** the Menu, the FAQ box and the footer open the contact form; the footer also shows the circle email and Instagram.
 
 ### Member journey
-1. **Join Circle** → fill in the form → the Member ID appears on screen and arrives by email.
-2. **+ Add Book** → choose Pass Along or Lend → share the link with friends (or later, from the share icon on the book card).
-3. **Request →** (if Available) or **Waitlist →** (if taken) → owner and requester get emails → arrange a handoff.
-4. **Confirm Status** → the owner marks the book Borrowed or Available. Anyone can **flag a 30-day check-in** for the organizer.
+1. **Join the Circle** → fill in the form → the Member ID appears on screen and arrives by email → **Log in with this ID**.
+2. **Log in** (Member ID + email) → **My page**.
+3. **+ Add a book** → choose Pass Along or Lend → share the link with friends (or later, from the share icon on the book card).
+4. **Request** (if Available) or **Waitlist** (if taken) → owner and requester get emails, and the owner sees it on My page → the owner taps **Email {name}**, then **Yes, I sent it** → arrange a handoff.
+5. **Mark as handed over**, then **Mark as returned** (Lend) or the reader passes it on (Pass Along), on My page or with **Confirm Status**. When a book is available again, its waitlist is emailed. Any member can **flag a 30-day check-in**; it reaches the organizer and the owner's My page.
 
 Every book card shows recent activity, e.g. *"Added 3 days ago · Requested 2 hours ago"*. The shelf shows 9 books at a time, with **Show more** for the rest.
 
@@ -82,7 +90,9 @@ Every book card shows recent activity, e.g. *"Added 3 days ago · Requested 2 ho
 - **Inactive books:** books with no activity for **60+ days** get an "Inactive N days" badge; filter with "Inactive 60+ days only" on the Books tab.
 - **Filters and tools:** each tab's filter sits on the left under the tabs (Books: *Inactive 60+ days only*; Status Updates: *Follow-ups only*), with **Search**, **Refresh** and **Export CSV** on the right.
 - **Delete member:** frees their email so they can rejoin, and asks whether to remove their books. Kept books show **"Owner removed"**.
-- **Automatic housekeeping** each visit: repairs missing member IDs, hides old emails, frees unused email reservations. A toast says what it did.
+- **Deleted Books** also lists books that owners deleted themselves, marked "By the owner on My page".
+- **Automatic housekeeping** each visit: repairs missing member IDs, hides old emails, frees unused email reservations, moves owner details of older books off the public shelf, and links older requests to their owners for My page. A toast says what it did.
+- **Organizer's member account:** the organizer also has a normal member account ("Book & Chai"), made with Join the Circle and the circle email, to list books and use My page.
 
 ### Admin routine & maintenance checklist
 - **Weekly:**
@@ -132,7 +142,10 @@ These services are prepaid by the sender (no cash-on-delivery), so the receiver 
 | Share a book (copy link, phone share menu) | 🟢 DONE | PR #13; simplified in PR #17, Dec 2026 |
 | Share button on every book card | 🟢 DONE | Copies the book's link; PR #19, Dec 2026 |
 | Site redesign ("Midnight & Saffron") | 🟢 DONE | PR #19, Dec 2026; old design kept as `ui-v1-classic` |
-| Explainer video in the hero | 🟡 IN PROGRESS | English video live (PR #20); Japanese version still to add |
+| Explainer video in the hero | 🟢 DONE | English (PRs #20, #25) and Japanese (PR #26) intro videos, Dec 2026 |
+| Automatic tests before every deploy | 🟢 DONE | Unit tests for every form, plus Firestore rules tests; PR #23, Dec 2026 |
+| Owner emails off the public shelf | 🟢 DONE | Private owner records; PR #27, Dec 2026 |
+| Member login, My page & book progress | 🟢 DONE | Log in, notifications, My books, timeline, own-book delete, waitlist "available again" emails; PRs #28–#35, Dec 2026 |
 | First 15 vouched members across Kanto & Kansai | 🟡 IN PROGRESS | Share invite link in local reader circles; share book links to grow the circle |
 | Book & Chai logo + link-preview image | ⚪ PLANNED | Needed for the `og:image` preview (1200×630) |
 | First offline Chai & Book Swap meetup | ⚪ PLANNED | Yokohama / Minatomirai weekend café meetup |
