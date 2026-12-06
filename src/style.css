@@ -461,8 +461,17 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
 .progress-history { display: flex; flex-direction: column; gap: .35rem; font-size: .75rem; color: var(--bc-ink); }
 .progress-history li { display: flex; justify-content: space-between; gap: .75rem; padding-bottom: .35rem; border-bottom: 1px dashed var(--bc-line); }
 /* Phones: Log in / My page lives in the menu, whose button shows the badge. */
-@media (max-width: 639px) { .member-btn { display: none; } }
-@media (min-width: 640px) { .menu-badge { display: none !important; } }
+/* Phones: the header buttons are round icons (the Menu is gone, so Log in /
+   My page stays visible), and the language switch shows only the language you
+   can switch to, so a member's four controls fit beside the logo. */
+@media (max-width: 639px) {
+  .header-actions { gap: .375rem; }
+  .member-btn, .menu-btn { position: relative; width: 2.25rem; height: 2.25rem; padding: 0; justify-content: center; }
+  .member-btn .member-badge { position: absolute; top: -.35rem; right: -.35rem; }
+  .lang-toggle { padding: 2px; }
+  .lang-toggle button.is-active { display: none; }
+  .lang-toggle button { padding: .4rem .65rem; }
+}
 
 /* Logged in (body.is-member): hide Join / Log in, show My page. */
 body.is-member .guest-only, body:not(.is-member) .member-only { display: none !important; }

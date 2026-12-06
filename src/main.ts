@@ -539,6 +539,15 @@ function joinFromPopup() {
   dismissJoinPopup();
   openModal("invite-modal");
 }
+// Header buttons: Contact us (everyone) and Log out (members).
+document.addEventListener("click", (e) => {
+  const btn = e.target instanceof Element ? e.target.closest("[data-nav]") : null;
+  if (!btn) return;
+  const what = btn.getAttribute("data-nav");
+  if (what === "contact") openModal("contact-modal");
+  else if (what === "logout") logoutMember();
+});
+
 // The pop-up's buttons: close, Join the Circle, Browse the Shelf.
 document.addEventListener("click", (e) => {
   const btn = e.target instanceof Element ? e.target.closest("[data-join-popup]") : null;
@@ -597,11 +606,11 @@ async function submitLogin(event) {
   const next = afterLogin;
   closeModal("login-modal");
   showToast(t("login_welcome_title"), fillTemplate(t("login_welcome_msg"), { name: currentMember?.name || memberId }));
-  // Point out where My page lives from now on (the menu button on phones).
-  const menuBtn = document.getElementById("nav-menu-btn");
-  if (menuBtn) {
-    menuBtn.classList.add("hint-pulse");
-    setTimeout(() => menuBtn.classList.remove("hint-pulse"), 6000);
+  // Point out where My page lives from now on (the button at the top).
+  const myPageBtn = document.getElementById("member-nav-btn");
+  if (myPageBtn) {
+    myPageBtn.classList.add("hint-pulse");
+    setTimeout(() => myPageBtn.classList.remove("hint-pulse"), 6000);
   }
   // Continue with what they were doing (request, add a book…), else My page.
   if (next) next();
@@ -617,13 +626,11 @@ async function logoutMember() {
     }
   }
   setCurrentMember(null);
-  closeNavMenu();
   showToast(t("logout_title"), t("logout_msg"));
 }
 
 // Header button: "Log in" or "My page" with the number of new notifications.
 function onMemberNavClick() {
-  closeNavMenu();
   if (currentMember) openMyPage();
   else openModal("login-modal");
 }
@@ -638,7 +645,7 @@ function renderMemberNav() {
     const el = document.getElementById(id);
     if (el) el.textContent = label;
   }
-  for (const id of ["member-nav-badge", "drawer-member-badge", "menu-nav-badge"]) {
+  for (const id of ["member-nav-badge"]) {
     const el = document.getElementById(id);
     if (!el) continue;
     el.textContent = String(count);
@@ -646,6 +653,9 @@ function renderMemberNav() {
   }
   const navBtn = document.getElementById("member-nav-btn");
   if (navBtn) navBtn.setAttribute("aria-label", count ? `${label} (${count})` : label);
+  // On phones these buttons show only their icon, so name them for screen readers.
+  document.getElementById("logout-nav-btn")?.setAttribute("aria-label", t("nav_logout"));
+  document.getElementById("contact-nav-btn")?.setAttribute("aria-label", t("nav_contact_us"));
 }
 
 // Fill the member's ID, email and name into a form they open.
@@ -1349,7 +1359,7 @@ const I18N = {
     login_shared_hint: "On a shared computer, Log out when you're done.",
     login_not_member: "Not a member yet?",
     login_welcome_title: "Logged in",
-    login_welcome_msg: "Welcome back, {name}. You can open My page any time from the menu (☰) at the top.",
+    login_welcome_msg: "Welcome back, {name}. You can open My page any time from the My page button at the top.",
     logout_title: "Logged out",
     logout_msg: "You've been logged out on this device.",
     my_eyebrow: "My page",
@@ -1440,6 +1450,7 @@ const I18N = {
     nav_book_care: "Book Care",
     nav_mail: "Mail & Handoff",
     nav_contact: "Contact",
+    nav_contact_us: "Contact us",
     nav_invite: "Join the Circle →",
     nav_how: "How it works",
     nav_faq: "FAQ",
@@ -1712,7 +1723,7 @@ const I18N = {
     login_shared_hint: "共用のパソコンでは、使い終わったらログアウトしてください。",
     login_not_member: "まだメンバーではありませんか？",
     login_welcome_title: "ログインしました",
-    login_welcome_msg: "{name} さん、おかえりなさい。マイページは画面上部のメニュー（☰）からいつでも開けます。",
+    login_welcome_msg: "{name} さん、おかえりなさい。マイページは画面上部の「マイページ」ボタンからいつでも開けます。",
     logout_title: "ログアウトしました",
     logout_msg: "この端末からログアウトしました。",
     my_eyebrow: "マイページ",
@@ -1803,6 +1814,7 @@ const I18N = {
     nav_book_care: "本の扱い方",
     nav_mail: "郵送・手渡し",
     nav_contact: "お問い合わせ",
+    nav_contact_us: "お問い合わせ",
     nav_invite: "サークル参加 →",
     nav_how: "使い方",
     nav_faq: "よくある質問",
@@ -2102,20 +2114,7 @@ function setLanguage(lang) {
   renderProgressModal();
 }
 
-function toggleNavMenu() {
-  const drawer = document.getElementById("nav-menu-drawer");
-  if (!drawer) return;
-  drawer.classList.toggle("hidden");
-}
-
-function closeNavMenu() {
-  const drawer = document.getElementById("nav-menu-drawer");
-  if (!drawer) return;
-  drawer.classList.add("hidden");
-}
-
 function openModal(id) {
-  closeNavMenu();
   // Adding a book needs a logged-in member: log in first, then the form opens.
   if (id === "add-book-modal" && !currentMember) {
     requireLogin("login_reason_add", () => openModal("add-book-modal"));
@@ -3725,8 +3724,6 @@ function showToast(title, message) {
 }
 
 window.setLanguage = setLanguage;
-window.toggleNavMenu = toggleNavMenu;
-window.closeNavMenu = closeNavMenu;
 window.openModal = openModal;
 window.closeModal = closeModal;
 window.switchToInviteModal = switchToInviteModal;
@@ -3761,11 +3758,6 @@ window.addEventListener("click", (e) => {
     if (modal && e.target === modal) closeModal(id);
   });
 
-  const drawer = document.getElementById("nav-menu-drawer");
-  const menuBtn = document.getElementById("nav-menu-btn");
-  if (drawer && menuBtn && !drawer.classList.contains("hidden") && !drawer.contains(e.target) && !menuBtn.contains(e.target)) {
-    closeNavMenu();
-  }
 });
 
 window.addEventListener("DOMContentLoaded", () => {

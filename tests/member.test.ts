@@ -36,18 +36,13 @@ describe("Member login", () => {
     // CSS hides .guest-only and shows .member-only while body has is-member.
     expect(document.body.classList.contains("is-member")).toBe(true);
     const guestOnly = [...document.querySelectorAll(".guest-only")].map((el) => el.textContent?.trim());
-    // Menu: logged in keeps only My page, Bookshelf, Contact and Log out.
-    const drawerAlways = [...document.querySelectorAll("#nav-menu-drawer .drawer-link:not(.guest-only):not(.member-only)")].map((el) => el.textContent?.trim());
-    expect(drawerAlways).toEqual(["Bookshelf", "Contact"]);
-    const drawerGuest = [...document.querySelectorAll("#nav-menu-drawer .guest-only")].map((el) => el.textContent?.trim());
-    expect(drawerGuest).toEqual(["How it works", "Two-Tier Shelf", "Book Care", "Mail & Handoff", "FAQ", "Log in", "Join the Circle →"]);
-    expect(guestOnly).toEqual(expect.arrayContaining(["Log in", "Join the Circle →", "Join the Circle"]));
-    expect(document.querySelector("#drawer-my-page-btn")?.classList.contains("member-only")).toBe(true);
+    expect(guestOnly).toEqual(expect.arrayContaining(["Join the Circle"]));
+    expect(text("member-nav-label")).toBe("My page");
     // Hero: "+ Add a book" right after Browse the Shelf; Join is for visitors only.
     const heroAdd = document.querySelector('#hero [data-i18n="hero_btn_add"]');
     expect(heroAdd?.previousElementSibling?.textContent).toBe("Browse the Shelf");
     expect(document.querySelector('#hero [data-i18n="hero_cta_join"]')?.classList.contains("guest-only")).toBe(true);
-    expect(text("toast-container")).toContain("My page any time from the menu");
+    expect(text("toast-container")).toContain("My page any time from the My page button at the top");
     await (window as any).logoutMember();
     expect(document.body.classList.contains("is-member")).toBe(false);
   });
@@ -881,10 +876,49 @@ describe("Requests for a Pass Along book I passed on", () => {
 describe("Header", () => {
   beforeEach(loadSite);
 
-  it("puts the language switch last, after Menu", () => {
-    const row = document.getElementById("nav-menu-btn")!.parentElement!;
-    const order = [...row.children].map((el) => el.id || el.className.split(" ")[0]);
-    expect(order).toEqual(["member-nav-btn", "nav-menu-btn", "lang-toggle"]);
+  const headerOrder = () =>
+    [...document.getElementById("contact-nav-btn")!.parentElement!.children].map((el) => el.id || el.className.split(" ")[0]);
+
+  it("has no Menu any more: Log in / My page, Log out (members), Contact us, then EN / 日本語", () => {
+    expect(document.getElementById("nav-menu-btn")).toBeNull();
+    expect(document.getElementById("nav-menu-drawer")).toBeNull();
+    expect(headerOrder()).toEqual(["member-nav-btn", "logout-nav-btn", "contact-nav-btn", "lang-toggle"]);
+    // CSS hides .member-only for visitors, so they see Log in, Contact us and the language switch.
+    expect(document.getElementById("logout-nav-btn")?.classList.contains("member-only")).toBe(true);
+    expect(document.getElementById("contact-nav-btn")?.classList.contains("member-only")).toBe(false);
+    expect(document.getElementById("contact-nav-btn")?.classList.contains("guest-only")).toBe(false);
+    expect(text("contact-nav-btn")).toBe("Contact us");
+  });
+
+  it("Contact us opens the contact form, logged in or not", async () => {
+    click(document.getElementById("contact-nav-btn"));
+    expect(isHidden("contact-modal")).toBe(false);
+    (window as any).closeModal("contact-modal");
+    await logIn(PRIYA);
+    (window as any).closeModal("my-page-modal");
+    click(document.getElementById("contact-nav-btn"));
+    expect(isHidden("contact-modal")).toBe(false);
+  });
+
+  it("Log out in the header logs the member out", async () => {
+    await logIn(PRIYA);
+    (window as any).closeModal("my-page-modal");
+    click(document.getElementById("logout-nav-btn"));
+    await settle();
+    expect(document.body.classList.contains("is-member")).toBe(false);
+    expect(text("member-nav-label")).toBe("Log in");
+  });
+
+  it("names the buttons in Japanese too", () => {
+    (window as any).setLanguage("ja");
+    try {
+      expect(text("contact-nav-btn")).toBe("お問い合わせ");
+      expect(text("logout-nav-btn")).toBe("ログアウト");
+      expect(document.getElementById("contact-nav-btn")?.getAttribute("aria-label")).toBe("お問い合わせ");
+      expect(document.getElementById("logout-nav-btn")?.getAttribute("aria-label")).toBe("ログアウト");
+    } finally {
+      (window as any).setLanguage("en");
+    }
   });
 });
 
