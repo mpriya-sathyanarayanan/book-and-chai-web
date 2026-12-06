@@ -24,6 +24,14 @@
   <a href="#main" class="skip-link">Skip to content</a>
 
   <!-- Toast Container -->
+  <!-- Running reminder for visitors who aren't logged in (see renderLoginTicker). -->
+  <div id="login-ticker" class="login-ticker hidden" role="region" aria-label="Log in">
+    <div class="login-ticker-track" aria-hidden="false">
+      <span class="login-ticker-text" data-i18n="login_ticker">Members: log in to add books, request a book, join a waitlist and see My page.</span>
+    </div>
+    <button type="button" onclick="onMemberNavClick()" data-i18n="nav_login" class="login-ticker-btn cursor-pointer">Log in</button>
+    <button type="button" onclick="closeLoginTicker()" class="login-ticker-close cursor-pointer" aria-label="Close">✕</button>
+  </div>
   <div id="toast-container" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2.5 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
 
   <!-- ============ HEADER ============ -->
@@ -53,18 +61,22 @@
 
       <!-- Mobile menu -->
       <div id="nav-menu-drawer" class="hidden absolute right-4 sm:right-8 top-[64px] sm:top-[68px] w-60 bg-white border border-hairline rounded-2xl shadow-xl p-2 z-50">
-        <!-- Logged in: My page first. Logged out: Log in and Join. -->
+        <!-- Logged out: the page sections in order, then Log in and Join.
+             Logged in: My page, Bookshelf, Contact and Log out. -->
         <button id="drawer-my-page-btn" type="button" onclick="onMemberNavClick()" class="member-only drawer-link drawer-strong cursor-pointer flex items-center justify-between">
           <span data-i18n="nav_my_page">My page</span>
           <span id="drawer-member-badge" class="member-badge hidden">0</span>
         </button>
+        <a href="#how" onclick="closeNavMenu()" data-i18n="nav_how" class="guest-only drawer-link">How it works</a>
+        <a href="#two-tier" onclick="closeNavMenu()" data-i18n="nav_two_tier" class="guest-only drawer-link">Two-Tier Shelf</a>
+        <a href="#catalog" onclick="closeNavMenu()" data-i18n="nav_bookshelf" class="drawer-link">Bookshelf</a>
+        <a href="#pledge" onclick="closeNavMenu()" data-i18n="nav_book_care" class="guest-only drawer-link">Book Care</a>
+        <a href="#handoff" onclick="closeNavMenu()" data-i18n="nav_mail" class="guest-only drawer-link">Mail &amp; Handoff</a>
+        <a href="#faq" onclick="closeNavMenu()" data-i18n="nav_faq" class="guest-only drawer-link">FAQ</a>
+        <button onclick="openModal('contact-modal')" data-i18n="nav_contact" class="drawer-link cursor-pointer">Contact</button>
+        <div class="my-1.5 border-t border-hairline"></div>
         <button id="drawer-login-btn" type="button" onclick="onMemberNavClick()" data-i18n="nav_login" class="guest-only drawer-link drawer-strong cursor-pointer">Log in</button>
         <button type="button" onclick="openModal('invite-modal')" data-i18n="nav_invite" class="guest-only drawer-link font-semibold !text-forest cursor-pointer">Join Circle →</button>
-        <div class="my-1.5 border-t border-hairline"></div>
-        <a href="#catalog" onclick="closeNavMenu()" data-i18n="nav_bookshelf" class="drawer-link">Bookshelf</a>
-        <a href="#how" onclick="closeNavMenu()" data-i18n="nav_how" class="drawer-link">How it works</a>
-        <a href="#faq" onclick="closeNavMenu()" data-i18n="nav_faq" class="drawer-link">FAQ</a>
-        <button onclick="openModal('contact-modal')" data-i18n="nav_contact" class="drawer-link cursor-pointer">Contact</button>
         <button id="drawer-logout-btn" type="button" onclick="logoutMember()" data-i18n="nav_logout" class="member-only drawer-link drawer-quiet cursor-pointer">Log out</button>
       </div>
     </div>
@@ -82,19 +94,17 @@
           English books are hard to find in Japan. Book &amp; Chai is a small, friendly circle of readers who lend and pass along the books they love, by station handoff or Japan Post.
         </p>
 
-        <div class="mt-8 flex flex-wrap items-center gap-3">
-          <button type="button" onclick="openModal('invite-modal')" data-i18n="hero_cta_join" class="guest-only btn btn-primary btn-lg cursor-pointer">Join the Circle</button>
-          <button type="button" onclick="openModal('add-book-modal')" data-i18n="hero_btn_add" class="member-only btn btn-primary btn-lg cursor-pointer">+ Add a book</button>
+        <div class="hero-ctas mt-8">
+          <button type="button" onclick="openModal('invite-modal')" data-i18n="hero_cta_join" class="guest-only hero-cta-main btn btn-primary btn-lg cursor-pointer">Join the Circle</button>
           <a href="#catalog" data-i18n="hero_cta_browse" class="btn btn-outline btn-lg">Browse the Shelf</a>
+          <button type="button" onclick="openModal('add-book-modal')" data-i18n="hero_btn_add" class="hero-add btn btn-lg cursor-pointer">+ Add a book</button>
         </div>
-        <p class="mt-4 text-sm text-sepia">
-          <span class="guest-only">
-            <span data-i18n="hero_member_q">Already a member?</span>
-            <button type="button" onclick="onMemberNavClick()" data-i18n="nav_login" class="text-link cursor-pointer">Log in</button>
-            <span aria-hidden="true">·</span>
-          </span>
-          <button type="button" onclick="openModal('add-book-modal')" data-i18n="hero_cta_add" class="guest-only text-link cursor-pointer">Add a book →</button>
-          <button type="button" onclick="onMemberNavClick()" data-i18n="hero_my_page" class="member-only text-link cursor-pointer">My page →</button>
+        <p class="guest-only mt-4 text-sm text-sepia">
+          <span data-i18n="hero_member_q">Already a member?</span>
+          <button type="button" onclick="onMemberNavClick()" data-i18n="nav_login" class="text-link cursor-pointer">Log in</button>
+        </p>
+        <p class="member-only mt-4 text-sm">
+          <button type="button" onclick="onMemberNavClick()" data-i18n="hero_my_page" class="text-link cursor-pointer">My page →</button>
         </p>
 
       </div>
@@ -210,6 +220,11 @@
         <p class="text-sm text-ink leading-relaxed"><span id="shared-banner-text"></span></p>
         <button type="button" onclick="openModal('invite-modal')" data-i18n="share_banner_join" class="guest-only link-quiet mt-2 text-sm font-semibold text-terracotta cursor-pointer">Join the Circle →</button>
       </div>
+      <p class="guest-only mt-5 text-xs text-sepia flex items-center gap-1.5">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <span data-i18n="shelf_login_hint">Log in to request books, join a waitlist or confirm a status.</span>
+        <button type="button" onclick="onMemberNavClick()" data-i18n="nav_login" class="text-link whitespace-nowrap shrink-0 cursor-pointer">Log in</button>
+      </p>
       <div id="books-list"></div>
       <div id="shelf-more" class="hidden mt-8 text-center">
         <button type="button" id="shelf-more-btn" class="btn btn-outline cursor-pointer">Show more</button>
@@ -581,9 +596,7 @@
           We’ve sent a copy of your Member Invite ID to your email—please check your inbox (and spam folder just in case).
         </p>
         <div class="mt-3 flex items-center justify-end pt-2.5 border-t border-hairline">
-          <button type="button" onclick="useIssuedIdToAddBook()" data-i18n="inv_btn_add_now" class="link-quiet text-xs font-medium text-terracotta cursor-pointer">
-            List Your First Book Now →
-          </button>
+          <button type="button" id="inv-login-btn" onclick="loginWithIssuedId()" data-i18n="inv_btn_login" class="btn btn-primary btn-sm cursor-pointer">Log in with this ID →</button>
         </div>
       </div>
 
@@ -701,6 +714,7 @@
       <button onclick="closeModal('login-modal')" class="absolute top-4 right-4 text-sepia hover:text-ink text-sm cursor-pointer" aria-label="Close">✕</button>
       <p data-i18n="login_eyebrow" class="text-[11px] uppercase tracking-widest text-terracotta">Members</p>
       <h3 data-i18n="login_title" class="font-editorial text-2xl text-ink mt-1">Log in to My page</h3>
+      <p id="login-reason" class="hidden mt-3 p-2.5 rounded-sm bg-white border border-hairline text-xs font-medium text-ink" role="status"></p>
       <p data-i18n="login_sub" class="text-xs text-sepia mt-1 leading-relaxed">Use your Member ID and the email you joined with.</p>
 
       <form id="login-form" onsubmit="submitLogin(event)" class="mt-5 space-y-3.5">

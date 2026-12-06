@@ -36,12 +36,17 @@ describe("Member login", () => {
     // CSS hides .guest-only and shows .member-only while body has is-member.
     expect(document.body.classList.contains("is-member")).toBe(true);
     const guestOnly = [...document.querySelectorAll(".guest-only")].map((el) => el.textContent?.trim());
+    // Menu: logged in keeps only My page, Bookshelf, Contact and Log out.
+    const drawerAlways = [...document.querySelectorAll("#nav-menu-drawer .drawer-link:not(.guest-only):not(.member-only)")].map((el) => el.textContent?.trim());
+    expect(drawerAlways).toEqual(["Bookshelf", "Contact"]);
+    const drawerGuest = [...document.querySelectorAll("#nav-menu-drawer .guest-only")].map((el) => el.textContent?.trim());
+    expect(drawerGuest).toEqual(["How it works", "Two-Tier Shelf", "Book Care", "Mail & Handoff", "FAQ", "Log in", "Join Circle →"]);
     expect(guestOnly).toEqual(expect.arrayContaining(["Log in", "Join Circle →", "Join the Circle"]));
     expect(document.querySelector("#drawer-my-page-btn")?.classList.contains("member-only")).toBe(true);
-    // Hero: "+ Add a book" next to Browse the Shelf instead of Join.
+    // Hero: "+ Add a book" right after Browse the Shelf; Join is for visitors only.
     const heroAdd = document.querySelector('#hero [data-i18n="hero_btn_add"]');
-    expect(heroAdd?.classList.contains("member-only")).toBe(true);
-    expect(heroAdd?.nextElementSibling?.textContent).toBe("Browse the Shelf");
+    expect(heroAdd?.previousElementSibling?.textContent).toBe("Browse the Shelf");
+    expect(document.querySelector('#hero [data-i18n="hero_cta_join"]')?.classList.contains("guest-only")).toBe(true);
     expect(text("toast-container")).toContain("My page any time from the menu");
     await (window as any).logoutMember();
     expect(document.body.classList.contains("is-member")).toBe(false);
@@ -228,15 +233,15 @@ describe("My page", () => {
   });
 });
 
-describe("Book progress from the shelf", () => {
+describe("Book progress view", () => {
   beforeEach(loadSite);
 
-  it("opens a public timeline with the book's history", async () => {
+  it("shows the timeline with the book's history", async () => {
     putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Borrowed", lastEvent: "borrowed", lastEventAt: 30 });
     putDoc(`${pathOf("books", "lend-1")}/events/e1`, { type: "listed", at: 10 });
     putDoc(`${pathOf("books", "lend-1")}/events/e2`, { type: "requested", at: 20 });
     putDoc(`${pathOf("books", "lend-1")}/events/e3`, { type: "handed_over", at: 30 });
-    click(document.querySelector('[data-book-action="progress"][data-book-id="lend-1"]'));
+    (window as any).openProgressModal("lend-1");
     await settle();
 
     expect(isHidden("progress-modal")).toBe(false);
@@ -372,7 +377,7 @@ describe("My page: Mark as handed over / Mark as returned", () => {
     await settle();
     // The history the buttons wrote, as the shelf reads it back.
     (window as any).closeModal("my-page-modal");
-    click(document.querySelector('[data-book-action="progress"][data-book-id="lend-1"]'));
+    (window as any).openProgressModal("lend-1");
     await settle();
 
     const steps = [...document.querySelectorAll("#progress-body .progress-steps li")].map((li) => li.className);
@@ -429,5 +434,94 @@ describe("My page: Mark as handed over / Mark as returned", () => {
     expect(text("toast-container")).toContain("Your login has expired");
     expect(isHidden("login-modal")).toBe(false);
     expect(text("member-nav-label")).toBe("Log in");
+  });
+});
+
+// Requesting, joining a waitlist, confirming a status and adding a book need a login.
+describe("Login required for member actions", () => {
+  beforeEach(loadSite);
+  const cardBtn = (action: string, id = "lend-1") => document.querySelector(`[data-book-action="${action}"][data-book-id="${id}"]`) as HTMLElement;
+
+  it("shows the card actions as disabled while logged out, with no Progress link", () => {
+    expect(cardBtn("request").classList.contains("is-locked")).toBe(true);
+    expect(cardBtn("request").getAttribute("aria-disabled")).toBe("true");
+    expect(cardBtn("request").dataset.tip).toBe("Log in to use this");
+    expect(cardBtn("confirm").classList.contains("is-locked")).toBe(true);
+    expect(cardBtn("progress")).toBeNull();
+  });
+
+  it("tapping a disabled action shows a popup; its Log in continues to the request with details filled in", async () => {
+    click(cardBtn("request"));
+    expect(document.getElementById("lock-pop")?.textContent).toContain("Please log in to request this book.");
+    expect(isHidden("request-modal")).toBe(true);
+
+    click(document.querySelector("#lock-pop button"));
+    expect(document.getElementById("lock-pop")).toBeNull();
+    expect(isHidden("login-modal")).toBe(false);
+    expect(text("login-reason")).toBe("Please log in to request this book.");
+
+    await logIn(VARUN);
+    expect(isHidden("my-page-modal")).toBe(true);
+    expect(isHidden("request-modal")).toBe(false);
+    expect((document.getElementById("req-member-id") as HTMLInputElement).value).toBe(VARUN.id);
+    expect((document.getElementById("req-contact") as HTMLInputElement).value).toBe(VARUN.email);
+    // Logged in: the card actions work normally.
+    expect(cardBtn("request").classList.contains("is-locked")).toBe(false);
+  });
+
+  it("Confirm Status asks to log in first too", async () => {
+    click(cardBtn("confirm"));
+    expect(document.getElementById("lock-pop")?.textContent).toContain("confirm a book's status");
+    click(document.querySelector("#lock-pop button"));
+    await logIn(PRIYA);
+    expect(isHidden("confirm-status-modal")).toBe(false);
+    expect((document.getElementById("confirm-member-id") as HTMLInputElement).value).toBe(PRIYA.id);
+    expect((document.getElementById("confirm-email") as HTMLInputElement).value).toBe(PRIYA.email);
+  });
+
+  it("Add a book opens the login screen first, then the form, filled in", async () => {
+    (window as any).openModal("add-book-modal");
+    expect(isHidden("add-book-modal")).toBe(true);
+    expect(text("login-reason")).toBe("Please log in to add a book.");
+
+    await logIn(PRIYA);
+    expect(isHidden("add-book-modal")).toBe(false);
+    expect((document.getElementById("new-member-id") as HTMLInputElement).value).toBe(PRIYA.id);
+    expect((document.getElementById("new-owner-email") as HTMLInputElement).value).toBe(PRIYA.email);
+  });
+
+  it("closing the login screen drops the pending action", async () => {
+    (window as any).openModal("add-book-modal");
+    (window as any).closeModal("login-modal");
+    (window as any).openModal("login-modal");
+    expect(isHidden("login-reason")).toBe(true);
+    await logIn(PRIYA);
+    expect(isHidden("add-book-modal")).toBe(true);
+    expect(isHidden("my-page-modal")).toBe(false);
+  });
+
+  it("after Join the Circle, offers the login screen with the new ID and email filled in", async () => {
+    (window as any).openModal("invite-modal");
+    fill({ "inv-name": "Kenji Tanaka", "inv-email": "kenji@example.com", "inv-phone": "090", "inv-city": "Osaka", "inv-vouch": "Priya", "inv-book": "" });
+    await submit("submitInviteRequest", "#inv-form");
+    // The "Log in with this ID →" button (inline onclick) calls this.
+    expect(document.getElementById("inv-login-btn")?.getAttribute("onclick")).toBe("loginWithIssuedId()");
+    (window as any).loginWithIssuedId();
+
+    expect(isHidden("invite-modal")).toBe(true);
+    expect(isHidden("login-modal")).toBe(false);
+    expect((document.getElementById("login-member-id") as HTMLInputElement).value).toBe("BC-KENJ-003");
+    expect((document.getElementById("login-email") as HTMLInputElement).value).toBe("kenji@example.com");
+  });
+
+  it("shows the running login reminder only to logged-out visitors, and it can be closed", async () => {
+    expect(isHidden("login-ticker")).toBe(false);
+    await logIn(PRIYA);
+    expect(isHidden("login-ticker")).toBe(true);
+    await (window as any).logoutMember();
+    expect(isHidden("login-ticker")).toBe(false);
+    (window as any).closeLoginTicker();
+    expect(isHidden("login-ticker")).toBe(true);
+    sessionStorage.clear();
   });
 });
