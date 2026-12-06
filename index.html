@@ -53,18 +53,22 @@
 
       <!-- Mobile menu -->
       <div id="nav-menu-drawer" class="hidden absolute right-4 sm:right-8 top-[64px] sm:top-[68px] w-60 bg-white border border-hairline rounded-2xl shadow-xl p-2 z-50">
-        <!-- Logged in: My page first. Logged out: Log in and Join. -->
+        <!-- Logged out: the page sections in order, then Log in and Join.
+             Logged in: My page, Bookshelf, Contact and Log out. -->
         <button id="drawer-my-page-btn" type="button" onclick="onMemberNavClick()" class="member-only drawer-link drawer-strong cursor-pointer flex items-center justify-between">
           <span data-i18n="nav_my_page">My page</span>
           <span id="drawer-member-badge" class="member-badge hidden">0</span>
         </button>
+        <a href="#how" onclick="closeNavMenu()" data-i18n="nav_how" class="guest-only drawer-link">How it works</a>
+        <a href="#two-tier" onclick="closeNavMenu()" data-i18n="nav_two_tier" class="guest-only drawer-link">Two-Tier Shelf</a>
+        <a href="#catalog" onclick="closeNavMenu()" data-i18n="nav_bookshelf" class="drawer-link">Bookshelf</a>
+        <a href="#pledge" onclick="closeNavMenu()" data-i18n="nav_book_care" class="guest-only drawer-link">Book Care</a>
+        <a href="#handoff" onclick="closeNavMenu()" data-i18n="nav_mail" class="guest-only drawer-link">Mail &amp; Handoff</a>
+        <a href="#faq" onclick="closeNavMenu()" data-i18n="nav_faq" class="guest-only drawer-link">FAQ</a>
+        <button onclick="openModal('contact-modal')" data-i18n="nav_contact" class="drawer-link cursor-pointer">Contact</button>
+        <div class="my-1.5 border-t border-hairline"></div>
         <button id="drawer-login-btn" type="button" onclick="onMemberNavClick()" data-i18n="nav_login" class="guest-only drawer-link drawer-strong cursor-pointer">Log in</button>
         <button type="button" onclick="openModal('invite-modal')" data-i18n="nav_invite" class="guest-only drawer-link font-semibold !text-forest cursor-pointer">Join Circle →</button>
-        <div class="my-1.5 border-t border-hairline"></div>
-        <a href="#catalog" onclick="closeNavMenu()" data-i18n="nav_bookshelf" class="drawer-link">Bookshelf</a>
-        <a href="#how" onclick="closeNavMenu()" data-i18n="nav_how" class="drawer-link">How it works</a>
-        <a href="#faq" onclick="closeNavMenu()" data-i18n="nav_faq" class="drawer-link">FAQ</a>
-        <button onclick="openModal('contact-modal')" data-i18n="nav_contact" class="drawer-link cursor-pointer">Contact</button>
         <button id="drawer-logout-btn" type="button" onclick="logoutMember()" data-i18n="nav_logout" class="member-only drawer-link drawer-quiet cursor-pointer">Log out</button>
       </div>
     </div>
@@ -82,19 +86,17 @@
           English books are hard to find in Japan. Book &amp; Chai is a small, friendly circle of readers who lend and pass along the books they love, by station handoff or Japan Post.
         </p>
 
-        <div class="mt-8 flex flex-wrap items-center gap-3">
-          <button type="button" onclick="openModal('invite-modal')" data-i18n="hero_cta_join" class="guest-only btn btn-primary btn-lg cursor-pointer">Join the Circle</button>
-          <button type="button" onclick="openModal('add-book-modal')" data-i18n="hero_btn_add" class="member-only btn btn-primary btn-lg cursor-pointer">+ Add a book</button>
+        <div class="hero-ctas mt-8">
+          <button type="button" onclick="openModal('invite-modal')" data-i18n="hero_cta_join" class="guest-only hero-cta-main btn btn-primary btn-lg cursor-pointer">Join the Circle</button>
           <a href="#catalog" data-i18n="hero_cta_browse" class="btn btn-outline btn-lg">Browse the Shelf</a>
+          <button type="button" onclick="openModal('add-book-modal')" data-i18n="hero_btn_add" class="hero-add btn btn-lg cursor-pointer">+ Add a book</button>
         </div>
-        <p class="mt-4 text-sm text-sepia">
-          <span class="guest-only">
-            <span data-i18n="hero_member_q">Already a member?</span>
-            <button type="button" onclick="onMemberNavClick()" data-i18n="nav_login" class="text-link cursor-pointer">Log in</button>
-            <span aria-hidden="true">·</span>
-          </span>
-          <button type="button" onclick="openModal('add-book-modal')" data-i18n="hero_cta_add" class="guest-only text-link cursor-pointer">Add a book →</button>
-          <button type="button" onclick="onMemberNavClick()" data-i18n="hero_my_page" class="member-only text-link cursor-pointer">My page →</button>
+        <p class="guest-only mt-4 text-sm text-sepia">
+          <span data-i18n="hero_member_q">Already a member?</span>
+          <button type="button" onclick="onMemberNavClick()" data-i18n="nav_login" class="text-link cursor-pointer">Log in</button>
+        </p>
+        <p class="member-only mt-4 text-sm">
+          <button type="button" onclick="onMemberNavClick()" data-i18n="hero_my_page" class="text-link cursor-pointer">My page →</button>
         </p>
 
       </div>

@@ -479,3 +479,14 @@ body.is-member .guest-only, body:not(.is-member) .member-only { display: none !i
 .drawer-quiet { font-size: .8rem; color: var(--bc-muted); }
 @keyframes hint-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(224, 165, 38, .55); } 50% { box-shadow: 0 0 0 6px rgba(224, 165, 38, 0); } }
 .hint-pulse { border-color: var(--bc-gold) !important; animation: hint-pulse 1.2s ease-in-out 4; }
+
+/* Hero buttons. Logged out: Join the Circle, then Browse + Add a book side by
+   side (Join on its own row on phones). Logged in: Browse + Add a book. */
+.hero-ctas { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.hero-add { background: #fff; color: var(--bc-ink); border-color: var(--bc-line); }
+.hero-add:hover { border-color: var(--bc-ink); }
+body.is-member .hero-add { background: var(--bc-green); color: #fff; border-color: transparent; box-shadow: 0 6px 16px rgba(30, 42, 74, .22); }
+@media (max-width: 639px) {
+  .hero-ctas > * { flex: 1 1 0; justify-content: center; text-align: center; padding-left: .75rem; padding-right: .75rem; }
+  .hero-ctas > .hero-cta-main { flex-basis: 100%; }
+}

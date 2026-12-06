@@ -36,12 +36,17 @@ describe("Member login", () => {
     // CSS hides .guest-only and shows .member-only while body has is-member.
     expect(document.body.classList.contains("is-member")).toBe(true);
     const guestOnly = [...document.querySelectorAll(".guest-only")].map((el) => el.textContent?.trim());
+    // Menu: logged in keeps only My page, Bookshelf, Contact and Log out.
+    const drawerAlways = [...document.querySelectorAll("#nav-menu-drawer .drawer-link:not(.guest-only):not(.member-only)")].map((el) => el.textContent?.trim());
+    expect(drawerAlways).toEqual(["Bookshelf", "Contact"]);
+    const drawerGuest = [...document.querySelectorAll("#nav-menu-drawer .guest-only")].map((el) => el.textContent?.trim());
+    expect(drawerGuest).toEqual(["How it works", "Two-Tier Shelf", "Book Care", "Mail & Handoff", "FAQ", "Log in", "Join Circle →"]);
     expect(guestOnly).toEqual(expect.arrayContaining(["Log in", "Join Circle →", "Join the Circle"]));
     expect(document.querySelector("#drawer-my-page-btn")?.classList.contains("member-only")).toBe(true);
-    // Hero: "+ Add a book" next to Browse the Shelf instead of Join.
+    // Hero: "+ Add a book" right after Browse the Shelf; Join is for visitors only.
     const heroAdd = document.querySelector('#hero [data-i18n="hero_btn_add"]');
-    expect(heroAdd?.classList.contains("member-only")).toBe(true);
-    expect(heroAdd?.nextElementSibling?.textContent).toBe("Browse the Shelf");
+    expect(heroAdd?.previousElementSibling?.textContent).toBe("Browse the Shelf");
+    expect(document.querySelector('#hero [data-i18n="hero_cta_join"]')?.classList.contains("guest-only")).toBe(true);
     expect(text("toast-container")).toContain("My page any time from the menu");
     await (window as any).logoutMember();
     expect(document.body.classList.contains("is-member")).toBe(false);
