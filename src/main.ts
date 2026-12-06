@@ -466,10 +466,6 @@ function syncOwnerRequestListeners() {
     });
   }
   memberData.ownerRequests = [...ownerRequestsByBook.values()].flat();
-  ensureEvents(myBooks(), () => {
-    renderMemberNav();
-    renderMyPage();
-  });
 }
 
 // The email of the member whose request is live on each of my Requested

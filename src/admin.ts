@@ -916,6 +916,11 @@ import { emailKey } from "./emailKey";
         for (const col of ["requests", "confirmations", "deletions"]) {
           store[col].filter(isTestRow).forEach((r) => refs.push(doc(db, ...base, col, r.id)));
         }
+        // Each request's owner view and email record share its ID.
+        for (const r of store.requests.filter(isTestRow)) {
+          refs.push(doc(db, ...base, "owner_requests", r.id));
+          refs.push(doc(db, ...base, "request_contacts", r.id));
+        }
         setTestStatus(`Removing ${list.length} test books…`);
         await commitDeletes(refs);
         setTestStatus(`Removed ${list.length} test books.`);
