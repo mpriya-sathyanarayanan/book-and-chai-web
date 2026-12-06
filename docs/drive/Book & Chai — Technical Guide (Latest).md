@@ -1,6 +1,6 @@
 # Book & Chai — Technical Guide (Latest)
 
-> **Last synced with main:** `e82c669` (2026-12-07, after PR #44 "Keep Member IDs out of emails; language switch after Menu; join pop-up instead of the closing banner")
+> **Last synced with main:** `5f8bd67` (2026-12-07, after PR #46 "Header: replace the Menu with Contact us and Log out")
 > This guide is kept up to date from the code on `main`. It replaces the older
 > *Project Documentation & Architecture Guide* and the tech tab of the *Home Wiki*,
 > which describe the earlier single-file site and are kept only for history.
@@ -20,16 +20,16 @@
 A small, vouched, closed-circle English book-sharing library across Japan, in
 English and 日本語.
 
-- **Look (since PR #19, "Midnight & Saffron").** White pages with indigo `#1E2A4A` as the main colour, saffron gold `#E0A526` for accents and terracotta `#B4532F` for Lend and errors. Text is Inter / Noto Sans JP; Newsreader is only used for the "Book & Chai" wordmark. The page runs: header (logo, Log in or My page, Menu, then the EN/日本語 switch in the right-hand corner) → hero with the video → How it works → Two-Tier Shelf → Community Bookshelf → Book Lovers' Pledge → Mail & Handoff → FAQ → footer. The earlier green-and-cream design is saved as the git tag and GitHub release `ui-v1-classic`; the redesign is tagged `ui-v2-midnight-saffron`.
+- **Look (since PR #19, "Midnight & Saffron").** White pages with indigo `#1E2A4A` as the main colour, saffron gold `#E0A526` for accents and terracotta `#B4532F` for Lend and errors. Text is Inter / Noto Sans JP; Newsreader is only used for the "Book & Chai" wordmark. The page runs: header (logo, then Log in or My page, Log out for members, Contact us, and the EN/日本語 switch in the right-hand corner; there is no Menu since PR #46) → hero with the video → How it works → Two-Tier Shelf → Community Bookshelf → Book Lovers' Pledge → Mail & Handoff → FAQ → footer. The earlier green-and-cream design is saved as the git tag and GitHub release `ui-v1-classic`; the redesign is tagged `ui-v2-midnight-saffron`.
 - **Hero video.** The English page plays the 29-second animated intro hosted with the site (`public/video/book-and-chai-intro-en.mp4`, narrated, with a poster frame and English captions). The Japanese page plays the Japanese version (`public/video/book-and-chai-intro-ja.mp4`, Japanese narration and captions). A YouTube ID set in `VIDEO_IDS` (in `src/main.ts`) takes priority over the hosted video; `YOUTUBE_CHANNEL_URL` adds a YouTube link to the footer. Both are empty today.
 - **Hero buttons.** Join the Circle (visitors only), Browse the Shelf and **+ Add a book**. Under them, visitors see "Already a member? Log in" and members see "My page →".
 
 - **Two-tier shelf.** Owners list a book as **Pass Along** (a permanent handoff with no return date) or **Lend · 30 Days** (a loan, bookmarks-only care, renewable if nobody is waiting).
 - **Join the circle.** Members get an ID like `BC-PRIY-001` by email. The success screen has a **Log in with this ID →** button that opens the login screen with the new ID and email filled in.
 - **Member login (since PR #28).** Members **Log in** with their Member ID and the email they joined with. There is no password: the site checks the email against the ID, then records a session for this browser that lasts **30 days** (or until **Log out**). Any form that checks an ID and email also logs the member in. The login screen reminds people to Log out on a shared computer.
-- **Logged in vs logged out (PRs #29–#31, #33–#35).**
+- **Logged in vs logged out (PRs #29–#31, #33–#35, #46).**
   - The `body.is-member` class hides everything marked `guest-only` (Join the Circle, Log in) and shows everything marked `member-only` (My page, Log out).
-  - **Menu, logged out:** the page sections, Log in and Join the Circle. **Logged in:** My page (with a count of new notifications), Bookshelf, Contact and Log out.
+  - **Header buttons (PR #46, which removed the Menu):** visitors see **Log in**, **Contact us** and **EN / 日本語**; members see **My page** (with a count of new notifications), **Log out**, **Contact us** and **EN / 日本語**. On phones (under 640 px) the buttons are round icons with translated `aria-label`s and the language switch shows only the other language, so a member's four controls fit beside the logo. The two new buttons are wired by a click listener on `data-nav` (`contact`, `logout`).
   - **Adding a book, requesting, joining a waitlist and confirming a status need a login.** While logged out these buttons look locked (lock icon, "Log in to use this" / "Log in to add a book" tip). Tapping one opens a small popup with a **Log in** button; after logging in, the action carries on, with the member's ID, email and name already filled in.
   - **Login bar:** visitors who aren't logged in see a fixed bar at the bottom with a lock icon, "Already a member? Log in to add, request and waitlist books, and track them on My page." and a **Log in** button. On phones the text scrolls in a loop; on wider screens (and with reduced motion) it stays still and centred. It has no close button, never shows for a logged-in member, and the footer gets extra space so the bar doesn't cover it.
   - **Join pop-up (PR #44, replaces the old closing banner):** once a visitor who isn't logged in scrolls past the first screen, a dark card pops up at the lower right, above the login bar: "Your next English book is closer than you think." with **Join the Circle** and **Browse the Shelf** (English or Japanese). Its × closes it for the rest of the visit (`sessionStorage` key `bc_join_popup_closed`); members never see it. Logic: `renderJoinPopup` in `src/main.ts`.
@@ -48,7 +48,7 @@ English and 日本語.
 - **Confirm Status.** The owner (or the current holder of a Pass Along book) marks a book Borrowed or Available, from the card's Confirm Status form or from My page. Choosing the status the book already has is refused with a note (there's nothing to change). Any logged-in member can also flag a 30-day check-in; it reaches the organizer and the owner's My page.
 - **Share a book.** Every book card has a share icon that **copies the book's link** (`…/book-and-chai-web/?book=<id>`) and shows "Link copied". After adding a book, the member also gets a share panel with **Copy link** and, where the browser supports it (most phones, Safari), a **Share…** button for the device's share sheet. The link opens the shelf (expanding Show more if needed), scrolls to that book, highlights it in gold and shows a "Join the Circle" note.
 - **Activity times on each card.** For example, "Added 3 days ago · Requested 2 hours ago". Times use the server's clock and refresh every minute.
-- **Contact.** The Menu, the FAQ's "Still have a question?" box and the footer open the contact form. Error messages include a "Contact us →" link that opens it already filled in. The footer also shows the circle email and Instagram.
+- **Contact.** The header's **Contact us** button, the FAQ's "Still have a question?" box and the footer open the contact form. Error messages include a "Contact us →" link that opens it already filled in. The footer also shows the circle email and Instagram.
 - **FAQ.** Six questions (cost, who can join, borrowing, Pass Along vs Lend, extending a loan, mailing), in English and Japanese.
 - **Wording.** Log in, Log out, My page and Join the Circle are spelled the same everywhere (PR #33).
 
@@ -233,7 +233,7 @@ npm run test:rules        # Firestore rules tests (emulator; needs Java)
 npm run build             # type-check + production build into dist/
 ```
 
-- **Tests:** unit tests in `tests/` load the real `index.html` and `src/main.ts` in jsdom, with Firebase, EmailJS and network calls replaced by in-memory fakes (`tests/fakes.ts`). They cover every form, member login, My page and the progress timeline. Rules tests in `rules-tests/` run against the Firestore emulator and are not run in CI. As of 7 Dec (PR #44): 115 unit tests and 38 rules tests pass.
+- **Tests:** unit tests in `tests/` load the real `index.html` and `src/main.ts` in jsdom, with Firebase, EmailJS and network calls replaced by in-memory fakes (`tests/fakes.ts`). They cover every form, member login, My page and the progress timeline. Rules tests in `rules-tests/` run against the Firestore emulator and are not run in CI. As of 7 Dec (PR #46): 118 unit tests and 38 rules tests pass.
 - **Pull requests:** `.github/workflows/test.yml` runs the unit tests and the build on every PR to `main`.
 - **Deploy:** push or merge to `main`. GitHub Actions (`deploy.yml`) runs the unit tests, builds with the Actions variables and publishes to Pages. If a test fails, nothing is deployed and the live site stays as it was. In Pages settings, the source must stay **GitHub Actions**; "Deploy from a branch" races the build and can serve raw source.
 - **How changes ship:** feature branch → pull request → merge → automatic deploy.

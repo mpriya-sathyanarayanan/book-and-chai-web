@@ -1,6 +1,6 @@
 # ☕ Book & Chai — Circle Home Wiki (Latest)
 
-> **Last synced with main:** `e82c669` (2026-12-07, after PR #44 "Keep Member IDs out of emails; language switch after Menu; join pop-up instead of the closing banner")
+> **Last synced with main:** `5f8bd67` (2026-12-07, after PR #46 "Header: replace the Menu with Contact us and Log out")
 > This is the current wiki. The older *Home Wiki (Notion/Confluence Template)* is kept
 > for history. For full technical detail, see **Book & Chai — Technical Guide (Latest)**
 > in *01 — Architecture & Tech Stack*.
@@ -63,16 +63,16 @@ Available again, and it becomes theirs to pass on.
 - **EmailJS** sends the **welcome email** (with the Member ID, the only email that ever contains one), and with one generic template: the **request** or **waitlist** email to the owner, a copy to the requester, and an **"available again"** email to everyone on a book's waitlist.
 - **Formspree** receives **Contact form** messages.
 - **Look:** since 5 Dec 2026 the site uses the "Midnight & Saffron" design: white pages, indigo buttons, saffron-gold accents, terracotta for Lend books and errors. The same look is used on the organizer page.
-- **Homepage, top to bottom:** hero with the 29-second intro video (English and Japanese versions) and the Join the Circle, Browse the Shelf and **+ Add a book** buttons → How it works → Two-Tier Shelf → Community Bookshelf → Book Lovers' Pledge → Mail & Handoff → FAQ → footer. The EN / 日本語 switch sits in the top-right corner, after Menu.
+- **Homepage, top to bottom:** hero with the 29-second intro video (English and Japanese versions) and the Join the Circle, Browse the Shelf and **+ Add a book** buttons → How it works → Two-Tier Shelf → Community Bookshelf → Book Lovers' Pledge → Mail & Handoff → FAQ → footer. The header has no Menu (since 7 Dec): it shows Log in or My page, **Log out** (members), **Contact us**, and the EN / 日本語 switch in the top-right corner.
 - **Logged out vs logged in:**
-  - **Visitors** see Join the Circle and Log in, a Menu with the page sections, and a bar at the bottom: "Already a member? Log in to add, request and waitlist books, and track them on My page." with a Log in button (it scrolls on phones and stays still on computers). Once they scroll down, a **Join the Circle** pop-up appears in the lower-right corner (it replaced the old banner near the bottom); closing it hides it for the rest of the visit.
-  - **Members** don't see Join the Circle, Log in or the bar. Their Menu has **My page** (with a count of new notifications), Bookshelf, Contact and Log out. Their own books on the shelf show a gold **My book** badge and **Manage in My page**.
+  - **Visitors** see Join the Circle, **Log in** and **Contact us**, and a bar at the bottom: "Already a member? Log in to add, request and waitlist books, and track them on My page." with a Log in button (it scrolls on phones and stays still on computers). Once they scroll down, a **Join the Circle** pop-up appears in the lower-right corner (it replaced the old banner near the bottom); closing it hides it for the rest of the visit.
+  - **Members** don't see Join the Circle, Log in or the bar. Their header has **My page** (with a count of new notifications), **Log out** and **Contact us**. Their own books on the shelf show a gold **My book** badge and **Manage in My page**.
 - **My page** has two tabs:
   - **Notifications:** requests and waitlist joins for your books (with an **Email {name}** button and "Did you send it?"), status checks other members asked for, and updates on books you asked for, including **Request now** when a waitlisted book is available again.
   - **My books:** each book's progress (Listed → Requested → Handed over → Returned or Passed along), "Waitlist: N", and the buttons **Mark as handed over**, **Request fell through** and **Mark as returned**. A book can be **deleted** while it's Available.
 - **Book covers** come from **Open Library** automatically when it has the book. Books without a cover show an indigo (Pass Along) or terracotta (Lend) block.
 - **Sharing:** every book card has a share icon that copies the book's link. After adding a book, the member also gets a link to copy (or, on phones, a **Share…** button) and posts it wherever they like: LINE, a group chat, social media. Links show a title and description preview, but no image yet.
-- **Contact:** the Menu, the FAQ box and the footer open the contact form; the footer also shows the circle email and Instagram.
+- **Contact:** the header's **Contact us** button, the FAQ box and the footer open the contact form; the footer also shows the circle email and Instagram.
 
 ### Member journey
 1. **Join the Circle** → fill in the form → the Member ID appears on screen and arrives by email → **Log in with this ID**.
