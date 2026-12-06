@@ -503,7 +503,9 @@ let memberChecked = false;
 function renderLoginTicker() {
   const el = document.getElementById("login-ticker");
   if (!el) return;
-  el.classList.toggle("hidden", Boolean(currentMember) || !memberChecked);
+  const show = !currentMember && memberChecked;
+  el.classList.toggle("hidden", !show);
+  document.body.classList.toggle("has-login-ticker", show);
 }
 
 // After Join the Circle: log in with the new ID straight away.
