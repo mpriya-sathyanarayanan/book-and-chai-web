@@ -10,7 +10,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Book & Chai" />
   <meta property="og:title" content="Book & Chai — Share English books across Japan" />
-  <meta property="og:description" content="A free, friendly circle of readers lending and passing along English books across Japan. See what's on the shelf and join the circle." />
+  <meta property="og:description" content="A free, friendly circle of readers lending and passing along English books across Japan. See what's on the shelf and Join the Circle." />
   <meta property="og:url" content="https://mpriya-sathyanarayanan.github.io/book-and-chai-web/" />
   <meta name="twitter:card" content="summary" />
 
@@ -26,8 +26,12 @@
   <!-- Toast Container -->
   <!-- Running reminder for visitors who aren't logged in (see renderLoginTicker). -->
   <div id="login-ticker" class="login-ticker hidden" role="region" aria-label="Log in">
-    <div class="login-ticker-track" aria-hidden="false">
-      <span class="login-ticker-text" data-i18n="login_ticker">Members: log in to add books, request a book, join a waitlist and see My page.</span>
+    <svg class="login-ticker-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+    <div class="login-ticker-track">
+      <div class="login-ticker-move">
+        <span class="login-ticker-text" data-i18n="login_ticker">Members: Log in to add books, request a book, join a waitlist and see My page.</span>
+        <span class="login-ticker-text login-ticker-copy" data-i18n="login_ticker" aria-hidden="true">Members: Log in to add books, request a book, join a waitlist and see My page.</span>
+      </div>
     </div>
     <button type="button" onclick="onMemberNavClick()" data-i18n="nav_login" class="login-ticker-btn cursor-pointer">Log in</button>
   </div>
@@ -75,7 +79,7 @@
         <button onclick="openModal('contact-modal')" data-i18n="nav_contact" class="drawer-link cursor-pointer">Contact</button>
         <div class="my-1.5 border-t border-hairline"></div>
         <button id="drawer-login-btn" type="button" onclick="onMemberNavClick()" data-i18n="nav_login" class="guest-only drawer-link drawer-strong cursor-pointer">Log in</button>
-        <button type="button" onclick="openModal('invite-modal')" data-i18n="nav_invite" class="guest-only drawer-link font-semibold !text-forest cursor-pointer">Join Circle →</button>
+        <button type="button" onclick="openModal('invite-modal')" data-i18n="nav_invite" class="guest-only drawer-link font-semibold !text-forest cursor-pointer">Join the Circle →</button>
         <button id="drawer-logout-btn" type="button" onclick="logoutMember()" data-i18n="nav_logout" class="member-only drawer-link drawer-quiet cursor-pointer">Log out</button>
       </div>
     </div>
@@ -127,7 +131,7 @@
         <li class="step-card">
           <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></span>
           <p class="step-num">01</p>
-          <h3 data-i18n="how_1_title" class="step-title">Join the circle</h3>
+          <h3 data-i18n="how_1_title" class="step-title">Join the Circle</h3>
           <p data-i18n="how_1_desc" class="step-desc">Tell us a little about yourself and get your Member ID by email. It's free.</p>
         </li>
         <li class="step-card">
@@ -419,14 +423,14 @@
           <div class="flex items-center justify-between mb-1">
             <label data-i18n="req_label_id" class="text-xs font-medium text-ink">Member Invite ID *</label>
             <button type="button" onclick="switchFromRequestToInviteModal()" data-i18n="add_get_id_link" class="guest-only link-quiet text-[11px] text-terracotta cursor-pointer">
-              Need an ID? Join Circle →
+              Need an ID? Join the Circle →
             </button>
           </div>
           <input type="text" id="req-member-id" required data-i18n-placeholder="add_ph_id" placeholder="BC-XXXX-000" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs uppercase text-ink focus:outline-none focus:border-ink" />
           <div id="req-id-error" class="hidden mt-1.5 text-[11px] text-terracotta leading-relaxed">
             <span id="req-id-error-text"></span>
             <button type="button" onclick="switchFromRequestToInviteModal()" data-i18n="inline_join_link" class="link-quiet ml-1 font-semibold text-terracotta hover:text-ink cursor-pointer">
-              Join Circle →
+              Join the Circle →
             </button>
           </div>
         </div>
@@ -505,14 +509,14 @@
           <div class="flex items-center justify-between mb-1">
             <label data-i18n="add_label_id" class="text-xs font-medium text-ink">Member Invite ID *</label>
             <button type="button" onclick="switchToInviteModal()" data-i18n="add_get_id_link" class="guest-only link-quiet text-[11px] text-terracotta cursor-pointer">
-              Need an ID? Join Circle →
+              Need an ID? Join the Circle →
             </button>
           </div>
           <input type="text" id="new-member-id" required data-i18n-placeholder="add_ph_id" placeholder="BC-XXXX-000" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs uppercase text-ink focus:outline-none focus:border-ink" />
           <div id="add-id-error" class="hidden mt-1.5 text-[11px] text-terracotta leading-relaxed">
             <span id="add-id-error-text"></span>
             <button type="button" onclick="switchToInviteModal()" data-i18n="inline_join_link" class="link-quiet ml-1 font-semibold text-terracotta hover:text-ink cursor-pointer">
-              Join Circle →
+              Join the Circle →
             </button>
           </div>
         </div>
@@ -675,7 +679,7 @@
           <div class="flex items-center justify-between mb-1">
             <label data-i18n="conf_id_label" class="text-xs font-medium text-ink">Member Invite ID *</label>
             <button type="button" onclick="switchFromConfirmToInviteModal()" data-i18n="add_get_id_link" class="guest-only link-quiet text-[11px] text-terracotta cursor-pointer">
-              Need an ID? Join Circle →
+              Need an ID? Join the Circle →
             </button>
           </div>
           <input type="text" id="confirm-member-id" required data-i18n-placeholder="conf_id_ph" placeholder="BC-XXXX-000" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs uppercase text-ink focus:outline-none focus:border-ink" />
@@ -692,7 +696,7 @@
         <div id="confirm-error" class="hidden text-[11px] text-terracotta leading-relaxed">
           <span id="confirm-error-text"></span>
           <button type="button" onclick="switchFromConfirmToInviteModal()" data-i18n="inline_join_link" class="link-quiet ml-1 font-semibold text-terracotta hover:text-ink cursor-pointer">
-            Join Circle →
+            Join the Circle →
           </button>
         </div>
 
@@ -725,12 +729,12 @@
         </div>
         <div id="login-error" class="hidden text-[11px] text-terracotta leading-relaxed" role="alert">
           <span id="login-error-text"></span>
-          <button type="button" onclick="closeModal('login-modal'); openModal('invite-modal')" data-i18n="inline_join_link" class="link-quiet ml-1 font-semibold text-terracotta hover:text-ink cursor-pointer">Join Circle →</button>
+          <button type="button" onclick="closeModal('login-modal'); openModal('invite-modal')" data-i18n="inline_join_link" class="link-quiet ml-1 font-semibold text-terracotta hover:text-ink cursor-pointer">Join the Circle →</button>
         </div>
         <button type="submit" data-i18n="login_btn" class="w-full py-2.5 rounded-sm bg-ink text-cream text-xs font-medium hover:bg-ink/90 transition-colors cursor-pointer">Log in</button>
         <p class="text-[11px] text-sepia">
           <span data-i18n="login_not_member">Not a member yet?</span>
-          <button type="button" onclick="closeModal('login-modal'); openModal('invite-modal')" data-i18n="inline_join_link" class="link-quiet font-semibold text-terracotta cursor-pointer">Join Circle →</button>
+          <button type="button" onclick="closeModal('login-modal'); openModal('invite-modal')" data-i18n="inline_join_link" class="link-quiet font-semibold text-terracotta cursor-pointer">Join the Circle →</button>
         </p>
         <p data-i18n="login_shared_hint" class="text-[11px] text-sepia">On a shared computer, log out when you're done.</p>
       </form>

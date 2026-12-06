@@ -40,8 +40,8 @@ describe("Member login", () => {
     const drawerAlways = [...document.querySelectorAll("#nav-menu-drawer .drawer-link:not(.guest-only):not(.member-only)")].map((el) => el.textContent?.trim());
     expect(drawerAlways).toEqual(["Bookshelf", "Contact"]);
     const drawerGuest = [...document.querySelectorAll("#nav-menu-drawer .guest-only")].map((el) => el.textContent?.trim());
-    expect(drawerGuest).toEqual(["How it works", "Two-Tier Shelf", "Book Care", "Mail & Handoff", "FAQ", "Log in", "Join Circle →"]);
-    expect(guestOnly).toEqual(expect.arrayContaining(["Log in", "Join Circle →", "Join the Circle"]));
+    expect(drawerGuest).toEqual(["How it works", "Two-Tier Shelf", "Book Care", "Mail & Handoff", "FAQ", "Log in", "Join the Circle →"]);
+    expect(guestOnly).toEqual(expect.arrayContaining(["Log in", "Join the Circle →", "Join the Circle"]));
     expect(document.querySelector("#drawer-my-page-btn")?.classList.contains("member-only")).toBe(true);
     // Hero: "+ Add a book" right after Browse the Shelf; Join is for visitors only.
     const heroAdd = document.querySelector('#hero [data-i18n="hero_btn_add"]');
@@ -452,13 +452,13 @@ describe("Login required for member actions", () => {
 
   it("tapping a disabled action shows a popup; its Log in continues to the request with details filled in", async () => {
     click(cardBtn("request"));
-    expect(document.getElementById("lock-pop")?.textContent).toContain("Please log in to request this book.");
+    expect(document.getElementById("lock-pop")?.textContent).toContain("Please Log in to request this book.");
     expect(isHidden("request-modal")).toBe(true);
 
     click(document.querySelector("#lock-pop button"));
     expect(document.getElementById("lock-pop")).toBeNull();
     expect(isHidden("login-modal")).toBe(false);
-    expect(text("login-reason")).toBe("Please log in to request this book.");
+    expect(text("login-reason")).toBe("Please Log in to request this book.");
 
     await logIn(VARUN);
     expect(isHidden("my-page-modal")).toBe(true);
@@ -477,7 +477,7 @@ describe("Login required for member actions", () => {
     expect(document.body.textContent).not.toContain("Log in to request books, join a waitlist or confirm a status.");
 
     (window as any).onShelfAddClick(btn);
-    expect(document.getElementById("lock-pop")?.textContent).toContain("Please log in to add a book.");
+    expect(document.getElementById("lock-pop")?.textContent).toContain("Please Log in to add a book.");
     expect(isHidden("add-book-modal")).toBe(true);
     click(document.querySelector("#lock-pop button"));
     await logIn(PRIYA);
@@ -500,7 +500,7 @@ describe("Login required for member actions", () => {
   it("Add a book opens the login screen first, then the form, filled in", async () => {
     (window as any).openModal("add-book-modal");
     expect(isHidden("add-book-modal")).toBe(true);
-    expect(text("login-reason")).toBe("Please log in to add a book.");
+    expect(text("login-reason")).toBe("Please Log in to add a book.");
 
     await logIn(PRIYA);
     expect(isHidden("add-book-modal")).toBe(false);

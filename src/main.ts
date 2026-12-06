@@ -503,7 +503,9 @@ let memberChecked = false;
 function renderLoginTicker() {
   const el = document.getElementById("login-ticker");
   if (!el) return;
-  el.classList.toggle("hidden", Boolean(currentMember) || !memberChecked);
+  const show = !currentMember && memberChecked;
+  el.classList.toggle("hidden", !show);
+  document.body.classList.toggle("has-login-ticker", show);
 }
 
 // After Join the Circle: log in with the new ID straight away.
@@ -1255,11 +1257,11 @@ const I18N = {
     nav_login: "Log in",
     login_to_use: "Log in to use this",
     login_tip_add: "Log in to add a book",
-    login_ticker: "Members: log in to add books, request a book, join a waitlist and see My page.",
-    login_reason_add: "Please log in to add a book.",
-    login_reason_request: "Please log in to request this book.",
-    login_reason_waitlist: "Please log in to join the waitlist.",
-    login_reason_confirm: "Please log in to confirm a book's status.",
+    login_ticker: "Members: Log in to add books, request a book, join a waitlist and see My page.",
+    login_reason_add: "Please Log in to add a book.",
+    login_reason_request: "Please Log in to request this book.",
+    login_reason_waitlist: "Please Log in to join the waitlist.",
+    login_reason_confirm: "Please Log in to confirm a book's status.",
     inv_btn_login: "Log in with this ID →",
     nav_my_page: "My page",
     nav_logout: "Log out",
@@ -1267,7 +1269,7 @@ const I18N = {
     login_title: "Log in to My page",
     login_sub: "Use your Member ID and the email you joined with. My page shows your books, the books you asked for, and new requests for your books.",
     login_btn: "Log in",
-    login_shared_hint: "On a shared computer, log out when you're done.",
+    login_shared_hint: "On a shared computer, Log out when you're done.",
     login_not_member: "Not a member yet?",
     login_welcome_title: "Logged in",
     login_welcome_msg: "Welcome back, {name}. You can open My page any time from the menu (☰) at the top.",
@@ -1311,7 +1313,7 @@ const I18N = {
     my_delete_done_title: "Book deleted",
     my_delete_done_msg: "“{title}” is no longer on the shelf.",
     my_delete_err_title: "Couldn't delete",
-    my_delete_err_denied: "Only the member who listed this book can delete it, and only while it's Available. If you just logged in, try again; otherwise log in again.",
+    my_delete_err_denied: "Only the member who listed this book can delete it, and only while it's Available. If you just logged in, try again; otherwise Log in again.",
     card_manage_mine: "Manage in My page",
     my_loading: "Loading…",
     my_notif_empty: "No notifications yet. When someone requests one of your books, it shows up here.",
@@ -1330,11 +1332,11 @@ const I18N = {
     my_btn_fell_through: "Request fell through: make available",
     my_btn_returned: "Mark as returned",
     my_btn_pass_on: "I've finished: pass it to the next reader",
-    my_hint_pass_borrowed: "When the reader finishes, they mark it available on their My page and become its holder.",
+    my_hint_pass_borrowed: "When the reader finishes, they mark it Available on their My page and become its holder.",
     my_status_updated: "Status updated",
     my_updated_msg: "“{title}” is now {status}.",
     my_err_title: "Couldn't update",
-    my_err_relogin: "Your login has expired. Please log in again.",
+    my_err_relogin: "Your login has expired. Please Log in again.",
     my_member_id: "Member ID",
     progress_btn: "Progress",
     progress_title: "Book progress",
@@ -1360,7 +1362,7 @@ const I18N = {
     nav_book_care: "Book Care",
     nav_mail: "Mail & Handoff",
     nav_contact: "Contact",
-    nav_invite: "Join Circle →",
+    nav_invite: "Join the Circle →",
     nav_how: "How it works",
     nav_faq: "FAQ",
     hero_member_q: "Already a member?",
@@ -1371,7 +1373,7 @@ const I18N = {
     video_soon_sub: "A short animated story about our reading circle, in English and Japanese.",
     how_eyebrow: "How it works",
     how_title: "Three steps to your next book",
-    how_1_title: "Join the circle",
+    how_1_title: "Join the Circle",
     how_1_desc: "Tell us a little about yourself and get your Member ID straight away. It's free.",
     how_2_title: "List a book",
     how_2_desc: "Add a book you've finished. Choose Pass Along to give it away, or Lend for a 30-day loan.",
@@ -1478,8 +1480,8 @@ const I18N = {
     add_eyebrow: "Share With Circle",
     add_title: "Add a Book to the Shelf",
     add_label_id: "Member Invite ID *",
-    add_get_id_link: "Need an ID? Join Circle →",
-    inline_join_link: "Join Circle →",
+    add_get_id_link: "Need an ID? Join the Circle →",
+    inline_join_link: "Join the Circle →",
     add_ph_id: "BC-XXXX-000",
     add_label_title: "Book Title *",
     add_ph_title: "Enter book title",
@@ -1497,7 +1499,7 @@ const I18N = {
     add_label_note: "Short Note & Condition",
     add_ph_note: "e.g., Paperback, clean copy — happy to ship nationwide.",
     add_btn_submit: "Publish to Bookshelf",
-    err_member_not_found: "Member not found. Please join the circle first:",
+    err_member_not_found: "Member not found. Please Join the Circle first:",
     inv_err_exists: "We couldn't create a new Member ID with this email. If you've joined before, please use the Member ID from your original welcome email. Need help?",
     inv_err_unavailable: "We couldn't complete your registration right now. Please try again in a moment.",
     inv_err_save_failed: "We couldn't complete your registration right now. Please let us know:",
@@ -3398,7 +3400,7 @@ async function notifyWaitlist(book, member, exclude = []) {
           ...mailExtras({
             subject: `"${book.title}" is available again`,
             rows: [["Book", book.title], ["Shared by", book.owner], ["Your handoff choice", [r.handoff, r.station].filter(Boolean).join(" · ")]],
-            footer: `First come, first served: log in at ${siteUrl()} and tap "Request now" on My page.`
+            footer: `First come, first served: Log in at ${siteUrl()} and tap "Request now" on My page.`
           }),
           book_title: book.title,
           owner_name: book.owner,
