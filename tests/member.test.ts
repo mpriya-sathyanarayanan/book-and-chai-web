@@ -532,14 +532,99 @@ describe("Login required for member actions", () => {
     expect((document.getElementById("login-email") as HTMLInputElement).value).toBe("kenji@example.com");
   });
 
-  it("shows the running login reminder only to logged-out visitors, and it can be closed", async () => {
+  it("shows the running login reminder to every logged-out visitor, with no close button", async () => {
     expect(isHidden("login-ticker")).toBe(false);
+    expect(document.querySelector("#login-ticker .login-ticker-close")).toBeNull();
+    expect((window as any).closeLoginTicker).toBeUndefined();
     await logIn(PRIYA);
     expect(isHidden("login-ticker")).toBe(true);
     await (window as any).logoutMember();
     expect(isHidden("login-ticker")).toBe(false);
-    (window as any).closeLoginTicker();
+  });
+
+  it("never shows the login reminder to a member who comes back logged in, even while the page loads", async () => {
+    putDoc(SESSION, { memberId: VARUN.id, email: VARUN.email, verifiedAt: Date.now() - 86400000 });
+    document.dispatchEvent(new Event("DOMContentLoaded", { bubbles: true }));
+    // Before the saved login has been checked: still hidden.
     expect(isHidden("login-ticker")).toBe(true);
-    sessionStorage.clear();
+    await settle();
+    expect(text("member-nav-label")).toBe("My page");
+    expect(isHidden("login-ticker")).toBe(true);
+  });
+});
+
+describe("My own books", () => {
+  beforeEach(loadSite);
+  const card = (id: string) => document.querySelector(`[data-book-card="${id}"]`) as HTMLElement;
+
+  it("marks my books on the shelf and offers My page instead of Request", async () => {
+    // Logged out: no badge.
+    expect(card("lend-1").classList.contains("is-mine")).toBe(false);
+    await logIn(PRIYA);
+    (window as any).closeModal("my-page-modal");
+
+    expect(card("lend-1").classList.contains("is-mine")).toBe(true);
+    expect(card("lend-1").querySelector(".my-book-badge")?.textContent).toBe("My book");
+    expect(card("lend-1").querySelector('[data-book-action="request"]')).toBeNull();
+    // Someone else's book: no badge, Request as usual.
+    expect(card("pass-1").classList.contains("is-mine")).toBe(false);
+    expect(card("pass-1").querySelector('[data-book-action="request"]')).not.toBeNull();
+
+    click(card("lend-1").querySelector('[data-book-action="mine"]'));
+    expect(isHidden("my-page-modal")).toBe(false);
+    expect(document.querySelector('[data-my-tab="books"]')?.classList.contains("is-active")).toBe(true);
+
+    await (window as any).logoutMember();
+    expect(card("lend-1").classList.contains("is-mine")).toBe(false);
+  });
+
+  it("deletes my Available book after confirming, with its contacts, history and a log entry", async () => {
+    putDoc(pathOf("books", "lend-1") + "/events/e1", { type: "listed", at: 1 });
+    await logIn(PRIYA);
+    tab("books");
+    click(document.querySelector('[data-my-action="delete"][data-book-id="lend-1"]'));
+    expect(panel()).toContain("Delete “The Psychology of Money” from the shelf? This can't be undone.");
+    // Cancel keeps it.
+    click(document.querySelector('[data-my-action="delete-cancel"]'));
+    expect(panel()).not.toContain("can't be undone");
+    expect(fake.deletes).toEqual([]);
+
+    click(document.querySelector('[data-my-action="delete"][data-book-id="lend-1"]'));
+    click(document.querySelector('[data-my-action="delete-yes"]'));
+    await settle();
+
+    expect(fake.store.has(pathOf("books", "lend-1"))).toBe(false);
+    expect(fake.store.has(pathOf("book_contacts", "lend-1"))).toBe(false);
+    expect(fake.store.has(pathOf("books", "lend-1") + "/events/e1")).toBe(false);
+    expect(fake.store.get(pathOf("deletions", "lend-1_owner"))).toMatchObject({
+      bookId: "lend-1", title: "The Psychology of Money", ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email,
+      deletedVia: "My page", deletedBy: PRIYA.id, lastStatus: "Available"
+    });
+    expect(text("toast-container")).toContain("is no longer on the shelf");
+    expect(card("lend-1")).toBeNull();
+    expect(panel()).toContain("You haven't listed any books yet.");
+    // Varun's book is untouched.
+    expect(fake.store.has(pathOf("books", "pass-1"))).toBe(true);
+  });
+
+  it("offers Delete only while the book is Available", async () => {
+    seedRequest();
+    await logIn(PRIYA);
+    tab("books");
+    expect(document.querySelector('[data-my-action="delete"]')).toBeNull();
+    expect(panel()).toContain("You can delete this book once it's back and Available.");
+  });
+
+  it("keeps the book when the delete is refused", async () => {
+    await logIn(PRIYA);
+    tab("books");
+    fake.failWrite = (op, path) => (op === "delete" && path.includes("/books/") ? Object.assign(new Error("denied"), { code: "permission-denied" }) : null);
+    click(document.querySelector('[data-my-action="delete"][data-book-id="lend-1"]'));
+    click(document.querySelector('[data-my-action="delete-yes"]'));
+    await settle();
+
+    expect(fake.store.has(pathOf("books", "lend-1"))).toBe(true);
+    expect(fake.store.has(pathOf("deletions", "lend-1_owner"))).toBe(false);
+    expect(text("toast-container")).toContain("Couldn't delete");
   });
 });

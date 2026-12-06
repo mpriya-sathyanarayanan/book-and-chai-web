@@ -66,6 +66,9 @@ service cloud.firestore {
     function confirmationPath(confId) {
       return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/confirmations/$(confId);
     }
+    function ownerDeletionPath(bookId) {
+      return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/deletions/$(bookId + '_owner');
+    }
     // The owner (current holder) of a book, from its private record.
     function bookOwnerId(bookId) {
       return get(contactsPath(bookId)).data.ownerMemberId;
@@ -151,7 +154,14 @@ service cloud.firestore {
                 && str(request.resource.data.owner, 100)
                 && getAfter(contactsPath(bookId)).data.ownerMemberId == sessionMember())));
 
-      allow delete: if isAdmin();
+      // My page: the owner (or Pass Along holder) may delete their book while
+      // it is Available, in one batch with its Deleted Books log entry, its
+      // book_contacts record and its history.
+      allow delete: if isAdmin() || (hasSession()
+        && resource.data.status == 'Available'
+        && bookOwnerId(bookId) == sessionMember()
+        && existsAfter(ownerDeletionPath(bookId))
+        && !existsAfter(contactsPath(bookId)));
     }
 
     // ---------- book history (public, no personal details) ----------
@@ -181,7 +191,11 @@ service cloud.firestore {
             || (request.resource.data.type == 'checkin'
                 && !exists(confirmationPath(eventId))
                 && getAfter(confirmationPath(eventId)).data.bookId == bookId));
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin();
+      // Only together with the owner deleting the book itself (see books).
+      allow delete: if isAdmin() || (hasSession()
+        && bookOwnerId(bookId) == sessionMember()
+        && !existsAfter(bookPath(bookId)));
     }
 
     // ---------- book contacts (private) ----------
@@ -212,7 +226,10 @@ service cloud.firestore {
         && get(bookPath(bookId)).data.status != 'Available'
         && getAfter(bookPath(bookId)).data.status == 'Available');
 
-      allow delete: if isAdmin();
+      // Only together with the owner deleting the book itself (see books).
+      allow delete: if isAdmin() || (hasSession()
+        && resource.data.ownerMemberId == sessionMember()
+        && !existsAfter(bookPath(bookId)));
     }
 
     // ---------- member sessions ----------
@@ -305,8 +322,26 @@ service cloud.firestore {
     }
 
     // ---------- deletion audit log ----------
+    // Organizer-only, except that a member deleting their own book from My
+    // page writes its entry ({bookId}_owner) in the same batch.
     match /artifacts/book-and-chai-japan/public/data/deletions/{delId} {
       allow read, write: if isAdmin();
+      allow create: if hasSession()
+        && request.resource.data.keys().hasOnly([
+             'bookId', 'title', 'author', 'tier', 'owner', 'ownerEmail', 'ownerMemberId',
+             'lastStatus', 'deletedVia', 'deletedBy', 'deletedAt'])
+        && request.resource.data.bookId is string
+        && delId == request.resource.data.bookId + '_owner'
+        && bookOwnerId(request.resource.data.bookId) == sessionMember()
+        && request.resource.data.ownerMemberId == sessionMember()
+        && request.resource.data.deletedBy == sessionMember()
+        && request.resource.data.ownerEmail == sessionEmail()
+        && request.resource.data.deletedVia == 'My page'
+        && request.resource.data.title == get(bookPath(request.resource.data.bookId)).data.title
+        && request.resource.data.lastStatus == 'Available'
+        && request.resource.data.deletedAt is int
+        && math.abs(request.resource.data.deletedAt - request.time.toMillis()) < 600000
+        && !existsAfter(bookPath(request.resource.data.bookId));
     }
   }
 }

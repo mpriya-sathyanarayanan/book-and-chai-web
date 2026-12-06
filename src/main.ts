@@ -379,6 +379,7 @@ function startMemberListeners() {
   };
   listen(query(dataCol("book_contacts"), where("ownerMemberId", "==", me)), (rows) => {
     memberData.bookIds = new Set(rows.map((r) => String(r.id)));
+    renderBooks();
   }, "books");
   listen(query(dataCol("requests"), where("ownerMemberId", "==", me)), (rows) => {
     memberData.ownerRequests = rows;
@@ -495,23 +496,14 @@ function renderShelfAddBtn() {
 }
 
 // The scrolling reminder at the bottom for visitors who aren't logged in.
-// Dismissed for the rest of the visit with ✕.
-const LOGIN_TICKER_KEY = "bc_login_ticker_closed";
+// It stays until they log in (no close button), and never shows for a
+// logged-in member: it waits until the saved login has been checked, so a
+// member doesn't see it flash while the page loads.
+let memberChecked = false;
 function renderLoginTicker() {
   const el = document.getElementById("login-ticker");
   if (!el) return;
-  let closed = false;
-  try {
-    closed = sessionStorage.getItem(LOGIN_TICKER_KEY) === "1";
-  } catch {}
-  el.classList.toggle("hidden", Boolean(currentMember) || closed);
-}
-
-function closeLoginTicker() {
-  try {
-    sessionStorage.setItem(LOGIN_TICKER_KEY, "1");
-  } catch {}
-  renderLoginTicker();
+  el.classList.toggle("hidden", Boolean(currentMember) || !memberChecked);
 }
 
 // After Join the Circle: log in with the new ID straight away.
@@ -801,6 +793,7 @@ function openMyPage(tab) {
     return;
   }
   notifSeenBefore = getNotifSeen();
+  confirmDeleteId = "";
   myTab = tab === "books" ? "books" : tab ? "notifications" : newNotificationCount() > 0 ? "notifications" : "books";
   openModal("my-page-modal");
   renderMyPage();
@@ -862,6 +855,54 @@ function myActionBtn(action, bookId, labelKey, primary = false) {
   return `<button type="button" data-my-action="${action}" data-book-id="${escapeHtml(bookId)}" class="${primary ? "book-btn-primary" : "book-btn-secondary"} cursor-pointer">${escapeHtml(t(labelKey))}</button>`;
 }
 
+// Delete, at the bottom of each of my books. Only while the book is
+// Available (nobody has asked for it or has it), and only after a second tap
+// on "Yes, delete".
+let confirmDeleteId = "";
+function myDeleteHtml(book) {
+  const id = String(book.id);
+  if (book.status !== "Available") {
+    return `<p class="my-delete-row text-[11px] text-sepia">${escapeHtml(t("my_delete_when_available"))}</p>`;
+  }
+  if (confirmDeleteId === id) {
+    return `<div class="my-delete-row my-delete-confirm" role="alert">
+        <p class="text-xs text-ink">${escapeHtml(fillTemplate(t("my_delete_confirm"), { title: book.title }))}</p>
+        <div class="flex flex-wrap gap-2 mt-2">
+          <button type="button" data-my-action="delete-yes" data-book-id="${escapeHtml(id)}" class="my-btn-danger cursor-pointer">${escapeHtml(t("my_delete_yes"))}</button>
+          <button type="button" data-my-action="delete-cancel" data-book-id="${escapeHtml(id)}" class="book-btn-secondary cursor-pointer">${escapeHtml(t("my_delete_cancel"))}</button>
+        </div>
+      </div>`;
+  }
+  return `<div class="my-delete-row"><button type="button" data-my-action="delete" data-book-id="${escapeHtml(id)}" class="my-btn-delete cursor-pointer">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>${escapeHtml(t("my_delete_btn"))}</button></div>`;
+}
+
+// Removes my book from the shelf in one batch: the book, its private
+// contacts record and its history, plus an entry in the organizer's
+// Deleted Books log (the rules require all of these together).
+async function deleteMyBook(book) {
+  const id = String(book.id);
+  const events = await getDocs(collection(db, "artifacts", appId, "public", "data", "books", id, "events"));
+  const batch = writeBatch(db);
+  batch.set(doc(db, "artifacts", appId, "public", "data", "deletions", `${id}_owner`), {
+    bookId: id,
+    title: book.title || "",
+    author: book.author || "",
+    tier: book.tier || "",
+    owner: book.owner || "",
+    ownerEmail: currentMember.email,
+    ownerMemberId: currentMember.id,
+    lastStatus: book.status || "",
+    deletedVia: "My page",
+    deletedBy: currentMember.id,
+    deletedAt: Date.now()
+  });
+  events.forEach((d) => batch.delete(doc(db, "artifacts", appId, "public", "data", "books", id, "events", d.id)));
+  batch.delete(doc(db, "artifacts", appId, "public", "data", "books", id));
+  batch.delete(doc(db, "artifacts", appId, "public", "data", "book_contacts", id));
+  await withTimeout(batch.commit());
+}
+
 function renderMyBooksPanel() {
   const list = myBooks();
   ensureEvents(list, renderMyPage);
@@ -892,6 +933,7 @@ function renderMyBooksPanel() {
           <div class="mt-3">${progressStepsHtml(book)}</div>
           ${reqInfo}
           ${actions ? `<div class="book-actions mt-3">${actions}</div>` : ""}
+          ${myDeleteHtml(book)}
         </article>`;
     })
     .join("");
@@ -977,6 +1019,33 @@ async function onMyPageAction(action, bookId) {
     openProgressModal(bookId);
     return;
   }
+  if (action === "delete" || action === "delete-cancel") {
+    confirmDeleteId = action === "delete" ? String(bookId) : "";
+    renderMyPage();
+    return;
+  }
+  if (action === "delete-yes") {
+    if (isOffline()) {
+      showToast(t("my_delete_err_title"), t("err_offline"));
+      return;
+    }
+    document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = true));
+    try {
+      await deleteMyBook(book);
+    } catch (err) {
+      console.error("Delete my book error:", err?.code, err?.message, err);
+      document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = false));
+      showToast(t("my_delete_err_title"), err?.code === "permission-denied" ? t("my_delete_err_denied") : saveErrorText(err));
+      return;
+    }
+    confirmDeleteId = "";
+    books = books.filter((b) => String(b.id) !== String(bookId));
+    memberData.bookIds.delete(String(bookId));
+    renderBooks();
+    renderMyPage();
+    showToast(t("my_delete_done_title"), fillTemplate(t("my_delete_done_msg"), { title: book.title }));
+    return;
+  }
   const map = {
     "handed-over": { action: "mark-borrowed", recipientEmail: latestRequestFor(bookId)?.requesterContact || "" },
     "fell-through": { action: "mark-available" },
@@ -1034,6 +1103,17 @@ const I18N = {
     my_eyebrow: "My page",
     my_tab_notifications: "Notifications",
     my_tab_books: "My books",
+    card_my_book: "My book",
+    my_delete_btn: "Delete this book",
+    my_delete_confirm: "Delete “{title}” from the shelf? This can't be undone.",
+    my_delete_yes: "Yes, delete",
+    my_delete_cancel: "Cancel",
+    my_delete_when_available: "You can delete this book once it's back and Available.",
+    my_delete_done_title: "Book deleted",
+    my_delete_done_msg: "“{title}” is no longer on the shelf.",
+    my_delete_err_title: "Couldn't delete",
+    my_delete_err_denied: "Only the member who listed this book can delete it, and only while it's Available. If you just logged in, try again; otherwise log in again.",
+    card_manage_mine: "Manage in My page",
     my_loading: "Loading…",
     my_notif_empty: "No notifications yet. When someone requests one of your books, it shows up here.",
     my_notif_email_note: "Requests for your books and updates on books you asked for. Requests also arrive by email.",
@@ -1348,6 +1428,17 @@ const I18N = {
     my_eyebrow: "マイページ",
     my_tab_notifications: "お知らせ",
     my_tab_books: "登録した本",
+    card_my_book: "自分の本",
+    my_delete_btn: "この本を削除",
+    my_delete_confirm: "「{title}」を本棚から削除しますか？元に戻せません。",
+    my_delete_yes: "削除する",
+    my_delete_cancel: "キャンセル",
+    my_delete_when_available: "本が戻って「貸出可」になると削除できます。",
+    my_delete_done_title: "削除しました",
+    my_delete_done_msg: "「{title}」を本棚から削除しました。",
+    my_delete_err_title: "削除できませんでした",
+    my_delete_err_denied: "削除できるのは本を登録したメンバーだけで、「貸出可」のときのみです。もう一度お試しいただくか、再度ログインしてください。",
+    card_manage_mine: "マイページで管理",
     my_loading: "読み込み中…",
     my_notif_empty: "お知らせはまだありません。あなたの本にリクエストが届くと、ここに表示されます。",
     my_notif_email_note: "あなたの本へのリクエストと、リクエストした本の最新情報です。リクエストはメールでも届きます。",
@@ -2015,6 +2106,14 @@ async function copyBookLink(url) {
   showToast(t("share_card_copied_title"), t("share_card_copied_msg"));
 }
 
+function isMyBook(book) {
+  return Boolean(currentMember && book && memberData.bookIds.has(String(book.id)));
+}
+
+function myBookBadge() {
+  return `<span class="my-book-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>${escapeHtml(t("card_my_book"))}</span>`;
+}
+
 function renderBooks() {
   const listEl = document.getElementById("books-list");
   const emptyEl = document.getElementById("empty-state");
@@ -2082,7 +2181,12 @@ function renderBooks() {
         ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lock-icon" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`
         : "";
       const lockCls = locked ? " is-locked" : "";
-      const primaryAction = isAvailable
+      // A logged-in member's own books (or Pass Along books they hold): a
+      // "My book" badge, and My page instead of Request / Waitlist.
+      const isMine = isMyBook(book);
+      const primaryAction = isMine
+        ? `<button data-book-action="mine" data-book-id="${safeId}" class="book-btn-secondary cursor-pointer">${escapeHtml(t("card_manage_mine"))}</button>`
+        : isAvailable
         ? `<button data-book-action="request" data-book-id="${safeId}" class="book-btn-primary${lockCls} cursor-pointer"${lockAttrs}>${lockIcon}${escapeHtml(t("action_request"))}</button>`
         : `<button data-book-action="request" data-book-id="${safeId}" class="book-btn-secondary${lockCls} cursor-pointer"${lockAttrs}>${lockIcon}${escapeHtml(t("action_waitlist"))}</button>`;
 
@@ -2093,7 +2197,7 @@ function renderBooks() {
       const isShared = String(book.id) === sharedBookId && Date.now() < sharedHighlightUntil;
 
       return `
-        <article data-book-card="${safeId}" class="book-card${isShared ? " is-shared" : ""}">
+        <article data-book-card="${safeId}" class="book-card${isShared ? " is-shared" : ""}${isMine ? " is-mine" : ""}">
           <div class="flex items-start gap-4">
             <div class="book-cover ${coverClass} select-none" data-cover-key="${escapeHtml(coverKey)}" aria-hidden="true">
               <span class="text-[7px] uppercase tracking-wider opacity-75 line-clamp-1">${escapeHtml(t(isPassAlong ? "filter_pass" : "filter_lend"))}</span>
@@ -2101,7 +2205,7 @@ function renderBooks() {
               ${coverImg}
             </div>
             <div class="min-w-0 flex-1">
-              ${stampHtml}
+              ${stampHtml}${isMine ? myBookBadge() : ""}
               <h3 class="book-title mt-2">${escapeHtml(book.title)}</h3>
               <p class="text-xs text-sepia mt-1">${escapeHtml(t("card_by"))} ${escapeHtml(book.author)}</p>
               <p class="text-xs mt-2.5 text-ink"><span class="status-dot" style="background:${dotColor}"></span>${escapeHtml(statusText)}</p>
@@ -2131,6 +2235,10 @@ function openRequestModal(bookId) {
   if (!book) return;
   if (!currentMember) {
     requireLogin(book.status === "Available" ? "login_reason_request" : "login_reason_waitlist", () => openRequestModal(bookId));
+    return;
+  }
+  if (isMyBook(book)) {
+    openMyPage("books");
     return;
   }
 
@@ -3191,7 +3299,6 @@ window.submitInviteRequest = submitInviteRequest;
 window.copyIssuedId = copyIssuedId;
 window.useIssuedIdToAddBook = useIssuedIdToAddBook;
 window.loginWithIssuedId = loginWithIssuedId;
-window.closeLoginTicker = closeLoginTicker;
 window.onShelfAddClick = onShelfAddClick;
 window.submitNewBook = submitNewBook;
 window.openConfirmStatusModal = openConfirmStatusModal;
@@ -3218,6 +3325,7 @@ window.addEventListener("click", (e) => {
 });
 
 window.addEventListener("DOMContentLoaded", () => {
+  memberChecked = false;
   document.getElementById("share-add-another")?.addEventListener("click", hideSharePanel);
   document.getElementById("shelf-more-btn")?.addEventListener("click", showMoreBooks);
   // Refresh relative times ("5 minutes ago") once a minute.
@@ -3236,6 +3344,7 @@ window.addEventListener("DOMContentLoaded", () => {
     else if (btn.dataset.bookAction === "confirm") openConfirmStatusModal(btn.dataset.bookId);
     else if (btn.dataset.bookAction === "share") shareBookFromCard(btn.dataset.bookId);
     else if (btn.dataset.bookAction === "progress") openProgressModal(btn.dataset.bookId);
+    else if (btn.dataset.bookAction === "mine") openMyPage("books");
   });
   document.getElementById("my-page-modal")?.addEventListener("click", (e) => {
     const tabBtn = e.target.closest("[data-my-tab]");
@@ -3248,5 +3357,8 @@ window.addEventListener("DOMContentLoaded", () => {
   const yearEl = document.getElementById("footer-year");
   if (yearEl) yearEl.textContent = `© ${new Date().getFullYear()}`;
   setLanguage(currentLang);
-  initCloudSync();
+  initCloudSync().finally(() => {
+    memberChecked = true;
+    renderLoginTicker();
+  });
 });

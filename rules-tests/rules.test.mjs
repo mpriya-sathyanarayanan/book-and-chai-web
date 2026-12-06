@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, updateDoc, writeBatch, serverTimestamp, deleteField, collection, getDocs, query, where, Timestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, deleteField, collection, getDocs, query, where, Timestamp } from "firebase/firestore";
 import { describe, it, beforeAll, beforeEach, afterAll } from "vitest";
 
 const D = "artifacts/book-and-chai-japan/public/data";
@@ -257,5 +257,63 @@ describe("organizer's member account", () => {
     await assertSucceeds(login(o, "org", ORG));
     await assertSucceeds(getDocs(query(collection(o, D, "book_contacts"), where("ownerMemberId", "==", ORG.id))));
     await assertSucceeds(getDocs(query(collection(o, D, "requests"), where("ownerMemberId", "==", ORG.id))));
+  });
+});
+
+describe("members deleting their own books (My page)", () => {
+  const logEntry = (m, over = {}) => ({ bookId: "lend-1", title: "T", author: "A", tier: "lend", owner: m.name, ownerEmail: m.email, ownerMemberId: m.id, lastStatus: "Available", deletedVia: "My page", deletedBy: m.id, deletedAt: Date.now(), ...over });
+  const delBatch = (db, m, { log = true, contacts = true, events = ["e1", "e2", "e3"], entry = {}, logId = "lend-1_owner", bookId = "lend-1" } = {}) => {
+    const b = writeBatch(db);
+    if (log) b.set(doc(db, D, "deletions", logId), logEntry(m, { bookId, ...entry }));
+    events.forEach((id) => b.delete(ev(db, bookId, id)));
+    b.delete(doc(db, D, "books", bookId));
+    if (contacts) b.delete(doc(db, D, "book_contacts", bookId));
+    return b.commit();
+  };
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      for (const id of ["e1", "e2", "e3"]) await setDoc(ev(c.firestore(), "lend-1", id), { type: "listed", at: Timestamp.now() });
+    });
+  });
+  it("the owner deletes an Available book with its contacts, history and a log entry", async () => {
+    const p = as("p"); await login(p, "p", PRIYA);
+    await assertSucceeds(delBatch(p, PRIYA));
+    await env.withSecurityRulesDisabled(async (c) => {
+      const db = c.firestore();
+      if ((await getDoc(doc(db, D, "books", "lend-1"))).exists()) throw new Error("book still there");
+      if ((await getDocs(collection(db, D, "books", "lend-1", "events"))).size) throw new Error("history still there");
+      if (!(await getDoc(doc(db, D, "deletions", "lend-1_owner"))).exists()) throw new Error("no log entry");
+    });
+  });
+  it("needs the log entry and the contacts delete in the same batch", async () => {
+    const p = as("p"); await login(p, "p", PRIYA);
+    await assertFails(delBatch(p, PRIYA, { log: false }));
+    await assertFails(delBatch(p, PRIYA, { contacts: false }));
+    await assertFails(deleteDoc(doc(p, D, "books", "lend-1")));
+    await assertFails(deleteDoc(ev(p, "lend-1", "e1"))); // history only goes with the book
+    await assertFails(deleteDoc(doc(p, D, "book_contacts", "lend-1")));
+  });
+  it("the log entry must be true: right title, owner and via My page", async () => {
+    const p = as("p"); await login(p, "p", PRIYA);
+    await assertFails(delBatch(p, PRIYA, { entry: { title: "Something else" } }));
+    await assertFails(delBatch(p, PRIYA, { entry: { deletedVia: "Admin Dashboard" } }));
+    await assertFails(delBatch(p, PRIYA, { entry: { ownerEmail: VARUN.email } }));
+    await assertFails(delBatch(p, PRIYA, { logId: "123_lend-1" }));
+  });
+  it("other members, visitors and books that are out can't be deleted", async () => {
+    const v = as("v"); await login(v, "v", VARUN);
+    await assertFails(delBatch(v, VARUN));
+    await assertFails(delBatch(as("anon"), PRIYA));
+    // Varun holds pass-1 but it is Borrowed
+    await assertFails(delBatch(v, VARUN, { bookId: "pass-1", logId: "pass-1_owner", events: [], entry: { tier: "pass-along", lastStatus: "Borrowed" } }));
+    // Requested Lend book
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), D, "books", "lend-1"), { status: "Requested" }));
+    const p = as("p"); await login(p, "p", PRIYA);
+    await assertFails(delBatch(p, PRIYA));
+  });
+  it("members still can't read the log", async () => {
+    const p = as("p"); await login(p, "p", PRIYA);
+    await assertSucceeds(delBatch(p, PRIYA));
+    await assertFails(getDoc(doc(p, D, "deletions", "lend-1_owner")));
   });
 });

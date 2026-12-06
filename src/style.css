@@ -205,6 +205,10 @@ select.editorial-select {
   transition: transform .2s ease, box-shadow .3s ease, border-color .6s ease, background-color .6s ease;
 }
 .book-card:hover { transform: translateY(-3px); box-shadow: var(--bc-shadow); }
+/* A logged-in member's own book: a soft gold card with a "My book" badge */
+.book-card.is-mine { background: var(--bc-gold-tint); border-color: rgba(224, 165, 38, .45); }
+.my-book-badge { display: inline-flex; align-items: center; gap: .3rem; margin-left: .4rem; border-radius: 999px; padding: .3rem .65rem; font-size: .7rem; font-weight: 700; letter-spacing: .02em; color: var(--bc-gold-ink); background: rgba(224, 165, 38, .22); vertical-align: middle; }
+.my-book-badge svg { width: .8rem; height: .8rem; }
 /* The book someone opened from a shared link */
 #books-list article.is-shared { border-color: var(--bc-rust); background: #fffaf0; box-shadow: 0 0 0 3px rgba(180, 83, 47, .2); }
 .book-cover {
@@ -514,9 +518,17 @@ body.is-member .hero-add { background: var(--bc-green); color: #fff; border-colo
   .login-ticker-text { animation: none; padding-left: .75rem; white-space: normal; }
 }
 .login-ticker-btn { flex-shrink: 0; padding: .35rem .8rem; border-radius: 999px; background: var(--bc-gold); color: var(--bc-ink); font-weight: 700; font-size: .75rem; }
-.login-ticker-close { flex-shrink: 0; width: 1.8rem; height: 1.8rem; border-radius: 999px; color: rgba(255, 255, 255, .8); }
-.login-ticker-close:hover { color: #fff; background: rgba(255, 255, 255, .12); }
 body:not(.is-member) #toast-container { bottom: 3.5rem; }
 body:not(.is-member) .site-footer, body:not(.is-member) footer { padding-bottom: 3.5rem; }
 .shelf-add { display: inline-flex; align-items: center; gap: .4rem; }
 .shelf-add .lock-icon { width: .9rem; height: .9rem; }
+
+/* My page: delete one of my books */
+.my-delete-row { margin-top: .85rem; padding-top: .7rem; border-top: 1px dashed var(--bc-line); }
+.my-btn-delete { display: inline-flex; align-items: center; gap: .35rem; font-size: .75rem; font-weight: 600; color: var(--bc-rust); }
+.my-btn-delete svg { width: .9rem; height: .9rem; }
+.my-btn-delete:hover { text-decoration: underline; }
+.my-delete-confirm { background: var(--bc-rust-tint); border: 1px solid rgba(180, 83, 47, .25); border-radius: 12px; padding: .7rem .8rem; }
+.my-btn-danger { padding: .45rem .9rem; border-radius: 999px; background: var(--bc-rust); color: #fff; font-size: .75rem; font-weight: 700; }
+.my-btn-danger:hover { background: #9a4526; }
+.my-btn-danger:disabled, .my-btn-delete:disabled { opacity: .6; }
