@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { collectionsWritten, fake, fill, isHidden, loadSite, PRIYA, setOffline, submit, text, writesTo } from "./site";
+import { collectionsWritten, fake, fill, isHidden, loadSite, PRIYA, savedWrites, setOffline, submit, text, writesTo } from "./site";
 
 const FORM = "#add-book-form";
 const validBook = {
@@ -16,11 +16,11 @@ const validBook = {
 describe("Add Book form (submitNewBook)", () => {
   beforeEach(loadSite);
 
-  it("saves only the book: it never creates a member, ID or email reservation", async () => {
+  it("saves only the book and its private owner record: no member, ID or email reservation", async () => {
     fill(validBook);
     await submit("submitNewBook", FORM);
 
-    expect(collectionsWritten()).toEqual(["books"]);
+    expect(collectionsWritten()).toEqual(["book_contacts", "books"]);
     expect(writesTo("members")).toHaveLength(0);
     expect(writesTo("member_directory")).toHaveLength(0);
     expect(writesTo("member_emails")).toHaveLength(0);
@@ -28,7 +28,7 @@ describe("Add Book form (submitNewBook)", () => {
     expect(fake.emails).toHaveLength(0);
   });
 
-  it("stores the book as Available, owned by the member, with no borrower email", async () => {
+  it("stores the book as Available with the owner's display name only", async () => {
     fill(validBook);
     await submit("submitNewBook", FORM);
 
@@ -39,10 +39,32 @@ describe("Add Book form (submitNewBook)", () => {
       author: "James Clear",
       tier: "pass-along",
       status: "Available",
-      ownerMemberId: PRIYA.id,
-      ownerEmail: PRIYA.email,
-      borrowerEmail: "",
+      owner: PRIYA.name,
       lastEvent: "listed"
+    });
+    expect(Object.keys(w.data)).not.toContain("ownerEmail");
+    expect(Object.keys(w.data)).not.toContain("ownerMemberId");
+    expect(Object.keys(w.data)).not.toContain("borrowerEmail");
+    expect(JSON.stringify(w.data)).not.toContain(PRIYA.email);
+  });
+
+  it("keeps the owner's email and Member ID in the private book_contacts record", async () => {
+    fill(validBook);
+    await submit("submitNewBook", FORM);
+
+    const bookId = writesTo("books")[0].path.split("/").pop();
+    const [c] = writesTo("book_contacts");
+    expect(c.path.split("/").pop()).toBe(bookId);
+    expect(c.data).toMatchObject({ ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email });
+  });
+
+  it("records a verified member session before saving", async () => {
+    fill(validBook);
+    await submit("submitNewBook", FORM);
+
+    expect(writesTo("member_sessions")[0]).toMatchObject({
+      path: expect.stringContaining("member_sessions/anon-test"),
+      data: { memberId: PRIYA.id, email: PRIYA.email }
     });
   });
 
@@ -59,7 +81,7 @@ describe("Add Book form (submitNewBook)", () => {
     fill({ ...validBook, "new-member-id": "BC-NOPE-999" });
     await submit("submitNewBook", FORM);
 
-    expect(fake.writes).toHaveLength(0);
+    expect(savedWrites()).toHaveLength(0);
     expect(text("add-id-error-text")).toMatch(/Member not found/);
     expect(document.querySelector('#add-id-error [data-i18n="inline_join_link"]')?.classList.contains("hidden")).toBe(false);
   });
@@ -68,7 +90,7 @@ describe("Add Book form (submitNewBook)", () => {
     fill({ ...validBook, "new-owner-email": "someone-else@example.com" });
     await submit("submitNewBook", FORM);
 
-    expect(fake.writes).toHaveLength(0);
+    expect(savedWrites()).toHaveLength(0);
     expect(text("add-id-error-text")).toMatch(/does not match/);
   });
 
@@ -76,7 +98,7 @@ describe("Add Book form (submitNewBook)", () => {
     fill({ ...validBook, "new-member-id": "PRIYA" });
     await submit("submitNewBook", FORM);
 
-    expect(fake.writes).toHaveLength(0);
+    expect(savedWrites()).toHaveLength(0);
     expect(text("add-id-error-text")).toMatch(/Member not found/);
   });
 
@@ -86,6 +108,7 @@ describe("Add Book form (submitNewBook)", () => {
     await submit("submitNewBook", FORM);
 
     expect(writesTo("books")).toHaveLength(0);
+    expect(writesTo("book_contacts")).toHaveLength(0);
     expect(isHidden("add-id-error")).toBe(false);
     expect(isHidden("add-shared-box")).toBe(true);
   });
@@ -95,7 +118,7 @@ describe("Add Book form (submitNewBook)", () => {
     setOffline();
     await submit("submitNewBook", FORM);
 
-    expect(fake.writes).toHaveLength(0);
+    expect(savedWrites()).toHaveLength(0);
     expect(text("add-id-error-text")).toMatch(/offline/);
   });
 });

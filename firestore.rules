@@ -49,9 +49,38 @@ service cloud.firestore {
         && (!('lastEvent' in newData) || newData.lastEvent in allowed);
     }
 
-    // Books are public, so they must never carry a borrower's email.
-    function noBorrowerEmail(data) {
-      return !('borrowerEmail' in data) || data.borrowerEmail == '';
+    // ---------- verified member sessions ----------
+    // A visitor proves who they are by entering their Member ID and email; the
+    // site then writes member_sessions/{their sign-in uid}. Everything below that
+    // needs a member (listing, requesting, changing a book, reading an owner's
+    // contact) checks this session instead of trusting fields on the book.
+    function sessionPath() {
+      return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/member_sessions/$(request.auth.uid);
+    }
+    function contactsPath(bookId) {
+      return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/book_contacts/$(bookId);
+    }
+    function bookPath(bookId) {
+      return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/books/$(bookId);
+    }
+    function hasSession() {
+      return request.auth != null && exists(sessionPath())
+        && isMember(get(sessionPath()).data.memberId);
+    }
+    function sessionMember() {
+      return get(sessionPath()).data.memberId;
+    }
+    function sessionEmail() {
+      return get(sessionPath()).data.email;
+    }
+
+    // Lend books: only the owner (from the private book_contacts record) may
+    // change the status, except that any member may request an Available book.
+    function lendMoveAllowed(bookId) {
+      return resource.data.tier == 'pass-along'
+        || request.resource.data.status == resource.data.status
+        || (resource.data.status == 'Available' && request.resource.data.status == 'Requested')
+        || get(contactsPath(bookId)).data.ownerMemberId == sessionMember();
     }
 
     // ---------- member counter ----------
@@ -74,43 +103,89 @@ service cloud.firestore {
     }
 
     // ---------- books ----------
+    // Public shelf. Books carry the owner's display name only: the owner's
+    // email and Member ID live in book_contacts, and borrower emails only in the
+    // admin-only confirmations.
     match /artifacts/book-and-chai-japan/public/data/books/{bookId} {
       allow read: if true;
 
-      // Only a real member can list a book, and it must start as Available.
-      allow create: if isSignedIn()
+      // A verified member lists a book (Available) together with its private
+      // book_contacts record naming them, in one batch.
+      allow create: if hasSession()
         && request.resource.data.keys().hasOnly([
-             'id', 'title', 'author', 'tier', 'genre', 'city', 'owner', 'ownerEmail',
-             'ownerMemberId', 'borrowerEmail', 'status', 'coverBg', 'note', 'createdAt',
-             'lastEvent', 'lastEventAt'])
+             'id', 'title', 'author', 'tier', 'genre', 'city', 'owner', 'status', 'coverBg',
+             'note', 'createdAt', 'lastEvent', 'lastEventAt'])
         && validActivity(request.resource.data, {}, ['listed'])
         && request.resource.data.status == 'Available'
         && request.resource.data.tier in ['pass-along', 'lend']
         && str(request.resource.data.title, 200)
         && str(request.resource.data.author, 200)
         && str(request.resource.data.note, 1000)
-        && noBorrowerEmail(request.resource.data)
-        && isMember(request.resource.data.ownerMemberId);
+        && str(request.resource.data.owner, 100)
+        && getAfter(contactsPath(bookId)).data.ownerMemberId == sessionMember();
 
-      // Visitors may only change status/ownership fields, only along real
-      // status moves. The owner can change only on a Pass Along handover
-      // (marking it Available again), and the new owner must be a real member.
-      allow update: if isAdmin() || (isSignedIn()
+      // Verified members may only change the status (along real moves), the
+      // activity stamp and, on a Pass Along handover, the holder's display
+      // name. Lend books can only be moved by their owner (see lendMoveAllowed).
+      allow update: if isAdmin() || (hasSession()
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['status', 'owner', 'ownerEmail', 'ownerMemberId', 'borrowerEmail',
-                       'lastEvent', 'lastEventAt'])
+             .hasOnly(['status', 'owner', 'lastEvent', 'lastEventAt'])
         && validActivity(request.resource.data, resource.data,
                          ['listed', 'requested', 'waitlisted', 'borrowed', 'available'])
         && validStatus(request.resource.data.status)
         && validMove(resource.data.status, request.resource.data.status)
-        && noBorrowerEmail(request.resource.data)
-        && (!request.resource.data.diff(resource.data).affectedKeys()
-               .hasAny(['owner', 'ownerEmail', 'ownerMemberId'])
+        && lendMoveAllowed(bookId)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner'])
             || (resource.data.tier == 'pass-along'
                 && request.resource.data.status == 'Available'
-                && isMember(request.resource.data.ownerMemberId))));
+                && str(request.resource.data.owner, 100)
+                && getAfter(contactsPath(bookId)).data.ownerMemberId == sessionMember())));
 
       allow delete: if isAdmin();
+    }
+
+    // ---------- book contacts (private) ----------
+    // The owner's (or Pass Along holder's) email and Member ID for each book.
+    // Anonymous visitors can't read it. A verified member can read one book's
+    // record at a time, so the site can email the owner about a request.
+    match /artifacts/book-and-chai-japan/public/data/book_contacts/{bookId} {
+      allow get: if isAdmin() || hasSession();
+      allow list: if isAdmin();
+
+      // Only in the same batch that lists the book, and only naming yourself.
+      allow create: if isAdmin() || (hasSession()
+        && request.resource.data.keys().hasOnly(['ownerMemberId', 'ownerEmail', 'updatedAt'])
+        && request.resource.data.ownerMemberId == sessionMember()
+        && request.resource.data.ownerEmail == sessionEmail()
+        && !exists(bookPath(bookId))
+        && existsAfter(bookPath(bookId)));
+
+      // Pass Along handover: the member who marks the book Available again
+      // (in the same batch) becomes its holder.
+      allow update: if isAdmin() || (hasSession()
+        && request.resource.data.keys().hasOnly(['ownerMemberId', 'ownerEmail', 'updatedAt'])
+        && request.resource.data.ownerMemberId == sessionMember()
+        && request.resource.data.ownerEmail == sessionEmail()
+        && get(bookPath(bookId)).data.tier == 'pass-along'
+        && get(bookPath(bookId)).data.status != 'Available'
+        && getAfter(bookPath(bookId)).data.status == 'Available');
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- member sessions ----------
+    // Written when a visitor enters a matching Member ID and email (and later by
+    // the member login screen). Keyed by the sign-in uid, readable only by that
+    // visitor and the admin.
+    match /artifacts/book-and-chai-japan/public/data/member_sessions/{uid} {
+      allow get: if isAdmin() || (request.auth != null && request.auth.uid == uid);
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['memberId', 'email', 'verifiedAt'])
+        && request.resource.data.verifiedAt == request.time
+        && isMember(request.resource.data.memberId)
+        && emailMatches(request.resource.data.memberId, request.resource.data.email);
+      allow delete: if isAdmin() || (request.auth != null && request.auth.uid == uid);
+      allow list: if isAdmin();
     }
 
     // ---------- members (private, admin-only reads) ----------
