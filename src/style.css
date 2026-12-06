@@ -518,8 +518,6 @@ body.is-member .hero-add { background: var(--bc-green); color: #fff; border-colo
           mask-image: linear-gradient(90deg, transparent 0, #000 .75rem, #000 calc(100% - .75rem), transparent 100%); }
 .login-ticker-move { display: inline-flex; animation: login-ticker 20s linear infinite; }
 .login-ticker-text { flex-shrink: 0; padding-right: 3rem; }
-.login-ticker-link { color: var(--bc-gold); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
-.login-ticker-link:hover { color: #fff; }
 @keyframes login-ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 /* Wider screens: the whole message fits, so it stays still, centred with the button. */
 @media (min-width: 640px) {
