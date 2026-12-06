@@ -4,11 +4,13 @@ import { vi } from "vitest";
 
 export type Write = { op: "set" | "update"; path: string; data: Record<string, unknown> };
 
-type Listener = { path: string; cb: (snap: unknown) => void };
+type Filter = { field: string; op: string; value: unknown };
+type Listener = { path: string; filters: Filter[]; cb: (snap: unknown) => void };
 
 export const fake = {
   store: new Map<string, Record<string, unknown>>(),
   writes: [] as Write[],
+  deletes: [] as string[],
   listeners: [] as Listener[],
   /** Return an error to make a write fail, e.g. (op, path) => path.includes("/books/") ? err : null */
   failWrite: null as null | ((op: string, path: string) => unknown),
@@ -19,12 +21,16 @@ export const fake = {
 const DATA = "artifacts/book-and-chai-japan/public/data";
 export const pathOf = (collection: string, id: string) => `${DATA}/${collection}/${id}`;
 
-/** Collection name of a write path: ".../data/books/123" -> "books" */
-export const collectionOf = (path: string) => path.slice(DATA.length + 1).split("/")[0];
+/** Collection name of a write path: ".../data/books/123" -> "books", ".../books/123/events/e1" -> "events" */
+export const collectionOf = (path: string) => {
+  const segs = path.slice(DATA.length + 1).split("/");
+  return segs[segs.length - 2];
+};
 
 export function resetFake(seed: Record<string, Record<string, unknown>> = {}) {
   fake.store = new Map(Object.entries(seed).map(([k, v]) => [k, structuredClone(v)]));
   fake.writes = [];
+  fake.deletes = [];
   fake.failWrite = null;
   fake.emails = [];
   fake.fetches = [];
@@ -37,18 +43,20 @@ export function putDoc(path: string, data: Record<string, unknown>) {
   notifyAll();
 }
 
-function childrenOf(colPath: string) {
+function childrenOf(colPath: string, filters: Filter[] = []) {
   const out: { id: string; data: Record<string, unknown> }[] = [];
   for (const [path, data] of fake.store) {
     const rest = path.startsWith(colPath + "/") ? path.slice(colPath.length + 1) : null;
-    if (rest && !rest.includes("/")) out.push({ id: rest, data });
+    if (!rest || rest.includes("/")) continue;
+    if (!filters.every((f) => f.op === "==" && data[f.field] === f.value)) continue;
+    out.push({ id: rest, data });
   }
   return out;
 }
 
 function notifyAll() {
   for (const l of fake.listeners) {
-    const docs = childrenOf(l.path);
+    const docs = childrenOf(l.path, l.filters);
     l.cb({ forEach: (fn: (d: unknown) => void) => docs.forEach((d) => fn({ id: d.id, data: () => structuredClone(d.data) })) });
   }
 }
@@ -74,7 +82,7 @@ function write(op: "set" | "update", path: string, data: Record<string, unknown>
   fake.writes.push({ op, path, data: structuredClone(data) });
 }
 
-type Ref = { path: string; id: string };
+type Ref = { path: string; id: string; filters?: Filter[] };
 
 export const firestoreModule = {
   getFirestore: () => ({ fake: true }),
@@ -84,8 +92,15 @@ export const firestoreModule = {
     const data = fake.store.get(ref.path);
     return { id: ref.id, exists: () => Boolean(data), data: () => (data ? structuredClone(data) : undefined) };
   },
+  query: (ref: Ref, ...filters: Filter[]): Ref => ({ ...ref, filters: [...(ref.filters || []), ...filters] }),
+  where: (field: string, op: string, value: unknown): Filter => ({ field, op, value }),
+  deleteDoc: async (ref: Ref) => {
+    fake.store.delete(ref.path);
+    fake.deletes.push(ref.path);
+    notifyAll();
+  },
   getDocs: async (ref: Ref) => {
-    const docs = childrenOf(ref.path);
+    const docs = childrenOf(ref.path, ref.filters);
     return { forEach: (fn: (d: unknown) => void) => docs.forEach((d) => fn({ id: d.id, data: () => d.data })) };
   },
   setDoc: async (ref: Ref, data: Record<string, unknown>, opts?: { merge?: boolean }) => {
@@ -135,9 +150,9 @@ export const firestoreModule = {
   deleteField: () => ({ __deleteField: true }),
   serverTimestamp: () => ({ __serverTimestamp: true }),
   onSnapshot: (ref: Ref, cb: (snap: unknown) => void) => {
-    const l = { path: ref.path, cb };
+    const l = { path: ref.path, filters: ref.filters || [], cb };
     fake.listeners.push(l);
-    const docs = childrenOf(ref.path);
+    const docs = childrenOf(ref.path, l.filters);
     cb({ forEach: (fn: (d: unknown) => void) => docs.forEach((d) => fn({ id: d.id, data: () => structuredClone(d.data) })) });
     return () => {
       fake.listeners = fake.listeners.filter((x) => x !== l);

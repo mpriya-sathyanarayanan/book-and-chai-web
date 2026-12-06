@@ -18,8 +18,11 @@ describe("Confirm Status form (submitConfirmStatus)", () => {
     fill(as(PRIYA, "lend-1", "mark-borrowed", "reader@example.com"));
     await submit("submitConfirmStatus", FORM);
 
-    expect(collectionsWritten()).toEqual(["books", "confirmations"]);
+    expect(collectionsWritten()).toEqual(["books", "confirmations", "events"]);
     expect(writesTo("books")[0].data).toMatchObject({ status: "Borrowed", lastEvent: "borrowed" });
+    expect(writesTo("events")[0]).toMatchObject({ path: expect.stringContaining("/books/lend-1/events/"), data: { type: "handed_over" } });
+    // The owner sees it on My page.
+    expect(writesTo("confirmations")[0].data).toMatchObject({ ownerMemberId: PRIYA.id });
     expect(Object.keys(writesTo("books")[0].data)).not.toContain("borrowerEmail");
   });
 
@@ -74,7 +77,10 @@ describe("Confirm Status form (submitConfirmStatus)", () => {
     await submit("submitConfirmStatus", FORM);
 
     expect(writesTo("books")).toHaveLength(0);
-    expect(writesTo("confirmations")[0].data).toMatchObject({ actionType: "checkin_flag", followUpRequired: true });
+    expect(writesTo("confirmations")[0].data).toMatchObject({ actionType: "checkin_flag", followUpRequired: true, ownerMemberId: PRIYA.id });
+    // The check-in shows on the book's progress, under the same id as the confirmation.
+    const confId = writesTo("confirmations")[0].path.split("/").pop();
+    expect(writesTo("events")[0]).toMatchObject({ path: expect.stringContaining(`/books/lend-1/events/${confId}`), data: { type: "checkin" } });
   });
 
   it("refuses an unknown member", async () => {

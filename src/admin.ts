@@ -209,6 +209,30 @@ import { emailKey } from "./emailKey";
       if (moved) showToast(`Housekeeping: moved owner details of ${moved} book${moved > 1 ? "s" : ""} off the public shelf.`);
     }
 
+    // Members see requests and status updates for their books on My page, found
+    // by the owner's Member ID on each record. Records saved before My page
+    // existed don't have it: once per visit, copy it from the private
+    // book_contacts record (the book's current owner).
+    let ownerIdsBackfilled = { requests: false, confirmations: false };
+    const loadedCols = new Set();
+    async function backfillOwnerIds(colName) {
+      if (ownerIdsBackfilled[colName] || !loadedCols.has(colName) || !loadedCols.has("book_contacts")) return;
+      ownerIdsBackfilled[colName] = true;
+      const ownerOf = new Map(store.bookContacts.map((c) => [String(c.id), c.ownerMemberId]));
+      let added = 0;
+      for (const row of store[colName]) {
+        const ownerId = ownerOf.get(String(row.bookId));
+        if (row.ownerMemberId || !ownerId) continue;
+        try {
+          await updateDoc(doc(db, "artifacts", APP_ID, "public", "data", colName, row.id), { ownerMemberId: ownerId });
+          added++;
+        } catch (err) {
+          console.error(`Owner ID backfill error for ${colName}/${row.id}`, err);
+        }
+      }
+      if (added) showToast(`Housekeeping: linked ${added} older ${colName === "requests" ? "request" : "status update"}${added > 1 ? "s" : ""} to their book owners for My page.`);
+    }
+
     // The Books tab shows each public book with its private owner details.
     function mergeBookContacts() {
       const byId = new Map(store.bookContacts.map((c) => [String(c.id), c]));
@@ -275,7 +299,12 @@ import { emailKey } from "./emailKey";
             } else {
               store[colName] = rows;
             }
+            loadedCols.add(colName);
             if (colName === "members") backfillMemberEmails(rows);
+            if (colName === "requests" || colName === "confirmations" || colName === "book_contacts") {
+              backfillOwnerIds("requests");
+              backfillOwnerIds("confirmations");
+            }
             updateKPIs();
             renderTable();
           },
@@ -742,6 +771,13 @@ import { emailKey } from "./emailKey";
         await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "book_contacts", bookId));
       } catch (err) {
         console.error("book_contacts delete error for", bookId, err);
+      }
+      // The book's progress history (books/{id}/events).
+      try {
+        const events = await getDocs(collection(db, "artifacts", APP_ID, "public", "data", "books", bookId, "events"));
+        await Promise.all(events.docs.map((d) => deleteDoc(d.ref)));
+      } catch (err) {
+        console.error("Book history delete error for", bookId, err);
       }
     }
 

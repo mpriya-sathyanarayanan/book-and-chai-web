@@ -436,3 +436,39 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .ct
 .link-quiet, .book-btn-link { text-decoration: none !important; }
 .link-quiet:hover, .book-btn-link:hover { text-decoration: underline !important; text-decoration-color: var(--bc-gold) !important; text-decoration-thickness: 2px !important; text-underline-offset: 4px; }
 .book-btn-link:hover { color: var(--bc-green); }
+
+/* ---------- Member login, My page and book progress ---------- */
+.member-btn { display: inline-flex; align-items: center; gap: .45rem; height: 2.4rem; padding: 0 .85rem; border-radius: 999px; border: 1px solid var(--bc-line); background: #fff; color: var(--bc-ink); font-size: .8rem; font-weight: 600; }
+.member-btn:hover { border-color: var(--bc-ink); }
+.member-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 1.15rem; height: 1.15rem; padding: 0 .3rem; border-radius: 999px; background: var(--bc-rust); color: #fff; font-size: .68rem; font-weight: 700; line-height: 1; }
+.member-badge.hidden { display: none; }
+.book-actions { flex-wrap: wrap; }
+
+.my-tabs { display: flex; flex-wrap: wrap; gap: .4rem; border-bottom: 1px solid var(--bc-line); }
+.my-tabs button { display: inline-flex; align-items: center; gap: .4rem; padding: .55rem .85rem; margin-bottom: -1px; font-size: .8rem; font-weight: 600; color: var(--bc-muted); border-bottom: 2px solid transparent; }
+.my-tabs button:hover { color: var(--bc-ink); }
+.my-tabs button.is-active { color: var(--bc-ink); border-bottom-color: var(--bc-gold); }
+.my-card { background: #fff; border: 1px solid var(--bc-line); border-radius: 12px; padding: 1rem 1.1rem; margin-bottom: .75rem; }
+.my-card .book-actions { margin-top: .75rem; padding-top: .75rem; justify-content: flex-start; }
+.my-empty { padding: 1.5rem 0; text-align: center; font-size: .85rem; color: var(--bc-muted); }
+.my-notifs { display: flex; flex-direction: column; gap: .5rem; }
+.my-notifs li { background: #fff; border: 1px solid var(--bc-line); border-radius: 12px; padding: .75rem 1rem; }
+.my-notifs li.is-new { border-color: var(--bc-gold); background: var(--bc-gold-tint); }
+.my-new { flex-shrink: 0; padding: .15rem .5rem; border-radius: 999px; background: var(--bc-gold); color: var(--bc-ink); font-size: .65rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+
+/* Timeline: listed → requested → handed over → returned / passed along */
+.progress-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem; counter-reset: step; }
+.progress-steps li { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: .3rem; font-size: .7rem; color: var(--bc-muted); }
+.progress-steps li::before { content: ""; position: absolute; top: .45rem; left: -50%; width: 100%; height: 2px; background: var(--bc-line); z-index: 0; }
+.progress-steps li:first-child::before { display: none; }
+.progress-steps li.is-done::before, .progress-steps li.is-current::before { background: var(--bc-green); }
+.step-dot { position: relative; z-index: 1; width: .95rem; height: .95rem; border-radius: 999px; border: 2px solid var(--bc-line); background: #fff; }
+.progress-steps li.is-done .step-dot { background: var(--bc-green); border-color: var(--bc-green); }
+.progress-steps li.is-current .step-dot { background: var(--bc-gold); border-color: var(--bc-green); box-shadow: 0 0 0 3px var(--bc-gold-tint); }
+.progress-steps li.is-done .step-label, .progress-steps li.is-current .step-label { color: var(--bc-ink); font-weight: 600; }
+.step-time { font-size: .65rem; color: var(--bc-muted); }
+.progress-history { display: flex; flex-direction: column; gap: .35rem; font-size: .75rem; color: var(--bc-ink); }
+.progress-history li { display: flex; justify-content: space-between; gap: .75rem; padding-bottom: .35rem; border-bottom: 1px dashed var(--bc-line); }
+/* Phones: Log in / My page lives in the menu, whose button shows the badge. */
+@media (max-width: 639px) { .member-btn { display: none; } }
+@media (min-width: 640px) { .menu-badge { display: none !important; } }

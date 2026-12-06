@@ -39,9 +39,15 @@
           <button id="lang-btn-en" onclick="setLanguage('en')" class="cursor-pointer">EN</button>
           <button id="lang-btn-ja" onclick="setLanguage('ja')" class="cursor-pointer">日本語</button>
         </div>
+        <button id="member-nav-btn" type="button" onclick="onMemberNavClick()" class="member-btn cursor-pointer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+          <span id="member-nav-label" class="hidden sm:inline">Log in</span>
+          <span id="member-nav-badge" class="member-badge hidden">0</span>
+        </button>
         <button id="nav-menu-btn" onclick="toggleNavMenu()" aria-label="Toggle Menu" class="menu-btn cursor-pointer">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="w-4 h-4" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
           <span class="hidden sm:inline" data-i18n="nav_menu">Menu</span>
+          <span id="menu-nav-badge" class="member-badge menu-badge hidden">0</span>
         </button>
       </div>
 
@@ -55,6 +61,11 @@
         <a href="#faq" onclick="closeNavMenu()" data-i18n="nav_faq" class="drawer-link">FAQ</a>
         <button onclick="openModal('contact-modal')" data-i18n="nav_contact" class="drawer-link cursor-pointer">Contact</button>
         <div class="my-1.5 border-t border-hairline"></div>
+        <button type="button" onclick="onMemberNavClick()" class="drawer-link cursor-pointer flex items-center justify-between">
+          <span id="drawer-member-label">Log in</span>
+          <span id="drawer-member-badge" class="member-badge hidden">0</span>
+        </button>
+        <button id="drawer-logout-btn" type="button" onclick="logoutMember()" data-i18n="nav_logout" class="drawer-link hidden cursor-pointer">Log out</button>
         <button onclick="openModal('invite-modal')" data-i18n="nav_invite" class="drawer-link font-semibold !text-forest cursor-pointer">Join Circle →</button>
       </div>
     </div>
@@ -78,6 +89,8 @@
         </div>
         <p class="mt-4 text-sm text-sepia">
           <span data-i18n="hero_member_q">Already a member?</span>
+          <button type="button" onclick="onMemberNavClick()" data-i18n="nav_login" class="text-link cursor-pointer">Log in</button>
+          <span aria-hidden="true">·</span>
           <button type="button" onclick="openModal('add-book-modal')" data-i18n="hero_cta_add" class="text-link cursor-pointer">Add a book →</button>
         </p>
 
@@ -674,6 +687,73 @@
           Verify & Update Status
         </button>
       </form>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- MEMBER LOGIN                               -->
+  <!-- ========================================== -->
+  <div id="login-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/45 p-4 overflow-y-auto">
+    <div class="bg-cream rounded-sm max-w-md w-full p-6 sm:p-7 border border-hairline shadow-xl relative my-8">
+      <button onclick="closeModal('login-modal')" class="absolute top-4 right-4 text-sepia hover:text-ink text-sm cursor-pointer" aria-label="Close">✕</button>
+      <p data-i18n="login_eyebrow" class="text-[11px] uppercase tracking-widest text-terracotta">Members</p>
+      <h3 data-i18n="login_title" class="font-editorial text-2xl text-ink mt-1">Log in to My page</h3>
+      <p data-i18n="login_sub" class="text-xs text-sepia mt-1 leading-relaxed">Use your Member ID and the email you joined with.</p>
+
+      <form id="login-form" onsubmit="submitLogin(event)" class="mt-5 space-y-3.5">
+        <div>
+          <label for="login-member-id" data-i18n="add_label_id" class="block text-xs font-medium text-ink mb-1">Member Invite ID *</label>
+          <input type="text" id="login-member-id" required autocomplete="username" data-i18n-placeholder="add_ph_id" placeholder="BC-XXXX-000" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs uppercase text-ink focus:outline-none focus:border-ink" />
+        </div>
+        <div>
+          <label for="login-email" data-i18n="add_label_email" class="block text-xs font-medium text-ink mb-1">Registered Email ID *</label>
+          <input type="email" id="login-email" required autocomplete="email" data-i18n-placeholder="add_ph_email" placeholder="you@example.com" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
+        </div>
+        <div id="login-error" class="hidden text-[11px] text-terracotta leading-relaxed" role="alert">
+          <span id="login-error-text"></span>
+          <button type="button" onclick="closeModal('login-modal'); openModal('invite-modal')" data-i18n="inline_join_link" class="link-quiet ml-1 font-semibold text-terracotta hover:text-ink cursor-pointer">Join Circle →</button>
+        </div>
+        <button type="submit" data-i18n="login_btn" class="w-full py-2.5 rounded-sm bg-ink text-cream text-xs font-medium hover:bg-ink/90 transition-colors cursor-pointer">Log in</button>
+        <p class="text-[11px] text-sepia">
+          <span data-i18n="login_not_member">Not a member yet?</span>
+          <button type="button" onclick="closeModal('login-modal'); openModal('invite-modal')" data-i18n="inline_join_link" class="link-quiet font-semibold text-terracotta cursor-pointer">Join Circle →</button>
+        </p>
+        <p data-i18n="login_shared_hint" class="text-[11px] text-sepia">On a shared computer, log out when you're done.</p>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- MY PAGE                                    -->
+  <!-- ========================================== -->
+  <div id="my-page-modal" class="fixed inset-0 z-50 hidden items-start justify-center bg-black/45 p-4 overflow-y-auto">
+    <div class="bg-cream rounded-sm max-w-2xl w-full p-6 sm:p-7 border border-hairline shadow-xl relative my-8">
+      <button onclick="closeModal('my-page-modal')" class="absolute top-4 right-4 text-sepia hover:text-ink text-sm cursor-pointer" aria-label="Close">✕</button>
+      <p data-i18n="my_eyebrow" class="text-[11px] uppercase tracking-widest text-terracotta">My page</p>
+      <h3 id="my-name" class="font-editorial text-2xl text-ink mt-1"></h3>
+      <p class="text-xs text-sepia mt-1">
+        <span data-i18n="my_member_id">Member ID</span>: <span id="my-id" class="text-ink"></span>
+        · <button type="button" onclick="logoutMember()" data-i18n="nav_logout" class="link-quiet font-medium text-terracotta cursor-pointer">Log out</button>
+      </p>
+      <div class="my-tabs mt-5" role="tablist">
+        <button type="button" role="tab" data-my-tab="notifications" class="cursor-pointer"><span data-i18n="my_tab_notifications">Notifications</span> <span id="my-notif-count" class="member-badge hidden">0</span></button>
+        <button type="button" role="tab" data-my-tab="books" data-i18n="my_tab_books" class="cursor-pointer">My books</button>
+        <button type="button" role="tab" data-my-tab="borrowing" data-i18n="my_tab_borrowing" class="cursor-pointer">Requested &amp; borrowed</button>
+      </div>
+      <div id="my-panel" class="mt-4" role="tabpanel"></div>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- BOOK PROGRESS                              -->
+  <!-- ========================================== -->
+  <div id="progress-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/45 p-4 overflow-y-auto">
+    <div class="bg-cream rounded-sm max-w-md w-full p-6 sm:p-7 border border-hairline shadow-xl relative my-8">
+      <button onclick="closeModal('progress-modal')" class="absolute top-4 right-4 text-sepia hover:text-ink text-sm cursor-pointer" aria-label="Close">✕</button>
+      <p data-i18n="progress_title" class="text-[11px] uppercase tracking-widest text-terracotta">Book progress</p>
+      <h3 id="progress-modal-title" class="font-editorial text-2xl text-ink mt-1"></h3>
+      <p id="progress-modal-meta" class="text-xs text-sepia mt-1"></p>
+      <div id="progress-body" class="mt-5"></div>
     </div>
   </div>
 
