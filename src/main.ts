@@ -2599,7 +2599,16 @@ async function submitBookRequest(event) {
         {
           to_name: book.owner,
           to_email: ownerEmail,
-          email_intro: `${memberName} (${requesterMemberId}) just requested your book "${book.title}" on Book & Chai!`,
+          email_intro: wasAvailable
+            ? `${memberName} (${requesterMemberId}) just requested your book "${book.title}" on Book & Chai!`
+            : `${memberName} (${requesterMemberId}) joined the waitlist for your book "${book.title}" on Book & Chai.`,
+          ...mailExtras({
+            subject: wasAvailable ? `New request for "${book.title}"` : `Waitlist: ${memberName} is waiting for "${book.title}"`,
+            rows: [["Book", book.title], ["Requested by", `${memberName} (${requesterMemberId}) · ${contact}`], ["Handoff", handoff], ["Station / City", station]],
+            footer: wasAvailable
+              ? `Reply to this email to arrange the handoff with ${memberName}. It's also on your My page, where you can mark it as handed over.`
+              : `${memberName} will be emailed when the book is available again. You can see your waitlist on My page.`
+          }),
           book_title: book.title,
           owner_name: book.owner,
           owner_email: ownerEmail,
@@ -2625,7 +2634,16 @@ async function submitBookRequest(event) {
           {
             to_name: memberName,
             to_email: contact,
-            email_intro: `Your request for "${book.title}" has been sent to ${book.owner}. Here are your handoff details:`,
+            email_intro: wasAvailable
+              ? `Your request for "${book.title}" has been sent to ${book.owner}. Here are your handoff details:`
+              : `You're on the waitlist for "${book.title}". We'll email you when it's available again.`,
+            ...mailExtras({
+              subject: wasAvailable ? `Your request for "${book.title}"` : `You're on the waitlist for "${book.title}"`,
+              rows: [["Book", book.title], ["Shared by", book.owner], ["Handoff", handoff], ["Station / City", station]],
+              footer: wasAvailable
+                ? `Reply to this email to reach ${book.owner} directly and arrange the handoff.`
+                : `First come, first served: when it's back, tap Request now on your My page.`
+            }),
             book_title: book.title,
             owner_name: book.owner,
             owner_email: ownerEmail,
@@ -3325,6 +3343,27 @@ async function submitConfirmStatus(event) {
 // handover, the new holder's private record in one batch; then logs the
 // organizer's status confirmation.
 // Returns { ok: true, isCheckInFlag } or { ok: false, error, err }.
+// Extra values for the generic EmailJS template (subject, a details box and a
+// footer line), so each email can say its own thing. Values are escaped: the
+// template shows {{{details_html}}} as HTML.
+function mailExtras({ subject, rows, footer }) {
+  const box = rows
+    .filter(([, v]) => v)
+    .map(([k, v]) => `<div><strong>${escapeHtml(k)}:</strong> ${escapeHtml(String(v))}</div>`)
+    .join("");
+  return {
+    subject: `Book & Chai: ${subject}`,
+    details_html: box
+      ? `<div style="background-color:#FFFFFF;border:1px solid #E3DDD2;padding:14px 18px;margin-bottom:16px;font-family:system-ui,sans-serif;font-size:13px;line-height:1.7;">${box}</div>`
+      : "",
+    footer_note: footer
+  };
+}
+
+function siteUrl() {
+  return `${location.origin}${location.pathname}`.replace(/index\.html$/, "");
+}
+
 // The book is back on the shelf: email everyone on its waitlist (first come,
 // first served; they request it from My page). Best effort. The rules let
 // only the book's current owner or holder read its waitlist.
@@ -3355,7 +3394,12 @@ async function notifyWaitlist(book, member, exclude = []) {
         {
           to_name: r.requesterName || r.requesterMemberId,
           to_email: r.requesterContact,
-          email_intro: `Good news: "${book.title}" is available again on Book & Chai. You were on its waitlist. Log in and tap "Request now" on My page to ask for it (first come, first served).`,
+          email_intro: `Good news: "${book.title}" is available again on Book & Chai. You were on its waitlist.`,
+          ...mailExtras({
+            subject: `"${book.title}" is available again`,
+            rows: [["Book", book.title], ["Shared by", book.owner], ["Your handoff choice", [r.handoff, r.station].filter(Boolean).join(" · ")]],
+            footer: `First come, first served: log in at ${siteUrl()} and tap "Request now" on My page.`
+          }),
           book_title: book.title,
           owner_name: book.owner,
           owner_email: "",

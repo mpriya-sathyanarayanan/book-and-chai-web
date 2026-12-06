@@ -745,8 +745,13 @@ describe("Waitlist: the book is available again", () => {
     expect(fake.store.get(pathOf("books", "lend-1"))?.status).toBe("Available");
     expect(fake.emails.map((e) => e.params.to_email).sort()).toEqual([AIKO.email, "kenji@example.com"]);
     expect(String(fake.emails[0].params.email_intro)).toContain("is available again");
-    expect(String(fake.emails[0].params.email_intro)).toContain("Request now");
     expect(text("toast-container")).toContain("We emailed 2 member(s) on the waitlist.");
+    // Generic template values: its own subject, an escaped details box and a footer.
+    const aiko = fake.emails.find((e) => e.params.to_email === AIKO.email)!;
+    expect(aiko.params.subject).toBe('Book & Chai: "The Psychology of Money" is available again');
+    expect(String(aiko.params.details_html)).toContain("<strong>Book:</strong> The Psychology of Money");
+    expect(String(aiko.params.details_html)).toContain("Local Station Handoff (Free) · Shibuya");
+    expect(String(aiko.params.footer_note)).toContain("Request now");
   });
 
   it("shows people on the waitlist Request now on My page, then their request", async () => {

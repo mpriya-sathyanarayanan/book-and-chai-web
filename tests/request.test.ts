@@ -38,6 +38,20 @@ describe("Request / Waitlist form (submitBookRequest)", () => {
 
     expect(fake.emails.map((e) => e.params.to_email)).toEqual([PRIYA.email, VARUN.email]);
     expect(fake.emails.every((e) => e.templateId === "tpl-request")).toBe(true);
+    // Generic template: each email has its own subject, details box and footer.
+    expect(fake.emails.map((e) => e.params.subject)).toEqual([
+      'Book & Chai: New request for "The Psychology of Money"',
+      'Book & Chai: Your request for "The Psychology of Money"'
+    ]);
+    expect(String(fake.emails[0].params.details_html)).toContain(`<strong>Requested by:</strong> `);
+    expect(String(fake.emails[1].params.footer_note)).toContain("Reply to this email to reach Priya");
+  });
+
+  it("escapes what members typed in the HTML details box", async () => {
+    fill({ ...asVarun("lend-1"), "req-member-name": "<b>Varun</b>" });
+    await submit("submitBookRequest", FORM);
+    expect(String(fake.emails[0].params.details_html)).toContain("&lt;b&gt;Varun&lt;/b&gt;");
+    expect(String(fake.emails[0].params.details_html)).not.toContain("<b>Varun");
   });
 
   it("finds the owner's email in the private record, since public books don't carry it", async () => {
