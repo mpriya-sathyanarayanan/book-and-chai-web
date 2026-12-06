@@ -1,6 +1,6 @@
 # Book & Chai — Technical Guide (Latest)
 
-> **Last synced with main:** `2d23052` (2026-12-06, after PR #42 "Smaller review fixes: delete timeout and server time, refused saves, request times, Japanese toasts")
+> **Last synced with main:** `e82c669` (2026-12-07, after PR #44 "Keep Member IDs out of emails; language switch after Menu; join pop-up instead of the closing banner")
 > This guide is kept up to date from the code on `main`. It replaces the older
 > *Project Documentation & Architecture Guide* and the tech tab of the *Home Wiki*,
 > which describe the earlier single-file site and are kept only for history.
@@ -20,7 +20,7 @@
 A small, vouched, closed-circle English book-sharing library across Japan, in
 English and 日本語.
 
-- **Look (since PR #19, "Midnight & Saffron").** White pages with indigo `#1E2A4A` as the main colour, saffron gold `#E0A526` for accents and terracotta `#B4532F` for Lend and errors. Text is Inter / Noto Sans JP; Newsreader is only used for the "Book & Chai" wordmark. The page runs: header (logo, EN/日本語, Log in or My page, Menu) → hero with the video → How it works → Two-Tier Shelf → Community Bookshelf → Book Lovers' Pledge → Mail & Handoff → FAQ → closing call to action → footer. The earlier green-and-cream design is saved as the git tag and GitHub release `ui-v1-classic`; the redesign is tagged `ui-v2-midnight-saffron`.
+- **Look (since PR #19, "Midnight & Saffron").** White pages with indigo `#1E2A4A` as the main colour, saffron gold `#E0A526` for accents and terracotta `#B4532F` for Lend and errors. Text is Inter / Noto Sans JP; Newsreader is only used for the "Book & Chai" wordmark. The page runs: header (logo, Log in or My page, Menu, then the EN/日本語 switch in the right-hand corner) → hero with the video → How it works → Two-Tier Shelf → Community Bookshelf → Book Lovers' Pledge → Mail & Handoff → FAQ → footer. The earlier green-and-cream design is saved as the git tag and GitHub release `ui-v1-classic`; the redesign is tagged `ui-v2-midnight-saffron`.
 - **Hero video.** The English page plays the 29-second animated intro hosted with the site (`public/video/book-and-chai-intro-en.mp4`, narrated, with a poster frame and English captions). The Japanese page plays the Japanese version (`public/video/book-and-chai-intro-ja.mp4`, Japanese narration and captions). A YouTube ID set in `VIDEO_IDS` (in `src/main.ts`) takes priority over the hosted video; `YOUTUBE_CHANNEL_URL` adds a YouTube link to the footer. Both are empty today.
 - **Hero buttons.** Join the Circle (visitors only), Browse the Shelf and **+ Add a book**. Under them, visitors see "Already a member? Log in" and members see "My page →".
 
@@ -32,6 +32,7 @@ English and 日本語.
   - **Menu, logged out:** the page sections, Log in and Join the Circle. **Logged in:** My page (with a count of new notifications), Bookshelf, Contact and Log out.
   - **Adding a book, requesting, joining a waitlist and confirming a status need a login.** While logged out these buttons look locked (lock icon, "Log in to use this" / "Log in to add a book" tip). Tapping one opens a small popup with a **Log in** button; after logging in, the action carries on, with the member's ID, email and name already filled in.
   - **Login bar:** visitors who aren't logged in see a fixed bar at the bottom with a lock icon, "Already a member? Log in to add, request and waitlist books, and track them on My page." and a **Log in** button. On phones the text scrolls in a loop; on wider screens (and with reduced motion) it stays still and centred. It has no close button, never shows for a logged-in member, and the footer gets extra space so the bar doesn't cover it.
+  - **Join pop-up (PR #44, replaces the old closing banner):** once a visitor who isn't logged in scrolls past the first screen, a dark card pops up at the lower right, above the login bar: "Your next English book is closer than you think." with **Join the Circle** and **Browse the Shelf** (English or Japanese). Its × closes it for the rest of the visit (`sessionStorage` key `bc_join_popup_closed`); members never see it. Logic: `renderJoinPopup` in `src/main.ts`.
 - **My page (two tabs).**
   - **Notifications:** requests and waitlist joins for your books, status checks other members asked for, and updates on books you asked for. New items get a "New" label and a count on the header button; what counts as seen is kept in the browser (`localStorage` key `bc_notif_seen_v1`).
     - A request for your book has an **Email {name}** button (only while the book is still yours, so not for a Pass Along book you've passed on): a `mailto:` link with a ready-written email to the requester. The site then asks "Did you send the email to {name}?"; **Yes, I sent it** records a *contacted* step ("✉ Emailed" in the progress), and a follow-up "Did you hand over … ?" appears with **Mark as handed over** and **Request fell through**.
@@ -62,7 +63,7 @@ English and 日本語.
 | Video | Hosted MP4 with `<video>`, or YouTube (privacy-enhanced `youtube-nocookie.com`) once an ID is set | `renderVideo`, `LOCAL_VIDEOS`, `VIDEO_IDS` in `src/main.ts` |
 | Organizer page | Plain TypeScript | `admin.html`, `src/admin.ts`, `src/admin.css` |
 | Database & sign-in | Firebase 11: Firestore + Auth | Member site signs visitors in **anonymously**; a member **login** is a `member_sessions/{uid}` record on top of that (no Firebase password accounts). Admin page uses **Google sign-in** in a separate Firebase app named `"admin"`, so the two pages never sign each other out |
-| Emails | EmailJS (`@emailjs/browser`) | Two templates: the **welcome** email on join, and one **generic** template for every other email (new request, waitlist joined, the requester's copy, available again). The site fills the generic one with `subject`, `email_intro`, `details_html` (an escaped details box) and `footer_note` (`mailExtras`) |
+| Emails | EmailJS (`@emailjs/browser`) | Two templates: the **welcome** email on join, and one **generic** template for every other email (new request, waitlist joined, the requester's copy, available again). The site fills the generic one with `subject`, `email_intro`, `details_html` (an escaped details box) and `footer_note` (`mailExtras`). Since PR #44 no email except the welcome email contains a Member ID |
 | Form log | Formspree | **Contact form** always. Join / Add Book / Request / Status logs only when `VITE_ENABLE_FORMSPREE_OTHER_FORMS=true` (default `false`) |
 | Hosting | GitHub Pages, deployed by GitHub Actions | `.github/workflows/deploy.yml` |
 | Tests | Vitest + jsdom for the member site; `@firebase/rules-unit-testing` with the Firestore emulator for the rules | `tests/`, `rules-tests/`, `vitest.config.ts`, `.github/workflows/test.yml` |
@@ -217,7 +218,7 @@ that's ahead doesn't hide "handed over" or "available again".
 - Member emails never appear in public data. The directory stores only `emailHash`, and borrower emails are admin-only.
 - Every member action is checked by the rules against a session made with a matching ID + email, and every request and status update also checks the email's hash against the ID.
 - The member counter is rate-limited and stamped with the server's time.
-- **Known limit:** the login has no password. Anyone who knows a member's ID **and** email can log in as them. Sessions last 30 days on a device, so members should Log out on shared computers.
+- **Known limit:** the login has no password. Anyone who knows a member's ID **and** email can log in as them. So emails never show another member's ID (PR #44), but an owner can still read a requester's ID in the request record, and IDs follow a guessable pattern (name letters + a running number). Sessions last 30 days on a device, so members should Log out on shared computers.
 - **Known limit (by decision):** emails are sent from the browser, so any logged-in member can read an owner's email one book at a time. Hiding it completely needs a server (Firebase Cloud Functions on the Blaze plan).
 - **Known limit:** a `mailto:` link can't tell whether an email was sent, so the "Emailed" step is the owner's own "Yes, I sent it".
 
@@ -232,7 +233,7 @@ npm run test:rules        # Firestore rules tests (emulator; needs Java)
 npm run build             # type-check + production build into dist/
 ```
 
-- **Tests:** unit tests in `tests/` load the real `index.html` and `src/main.ts` in jsdom, with Firebase, EmailJS and network calls replaced by in-memory fakes (`tests/fakes.ts`). They cover every form, member login, My page and the progress timeline. Rules tests in `rules-tests/` run against the Firestore emulator and are not run in CI. As of 6 Dec (PR #42): 105 unit tests and 38 rules tests pass.
+- **Tests:** unit tests in `tests/` load the real `index.html` and `src/main.ts` in jsdom, with Firebase, EmailJS and network calls replaced by in-memory fakes (`tests/fakes.ts`). They cover every form, member login, My page and the progress timeline. Rules tests in `rules-tests/` run against the Firestore emulator and are not run in CI. As of 7 Dec (PR #44): 115 unit tests and 38 rules tests pass.
 - **Pull requests:** `.github/workflows/test.yml` runs the unit tests and the build on every PR to `main`.
 - **Deploy:** push or merge to `main`. GitHub Actions (`deploy.yml`) runs the unit tests, builds with the Actions variables and publishes to Pages. If a test fails, nothing is deployed and the live site stays as it was. In Pages settings, the source must stay **GitHub Actions**; "Deploy from a branch" races the build and can serve raw source.
 - **How changes ship:** feature branch → pull request → merge → automatic deploy.
