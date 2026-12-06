@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { collectionsWritten, fake, fill, loadSite, PRIYA, setOffline, submit, text, VARUN, writesTo } from "./site";
+import { collectionsWritten, fake, fill, loadSite, PRIYA, savedWrites, setOffline, submit, text, VARUN, writesTo } from "./site";
+import { pathOf, putDoc } from "./fakes";
 
 const FORM = 'form[onsubmit^="submitConfirmStatus"]';
 const as = (who: { id: string; email: string }, bookId: string, action: string, recipient = "") => ({
@@ -18,7 +19,8 @@ describe("Confirm Status form (submitConfirmStatus)", () => {
     await submit("submitConfirmStatus", FORM);
 
     expect(collectionsWritten()).toEqual(["books", "confirmations"]);
-    expect(writesTo("books")[0].data).toMatchObject({ status: "Borrowed", borrowerEmail: "", lastEvent: "borrowed" });
+    expect(writesTo("books")[0].data).toMatchObject({ status: "Borrowed", lastEvent: "borrowed" });
+    expect(Object.keys(writesTo("books")[0].data)).not.toContain("borrowerEmail");
   });
 
   it("keeps the borrower's email only in the private status update", async () => {
@@ -33,20 +35,38 @@ describe("Confirm Status form (submitConfirmStatus)", () => {
     fill(as(VARUN, "lend-1", "mark-borrowed"));
     await submit("submitConfirmStatus", FORM);
 
-    expect(fake.writes).toHaveLength(0);
+    expect(savedWrites()).toHaveLength(0);
     expect(text("confirm-error-text")).toMatch(/Only the original book owner/);
   });
 
+  it("checks Lend ownership against the private owner record, not the public book", async () => {
+    // The public book has no owner email or ID at all.
+    expect(Object.keys(fake.store.get(pathOf("books", "lend-1"))!)).not.toContain("ownerMemberId");
+    putDoc(pathOf("book_contacts", "lend-1"), { ownerMemberId: VARUN.id, ownerEmail: VARUN.email, updatedAt: 3 });
+    fill(as(VARUN, "lend-1", "mark-borrowed"));
+    await submit("submitConfirmStatus", FORM);
+
+    expect(writesTo("books")[0].data).toMatchObject({ status: "Borrowed" });
+  });
+
   it("passes a Pass Along book to the member who marks it Available", async () => {
+    putDoc(pathOf("books", "pass-1"), { ...fake.store.get(pathOf("books", "pass-1")), status: "Borrowed" });
     fill(as(PRIYA, "pass-1", "mark-available"));
     await submit("submitConfirmStatus", FORM);
 
-    expect(writesTo("books")[0].data).toMatchObject({
-      status: "Available",
-      owner: PRIYA.name,
-      ownerEmail: PRIYA.email,
-      ownerMemberId: PRIYA.id
-    });
+    const bookWrite = writesTo("books")[0].data;
+    expect(bookWrite).toMatchObject({ status: "Available", owner: PRIYA.name });
+    expect(JSON.stringify(bookWrite)).not.toContain(PRIYA.email);
+    expect(JSON.stringify(bookWrite)).not.toContain(PRIYA.id);
+    expect(writesTo("book_contacts")[0].data).toMatchObject({ ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email });
+  });
+
+  it("keeps the holder when a Pass Along book is already Available", async () => {
+    fill(as(PRIYA, "pass-1", "mark-available"));
+    await submit("submitConfirmStatus", FORM);
+
+    expect(writesTo("books")[0].data).toMatchObject({ status: "Available", owner: VARUN.name });
+    expect(writesTo("book_contacts")).toHaveLength(0);
   });
 
   it("lets any member flag a check-in without changing the book", async () => {
@@ -61,7 +81,7 @@ describe("Confirm Status form (submitConfirmStatus)", () => {
     fill({ ...as(PRIYA, "lend-1", "mark-borrowed"), "confirm-member-id": "BC-NOPE-999" });
     await submit("submitConfirmStatus", FORM);
 
-    expect(fake.writes).toHaveLength(0);
+    expect(savedWrites()).toHaveLength(0);
     expect(text("confirm-error-text")).toMatch(/Member not found/);
   });
 
@@ -78,7 +98,7 @@ describe("Confirm Status form (submitConfirmStatus)", () => {
     setOffline();
     await submit("submitConfirmStatus", FORM);
 
-    expect(fake.writes).toHaveLength(0);
+    expect(savedWrites()).toHaveLength(0);
     expect(text("confirm-error-text")).toMatch(/offline/);
   });
 });

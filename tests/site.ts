@@ -16,15 +16,18 @@ export async function seedCircle() {
     [pathOf("meta", "circle_stats")]: { memberCount: 2, updatedAt: 1 },
     [pathOf("books", "lend-1")]: {
       id: "lend-1", title: "The Psychology of Money", author: "Morgan Housel", tier: "lend", city: "Yokohama",
-      owner: PRIYA.name, ownerEmail: PRIYA.email, ownerMemberId: PRIYA.id, borrowerEmail: "",
+      owner: PRIYA.name,
       status: "Available", note: "Clean copy", createdAt: 2
     },
     [pathOf("books", "pass-1")]: {
       id: "pass-1", title: "Ikigai", author: "Héctor García", tier: "pass-along", city: "Tokyo",
-      owner: VARUN.name, ownerEmail: VARUN.email, ownerMemberId: VARUN.id, borrowerEmail: "",
+      owner: VARUN.name,
       status: "Available", note: "Happy to pass on", createdAt: 1
     }
   };
+  // Owner email and Member ID are private (book_contacts), not on the public books.
+  seed[pathOf("book_contacts", "lend-1")] = { ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email, updatedAt: 2 };
+  seed[pathOf("book_contacts", "pass-1")] = { ownerMemberId: VARUN.id, ownerEmail: VARUN.email, updatedAt: 1 };
   for (const m of [PRIYA, VARUN]) {
     seed[pathOf("member_directory", m.id)] = { memberId: m.id, name: m.name, emailHash: await emailKey(m.email), createdAt: 1 };
     seed[pathOf("member_emails", await emailKey(m.email))] = { createdAt: 1 };
@@ -75,7 +78,11 @@ export async function submit(handler: string, formSelector: string) {
 }
 
 export const writesTo = (collection: string) => fake.writes.filter((w) => collectionOf(w.path) === collection);
-export const collectionsWritten = () => [...new Set(fake.writes.map((w) => collectionOf(w.path)))].sort();
+/** Collections written, leaving out member_sessions (written by every successful ID + email check). */
+export const collectionsWritten = () =>
+  [...new Set(fake.writes.map((w) => collectionOf(w.path)))].filter((c) => c !== "member_sessions").sort();
+/** Writes other than the member_sessions record. */
+export const savedWrites = () => fake.writes.filter((w) => collectionOf(w.path) !== "member_sessions");
 export const text = (id: string) => document.getElementById(id)?.textContent?.trim() || "";
 export const isHidden = (id: string) => document.getElementById(id)?.classList.contains("hidden") ?? true;
 export { fake };

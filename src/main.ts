@@ -12,6 +12,7 @@ import {
   setDoc,
   updateDoc,
   runTransaction,
+  writeBatch,
   serverTimestamp,
   onSnapshot
 } from "firebase/firestore";
@@ -232,6 +233,33 @@ function toggleTopJoinLink(container, visible) {
   if (topLink) topLink.classList.toggle("hidden", !visible);
 }
 
+// After a matching Member ID + email, remember it as this visitor's verified
+// session (member_sessions/{uid}). The Firestore rules check this session for
+// every member action and before letting anyone read a book's private
+// owner contact (book_contacts), so owner emails and IDs never sit on the
+// public shelf. The planned member login screen can write the same record.
+async function recordMemberSession(memberId, email) {
+  const ref = doc(db, "artifacts", appId, "public", "data", "member_sessions", currentUser.uid);
+  await withTimeout(setDoc(ref, { memberId, email, verifiedAt: serverTimestamp() }));
+}
+
+// A book's private owner record: { ownerMemberId, ownerEmail }. Needs a
+// verified session (see recordMemberSession). Books listed before owner
+// details were made private may still carry them until the organizer's admin
+// page moves them, so fall back to those.
+async function getBookContacts(book) {
+  try {
+    const snap = await withTimeout(getDoc(doc(db, "artifacts", appId, "public", "data", "book_contacts", String(book.id))));
+    if (snap.exists()) return snap.data();
+  } catch (err) {
+    console.error("Book contact lookup error:", err?.code, err?.message, err);
+  }
+  if (book.ownerEmail || book.ownerMemberId) {
+    return { ownerEmail: book.ownerEmail || "", ownerMemberId: book.ownerMemberId || "" };
+  }
+  return null;
+}
+
 async function verifyExistingMember(memberIdInput, emailInput = "") {
   const normalizedId = (memberIdInput || "").trim().toUpperCase();
   const normalizedEmail = (emailInput || "").trim().toLowerCase();
@@ -259,6 +287,7 @@ async function verifyExistingMember(memberIdInput, emailInput = "") {
     if (!normalizedEmail || !storedHash || storedHash !== (await emailKey(normalizedEmail))) {
       return { valid: false, reason: "email_mismatch" };
     }
+    await recordMemberSession(normalizedId, normalizedEmail);
     return { valid: true, member: memberData };
   } catch (err) {
     // Couldn't reach the server: don't tell a real member they aren't one.
@@ -1316,7 +1345,8 @@ async function submitBookRequest(event) {
   const book = books.find((b) => String(b.id) === bookId);
   if (!book) return;
 
-  const ownerEmail = (book.ownerEmail || CIRCLE_EMAIL).trim();
+  const contacts = await getBookContacts(book);
+  const ownerEmail = (contacts?.ownerEmail || CIRCLE_EMAIL || "").trim();
   const wasAvailable = book.status === "Available";
   const nowTs = Date.now();
 
@@ -1864,10 +1894,7 @@ async function submitNewBook(event) {
     tier,
     genre: tier === "pass-along" ? "Pass Along" : "Lend · 30d",
     city,
-    owner,
-    ownerEmail,
-    ownerMemberId: memberId,
-    borrowerEmail: "", // kept empty: borrower emails live only in the admin-only status updates
+    owner, // display name only: email and Member ID go to the private book_contacts
     status: "Available",
     coverBg,
     note,
@@ -1879,7 +1906,14 @@ async function submitNewBook(event) {
   // Save first; the live shelf listener shows the book once it's stored.
   try {
     if (!db || !currentUser) throw new Error("database unavailable");
-    await withTimeout(setDoc(doc(db, "artifacts", appId, "public", "data", "books", bookId), newBook));
+    const batch = writeBatch(db);
+    batch.set(doc(db, "artifacts", appId, "public", "data", "books", bookId), newBook);
+    batch.set(doc(db, "artifacts", appId, "public", "data", "book_contacts", bookId), {
+      ownerMemberId: memberId,
+      ownerEmail,
+      updatedAt: Date.now()
+    });
+    await withTimeout(batch.commit());
   } catch (err) {
     console.error("Cloud new book error:", err?.code, err?.message, err);
     showInlineError("add-id-error", "add-id-error-text", saveErrorText(err), false);
@@ -2040,35 +2074,31 @@ async function submitConfirmStatus(event) {
 
   const isCheckInFlag = action === "flag-checkin";
   const isLendBook = book.tier !== "pass-along";
-  const ownerEmailMatch = (book.ownerEmail || "").trim().toLowerCase() === emailInput;
-  const ownerIdMatch = (book.ownerMemberId || "").trim().toUpperCase() === memberIdInput;
+  // The member's email was already checked against their ID, so the owner
+  // check only needs the Member ID from the private owner record.
+  const contacts = isCheckInFlag ? null : await getBookContacts(book);
+  const isOwner = (contacts?.ownerMemberId || "").trim().toUpperCase() === memberIdInput;
 
-  if (!isCheckInFlag && isLendBook && !(ownerEmailMatch && ownerIdMatch)) {
-    showInlineError("confirm-error", "confirm-error-text", t("conf_err_lend_owner_only"), false);
+  if (!isCheckInFlag && isLendBook && !isOwner) {
+    showInlineError("confirm-error", "confirm-error-text", contacts ? t("conf_err_lend_owner_only") : t("err_connection"), false);
     return;
   }
 
   hideInlineError("confirm-error");
 
   // Work out the new values without touching the shelf until they're saved.
-  // Borrower emails are recorded only in the admin-only confirmation, so the
-  // public book always gets borrowerEmail: "" (this also clears older values).
-  const updated = {
-    status: book.status,
-    owner: book.owner,
-    ownerEmail: book.ownerEmail,
-    ownerMemberId: book.ownerMemberId,
-    borrowerEmail: ""
-  };
+  // Borrower emails are recorded only in the admin-only confirmation.
+  const updated = { status: book.status, owner: book.owner };
   const recipientEmail = action === "mark-borrowed" ? recipientEmailInput : "";
+  // Pass Along handover: whoever marks the book Available again becomes its holder.
+  let handover = false;
   if (action === "mark-borrowed") {
     updated.status = "Borrowed";
   } else if (action === "mark-available") {
     updated.status = "Available";
-    if (!isLendBook && !(ownerEmailMatch && ownerIdMatch)) {
+    handover = !isLendBook && !isOwner && book.status !== "Available";
+    if (handover) {
       updated.owner = memberCheck.member?.name || book.owner;
-      updated.ownerEmail = emailInput;
-      updated.ownerMemberId = memberIdInput;
     }
   }
 
@@ -2086,7 +2116,16 @@ async function submitConfirmStatus(event) {
     try {
       const bookRef = doc(db, "artifacts", appId, "public", "data", "books", String(book.id));
       const activity = { lastEvent: action === "mark-borrowed" ? "borrowed" : "available", lastEventAt: serverTimestamp() };
-      await withTimeout(updateDoc(bookRef, { ...updated, ...activity }));
+      const batch = writeBatch(db);
+      batch.update(bookRef, { ...updated, ...activity });
+      if (handover) {
+        batch.set(doc(db, "artifacts", appId, "public", "data", "book_contacts", String(book.id)), {
+          ownerMemberId: memberIdInput,
+          ownerEmail: emailInput,
+          updatedAt: nowTs
+        });
+      }
+      await withTimeout(batch.commit());
     } catch (err) {
       saveFailed(err, "Cloud status sync error:");
       return;

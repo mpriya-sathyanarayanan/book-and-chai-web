@@ -18,6 +18,7 @@ import { emailKey } from "./emailKey";
       getDocs,
       updateDoc,
       deleteDoc,
+      deleteField,
       onSnapshot
     } from "firebase/firestore";
 
@@ -48,6 +49,8 @@ import { emailKey } from "./emailKey";
     const store = {
       members: [],
       books: [],
+      shelfBooks: [],
+      bookContacts: [],
       requests: [],
       confirmations: [],
       deletions: []
@@ -171,23 +174,48 @@ import { emailKey } from "./emailKey";
       if (notes.length) showToast(`Housekeeping: ${notes.join(" and ")}.`);
     }
 
-    // Borrower emails used to be stored on the public books. They now live only
-    // in status updates (admin-only), so clear any old values once per visit.
-    let borrowerEmailsCleared = false;
-    async function clearPublicBorrowerEmails(books) {
-      if (borrowerEmailsCleared) return;
-      borrowerEmailsCleared = true;
-      let cleared = 0;
+    // Owner emails, owner Member IDs and borrower emails used to be stored on
+    // the public books. Owner details now live in the private book_contacts
+    // collection (borrower emails only in status updates). Once per visit, move
+    // any old values there and delete them from the public books.
+    let ownerDetailsMoved = false;
+    async function moveOwnerDetailsToPrivate(books) {
+      if (ownerDetailsMoved) return;
+      ownerDetailsMoved = true;
+      let moved = 0;
       for (const b of books) {
-        if (!b.borrowerEmail) continue;
+        if (!("ownerEmail" in b) && !("ownerMemberId" in b) && !("borrowerEmail" in b)) continue;
+        const bookId = String(b.id);
         try {
-          await updateDoc(doc(db, "artifacts", APP_ID, "public", "data", "books", String(b.id)), { borrowerEmail: "" });
-          cleared++;
+          const contactsRef = doc(db, "artifacts", APP_ID, "public", "data", "book_contacts", bookId);
+          const existing = await getDoc(contactsRef);
+          if (!existing.exists() && (b.ownerEmail || b.ownerMemberId)) {
+            await setDoc(contactsRef, {
+              ownerMemberId: String(b.ownerMemberId || "").trim().toUpperCase(),
+              ownerEmail: String(b.ownerEmail || "").trim().toLowerCase(),
+              updatedAt: Date.now()
+            });
+          }
+          await updateDoc(doc(db, "artifacts", APP_ID, "public", "data", "books", bookId), {
+            ownerEmail: deleteField(),
+            ownerMemberId: deleteField(),
+            borrowerEmail: deleteField()
+          });
+          moved++;
         } catch (err) {
-          console.error("borrowerEmail cleanup error for", b.id, err);
+          console.error("Owner details move error for", bookId, err);
         }
       }
-      if (cleared) showToast(`Housekeeping: removed ${cleared} borrower email${cleared > 1 ? "s" : ""} from the public shelf.`);
+      if (moved) showToast(`Housekeeping: moved owner details of ${moved} book${moved > 1 ? "s" : ""} off the public shelf.`);
+    }
+
+    // The Books tab shows each public book with its private owner details.
+    function mergeBookContacts() {
+      const byId = new Map(store.bookContacts.map((c) => [String(c.id), c]));
+      store.books = store.shelfBooks.map((b) => {
+        const c = byId.get(String(b.id));
+        return c ? { ...b, ownerEmail: c.ownerEmail, ownerMemberId: c.ownerMemberId } : b;
+      });
     }
 
     // Latest borrower email for a book, from the admin-only status updates.
@@ -237,9 +265,17 @@ import { emailKey } from "./emailKey";
             const rows = [];
             snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
             rows.sort((a, b) => (b[sortField] || b.createdAt || 0) - (a[sortField] || a.createdAt || 0));
-            store[colName] = rows;
+            if (colName === "books") {
+              store.shelfBooks = rows;
+              mergeBookContacts();
+              moveOwnerDetailsToPrivate(rows);
+            } else if (colName === "book_contacts") {
+              store.bookContacts = rows;
+              mergeBookContacts();
+            } else {
+              store[colName] = rows;
+            }
             if (colName === "members") backfillMemberEmails(rows);
-            if (colName === "books") clearPublicBorrowerEmails(rows);
             updateKPIs();
             renderTable();
           },
@@ -253,6 +289,7 @@ import { emailKey } from "./emailKey";
 
       bind("members", "createdAt");
       bind("books", "createdAt");
+      bind("book_contacts", "updatedAt");
       bind("requests", "createdAt");
       bind("confirmations", "confirmedAt");
       bind("deletions", "deletedAt");
@@ -701,6 +738,11 @@ import { emailKey } from "./emailKey";
         deletedAt: nowTs
       });
       await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "books", bookId));
+      try {
+        await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "book_contacts", bookId));
+      } catch (err) {
+        console.error("book_contacts delete error for", bookId, err);
+      }
     }
 
     document.getElementById("table-body").addEventListener("click", async (e) => {

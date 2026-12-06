@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { collectionsWritten, fake, fill, loadSite, PRIYA, setOffline, submit, text, VARUN, writesTo } from "./site";
+import { collectionsWritten, fake, fill, loadSite, PRIYA, savedWrites, setOffline, submit, text, VARUN, writesTo } from "./site";
 import { pathOf, putDoc } from "./fakes";
 
 const FORM = "#req-form";
@@ -37,6 +37,24 @@ describe("Request / Waitlist form (submitBookRequest)", () => {
     expect(fake.emails.every((e) => e.templateId === "tpl-request")).toBe(true);
   });
 
+  it("finds the owner's email in the private record, since public books don't carry it", async () => {
+    expect(JSON.stringify(fake.store.get(pathOf("books", "lend-1")))).not.toContain(PRIYA.email);
+    fill(asVarun("lend-1"));
+    await submit("submitBookRequest", FORM);
+
+    expect(fake.emails[0].params).toMatchObject({ to_email: PRIYA.email });
+    expect(writesTo("requests")[0].data).toMatchObject({ ownerEmail: PRIYA.email });
+  });
+
+  it("still reaches the owner of a book not yet moved to the private record", async () => {
+    fake.store.delete(pathOf("book_contacts", "lend-1"));
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), ownerEmail: PRIYA.email, ownerMemberId: PRIYA.id });
+    fill(asVarun("lend-1"));
+    await submit("submitBookRequest", FORM);
+
+    expect(fake.emails[0].params).toMatchObject({ to_email: PRIYA.email });
+  });
+
   it("puts the requester on the waitlist when the book is already requested", async () => {
     putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Requested" });
     fill(asVarun("lend-1"));
@@ -50,7 +68,7 @@ describe("Request / Waitlist form (submitBookRequest)", () => {
     fill({ ...asVarun("lend-1"), "req-member-id": "BC-NOPE-999" });
     await submit("submitBookRequest", FORM);
 
-    expect(fake.writes).toHaveLength(0);
+    expect(savedWrites()).toHaveLength(0);
     expect(fake.emails).toHaveLength(0);
     expect(text("req-id-error-text")).toMatch(/Member not found/);
   });
@@ -59,7 +77,7 @@ describe("Request / Waitlist form (submitBookRequest)", () => {
     fill({ ...asVarun("lend-1"), "req-contact": "wrong@example.com" });
     await submit("submitBookRequest", FORM);
 
-    expect(fake.writes).toHaveLength(0);
+    expect(savedWrites()).toHaveLength(0);
     expect(text("req-id-error-text")).toMatch(/does not match/);
   });
 
@@ -77,7 +95,7 @@ describe("Request / Waitlist form (submitBookRequest)", () => {
     setOffline();
     await submit("submitBookRequest", FORM);
 
-    expect(fake.writes).toHaveLength(0);
+    expect(savedWrites()).toHaveLength(0);
     expect(text("req-id-error-text")).toMatch(/offline/);
   });
 });

@@ -106,6 +106,33 @@ export const firestoreModule = {
     notifyAll();
     return result;
   },
+  writeBatch: () => {
+    const ops: (() => void)[] = [];
+    const batch = {
+      set: (ref: Ref, data: Record<string, unknown>, opts?: { merge?: boolean }) => {
+        ops.push(() => write("set", ref.path, data, Boolean(opts?.merge)));
+        return batch;
+      },
+      update: (ref: Ref, data: Record<string, unknown>) => {
+        ops.push(() => write("update", ref.path, data));
+        return batch;
+      },
+      // All or nothing, like Firestore: a failing write leaves the store unchanged.
+      commit: async () => {
+        const before = { store: new Map(fake.store), writes: fake.writes.length };
+        try {
+          ops.forEach((op) => op());
+        } catch (err) {
+          fake.store = before.store;
+          fake.writes.length = before.writes;
+          throw err;
+        }
+        notifyAll();
+      }
+    };
+    return batch;
+  },
+  deleteField: () => ({ __deleteField: true }),
   serverTimestamp: () => ({ __serverTimestamp: true }),
   onSnapshot: (ref: Ref, cb: (snap: unknown) => void) => {
     const l = { path: ref.path, cb };
