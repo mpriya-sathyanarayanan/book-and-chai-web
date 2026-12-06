@@ -203,9 +203,9 @@ describe("My page", () => {
     expect(writesTo("events")[0].data).toMatchObject({ type: "returned" });
   });
 
-  it("has only Notifications and My books", async () => {
+  it("has Notifications, My books and Favourites", async () => {
     await logIn(VARUN);
-    expect([...document.querySelectorAll("[data-my-tab]")].map((b) => (b as HTMLElement).dataset.myTab)).toEqual(["notifications", "books"]);
+    expect([...document.querySelectorAll("[data-my-tab]")].map((b) => (b as HTMLElement).dataset.myTab)).toEqual(["notifications", "books", "favorites"]);
   });
 
   it("shows my own requests in Notifications, without counting them as new", async () => {
@@ -1012,5 +1012,69 @@ describe("Login bar", () => {
       "Already a member? Log in to add, request and waitlist books, and track them on My page."
     );
     expect(document.querySelector("#login-ticker .login-ticker-btn")?.textContent).toBe("Log in");
+  });
+});
+
+describe("Favourites", () => {
+  beforeEach(loadSite);
+  const star = (id: string) => document.querySelector(`[data-book-action="fav"][data-book-id="${id}"]`);
+
+  it("shows a star only to logged-in members, and not on their own books", async () => {
+    expect(star("pass-1")).toBeNull();
+    await logIn(PRIYA);
+    expect(star("pass-1")).not.toBeNull();
+    expect(star("lend-1")).toBeNull(); // Priya's own book
+  });
+
+  it("stars a book, lists it under Favourites on My page, and removes it", async () => {
+    await logIn(PRIYA);
+    (window as any).closeModal("my-page-modal");
+    fake.writes = [];
+    click(star("pass-1"));
+    await settle();
+    expect(writesTo("favorites")[0]).toMatchObject({ path: expect.stringContaining(`/favorites/${PRIYA.id}_pass-1`), data: { memberId: PRIYA.id, bookId: "pass-1" } });
+    expect(star("pass-1")?.getAttribute("aria-pressed")).toBe("true");
+
+    (window as any).openMyPage("favorites");
+    expect(panel()).toContain("Ikigai");
+    expect(document.querySelector('#my-panel [data-my-action="request-now"][data-book-id="pass-1"]')).not.toBeNull();
+
+    click(document.querySelector('#my-panel [data-my-action="unfav"][data-book-id="pass-1"]'));
+    await settle();
+    expect(fake.deletes).toContain(pathOf("favorites", `${PRIYA.id}_pass-1`));
+    expect(panel()).toContain("No favourites yet");
+  });
+
+  it("forgets the stars on log out", async () => {
+    await logIn(PRIYA);
+    click(star("pass-1"));
+    await settle();
+    await (window as any).logoutMember();
+    expect(star("pass-1")).toBeNull();
+  });
+});
+
+describe("Confirm status on my own book", () => {
+  beforeEach(loadSite);
+
+  it("switches off the three options for the owner and points to My page", async () => {
+    await logIn(PRIYA);
+    (window as any).closeModal("my-page-modal");
+    (window as any).openConfirmStatusModal("lend-1");
+    const select = document.getElementById("confirm-action") as HTMLSelectElement;
+    expect(select.disabled).toBe(true);
+    expect([...select.options].every((o) => o.disabled)).toBe(true);
+    expect(isHidden("confirm-own-note")).toBe(false);
+    expect((document.querySelector("#confirm-status-modal button[type='submit']") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("keeps them on for someone else's book", async () => {
+    await logIn(PRIYA);
+    (window as any).closeModal("my-page-modal");
+    (window as any).openConfirmStatusModal("pass-1");
+    const select = document.getElementById("confirm-action") as HTMLSelectElement;
+    expect(select.disabled).toBe(false);
+    expect([...select.options].some((o) => o.disabled)).toBe(false);
+    expect(isHidden("confirm-own-note")).toBe(true);
   });
 });
