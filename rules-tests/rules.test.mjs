@@ -431,3 +431,37 @@ describe("waitlist when a book is available again", () => {
     await assertFails(waitlistQ(p, "pass-1"));
   });
 });
+describe("organizer test books", () => {
+  const tb = (id, extra = {}) => ({ id, title: "[TEST] T", author: "A", tier: "lend", genre: "Lend · 30d", city: "Tokyo", owner: "Priya", status: "Available", coverBg: "", note: "n", isTest: true, createdAt: 1, lastEvent: "listed", lastEventAt: serverTimestamp(), ...extra });
+  const addTest = (db, id, extra) => {
+    const b = writeBatch(db);
+    b.set(doc(db, D, "books", id), tb(id, extra));
+    b.set(doc(db, D, "book_contacts", id), { ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email, updatedAt: 1 });
+    b.set(doc(db, D, "books", id, "events", `listed-${id}`), { type: "listed", at: serverTimestamp() });
+    return b.commit();
+  };
+  it("the organizer can add marked test books under a member, and remove them", async () => {
+    const a = admin();
+    await assertSucceeds(addTest(a, "test-1-001"));
+    const b = writeBatch(a);
+    b.delete(doc(a, D, "books", "test-1-001", "events", "listed-test-1-001"));
+    b.delete(doc(a, D, "book_contacts", "test-1-001"));
+    b.delete(doc(a, D, "books", "test-1-001"));
+    await assertSucceeds(b.commit());
+  });
+  it("only clearly marked test books", async () => {
+    await assertFails(addTest(admin(), "x-1"));
+    await assertFails(addTest(admin(), "test-1-002", { title: "Real title" }));
+    await assertFails(addTest(admin(), "test-1-003", { isTest: false }));
+    await assertFails(addTest(admin(), "test-1-004", { status: "Borrowed" }));
+  });
+  it("members can't use the organizer's test-book route", async () => {
+    const db = as("u1"); await login(db, "u1", PRIYA);
+    await assertFails(addTest(db, "test-1-005"));
+  });
+  it("the owner sees a test book among their books (My page)", async () => {
+    await addTest(admin(), "test-1-006");
+    const db = as("u1"); await login(db, "u1", PRIYA);
+    await assertSucceeds(getDocs(query(collection(db, D, "book_contacts"), where("ownerMemberId", "==", PRIYA.id))));
+  });
+});

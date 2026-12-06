@@ -151,6 +151,14 @@ service cloud.firestore {
         && str(request.resource.data.note, 1000)
         && str(request.resource.data.owner, 100)
         && getAfter(contactsPath(bookId)).data.ownerMemberId == sessionMember();
+      // The organizer's "Add test books" tool (admin page): only clearly
+      // marked test books ("test-" ID, "[TEST] " title, isTest), so the
+      // "Remove all test books" button can find every one of them.
+      allow create: if isAdmin()
+        && bookId.matches('^test-.*')
+        && request.resource.data.isTest == true
+        && request.resource.data.title.matches('^\\[TEST\\] .*')
+        && request.resource.data.status == 'Available';
 
       // Verified members may only change the status (along real moves), the
       // activity stamp and, on a Pass Along handover, the holder's display
@@ -204,6 +212,8 @@ service cloud.firestore {
     }
     match /artifacts/book-and-chai-japan/public/data/books/{bookId}/events/{eventId} {
       allow read: if true;
+      // The "listed" step of an organizer's test book (see books).
+      allow create: if isAdmin() && bookId.matches('^test-.*');
       allow create: if hasSession()
         && request.resource.data.keys().hasOnly(['type', 'at'])
         && request.resource.data.at == request.time
