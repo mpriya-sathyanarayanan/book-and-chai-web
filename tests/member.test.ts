@@ -288,3 +288,109 @@ describe("Organizer's member account (Book & Chai)", () => {
     expect(panel()).toContain("Varun requested “Kafka on the Shore”");
   });
 });
+
+// My page buttons and the timeline steps they record, over a whole loan.
+describe("My page: Mark as handed over / Mark as returned", () => {
+  beforeEach(loadSite);
+
+  const stepClasses = () => [...document.querySelectorAll("#my-panel .progress-steps li")].map((li) => li.className);
+  const eventsOf = (bookId: string) => writesTo("events").filter((w) => w.path.includes(`/books/${bookId}/events/`)).map((w) => w.data.type);
+  const btn = (action: string) => document.querySelector(`[data-my-action="${action}"][data-book-id="lend-1"]`);
+
+  it("takes a Lend book through requested, handed over and returned", async () => {
+    seedRequest();
+    await logIn(PRIYA);
+    tab("books");
+    expect(stepClasses()).toEqual(["is-done", "is-current", "", ""]);
+    expect(btn("returned")).toBeNull();
+    fake.writes = [];
+
+    click(btn("handed-over"));
+    await settle();
+    expect(fake.store.get(pathOf("books", "lend-1"))).toMatchObject({ status: "Borrowed", lastEvent: "borrowed" });
+    expect(stepClasses()).toEqual(["is-done", "is-done", "is-current", ""]);
+    expect(btn("handed-over")).toBeNull();
+    expect(text("toast-container")).toContain("Status updated");
+
+    click(btn("returned"));
+    await settle();
+    expect(fake.store.get(pathOf("books", "lend-1"))).toMatchObject({ status: "Available", lastEvent: "available" });
+    expect(eventsOf("lend-1")).toEqual(["handed_over", "returned"]);
+    // Round finished: every step done, back on the shelf.
+    expect(stepClasses()).toEqual(["is-done", "is-done", "is-done", "is-done"]);
+    expect(panel()).toContain("Back on the shelf for the next reader.");
+    expect(btn("returned")).toBeNull();
+
+    // Each change is also in the organizer's status updates.
+    expect(writesTo("confirmations").map((w) => w.data.actionType)).toEqual(["mark-borrowed", "mark-available"]);
+    expect(writesTo("confirmations")[0].data).toMatchObject({ recipientEmail: VARUN.email, ownerMemberId: PRIYA.id });
+    expect(writesTo("confirmations")[1].data).toMatchObject({ recipientEmail: "", newStatus: "Available" });
+  });
+
+  it("shows the same steps on the public Progress view", async () => {
+    seedRequest();
+    await logIn(PRIYA);
+    tab("books");
+    click(btn("handed-over"));
+    await settle();
+    // The history the buttons wrote, as the shelf reads it back.
+    (window as any).closeModal("my-page-modal");
+    click(document.querySelector('[data-book-action="progress"][data-book-id="lend-1"]'));
+    await settle();
+
+    const steps = [...document.querySelectorAll("#progress-body .progress-steps li")].map((li) => li.className);
+    expect(steps).toEqual(["is-done", "is-done", "is-current", ""]);
+    expect(text("progress-body")).toContain("Handed over");
+  });
+
+  it("Request fell through puts the book back to Listed", async () => {
+    seedRequest();
+    await logIn(PRIYA);
+    tab("books");
+    fake.writes = [];
+    click(btn("fell-through"));
+    await settle();
+
+    expect(fake.store.get(pathOf("books", "lend-1"))).toMatchObject({ status: "Available" });
+    expect(eventsOf("lend-1")).toEqual(["available"]);
+    expect(stepClasses()).toEqual(["is-current", "", "", ""]);
+  });
+
+  it("only the owner gets the buttons", async () => {
+    seedRequest();
+    await logIn(VARUN);
+    tab("books");
+    expect(btn("handed-over")).toBeNull();
+    tab("borrowing");
+    expect(btn("handed-over")).toBeNull();
+    expect(btn("returned")).toBeNull();
+  });
+
+  it("reports a failed save and changes nothing", async () => {
+    seedRequest();
+    await logIn(PRIYA);
+    tab("books");
+    fake.writes = [];
+    fake.failWrite = (_op, path) => (path.includes("/books/") ? Object.assign(new Error("x"), { code: "unavailable" }) : null);
+    click(btn("handed-over"));
+    await settle();
+
+    expect(fake.store.get(pathOf("books", "lend-1"))).toMatchObject({ status: "Requested" });
+    expect(writesTo("events")).toHaveLength(0);
+    expect(text("toast-container")).toContain("Couldn't update");
+    expect(stepClasses()).toEqual(["is-done", "is-current", "", ""]);
+  });
+
+  it("asks to log in again when the 30-day login has run out", async () => {
+    seedRequest();
+    await logIn(PRIYA);
+    tab("books");
+    fake.failWrite = () => Object.assign(new Error("denied"), { code: "permission-denied" });
+    click(btn("handed-over"));
+    await settle();
+
+    expect(text("toast-container")).toContain("Your login has expired");
+    expect(isHidden("login-modal")).toBe(false);
+    expect(text("member-nav-label")).toBe("Log in");
+  });
+});
