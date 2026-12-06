@@ -90,7 +90,8 @@ describe("status changes", () => {
     const v = as("v"); await login(v, "v", VARUN);
     await assertFails(updateDoc(doc(as("anon"), D, "books", "lend-1"), { status: "Requested" }));
     await assertSucceeds(updateDoc(doc(v, D, "books", "lend-1"), { status: "Requested", lastEvent: "requested", lastEventAt: serverTimestamp() }));
-    await assertSucceeds(updateDoc(doc(v, D, "books", "lend-1"), { lastEvent: "waitlisted", lastEventAt: serverTimestamp() }));
+    // Joining a waitlist doesn't touch the book (its step goes with the request).
+    await assertFails(updateDoc(doc(v, D, "books", "lend-1"), { lastEvent: "waitlisted", lastEventAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(v, D, "books", "lend-1"), { status: "Borrowed" }));
     const p = as("p"); await login(p, "p", PRIYA);
     await assertSucceeds(updateDoc(doc(p, D, "books", "lend-1"), { status: "Borrowed", lastEvent: "borrowed", lastEventAt: serverTimestamp() }));
@@ -198,12 +199,12 @@ describe("book history (events)", () => {
     await assertSucceeds(b.commit());
     // wrong type for the change
     b = writeBatch(v);
-    b.update(doc(v, D, "books", "lend-1"), { lastEvent: "waitlisted", lastEventAt: serverTimestamp() });
+    b.set(doc(v, D, "requests", "e2"), reqData({ type: "Waitlist" }));
     b.set(ev(v, "lend-1", "e2"), { type: "handed_over", at: serverTimestamp() });
     await assertFails(b.commit());
     // extra fields (names, emails) are refused
     b = writeBatch(v);
-    b.update(doc(v, D, "books", "lend-1"), { lastEvent: "waitlisted", lastEventAt: serverTimestamp() });
+    b.set(doc(v, D, "requests", "e3"), reqData({ type: "Waitlist" }));
     b.set(ev(v, "lend-1", "e3"), { type: "waitlisted", at: serverTimestamp(), who: VARUN.email });
     await assertFails(b.commit());
     // owner hands over, then marks returned
@@ -241,6 +242,60 @@ describe("book history (events)", () => {
     b2.set(doc(v, D, "confirmations", "c10"), confData());
     b2.set(ev(v, "pass-1", "c10"), { type: "checkin", at: serverTimestamp() });
     await assertFails(b2.commit());
+  });
+  it("a waitlist step needs the member's own waitlist request (same ID) in the same batch", async () => {
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), D, "books", "lend-1"), { status: "Requested" }));
+    const v = as("v"); await login(v, "v", VARUN);
+    await assertFails(setDoc(ev(v, "lend-1", "w1"), { type: "waitlisted", at: serverTimestamp() }));
+    let b = writeBatch(v);
+    b.set(doc(v, D, "requests", "w1"), reqData({ type: "Waitlist" }));
+    b.set(ev(v, "lend-1", "w1"), { type: "waitlisted", at: serverTimestamp() });
+    await assertSucceeds(b.commit());
+    // the book is unchanged
+    let book;
+    await env.withSecurityRulesDisabled(async (c) => { book = (await getDoc(doc(c.firestore(), D, "books", "lend-1"))).data(); });
+    if (book.lastEvent !== undefined || book.status !== "Requested") throw new Error("book changed");
+    // not with an existing request, a Request (not Waitlist), another book's request, or someone else's
+    await assertFails(setDoc(ev(v, "lend-1", "w1"), { type: "waitlisted", at: serverTimestamp() }));
+    b = writeBatch(v);
+    b.set(doc(v, D, "requests", "w2"), reqData({ type: "Request" }));
+    b.set(ev(v, "lend-1", "w2"), { type: "waitlisted", at: serverTimestamp() });
+    await assertFails(b.commit());
+    b = writeBatch(v);
+    b.set(doc(v, D, "requests", "w3"), reqData({ type: "Waitlist", bookId: "pass-1", ownerMemberId: VARUN.id }));
+    b.set(ev(v, "lend-1", "w3"), { type: "waitlisted", at: serverTimestamp() });
+    await assertFails(b.commit());
+    const p = as("p"); await login(p, "p", PRIYA);
+    b = writeBatch(p);
+    b.set(doc(p, D, "requests", "w4"), reqData({ type: "Waitlist" }));
+    b.set(ev(p, "lend-1", "w4"), { type: "waitlisted", at: serverTimestamp() });
+    await assertFails(b.commit()); // the request is Varun's, the session Priya's
+  });
+  it("no restamping a book without moving it, so no invented steps", async () => {
+    const v = as("v"); await login(v, "v", VARUN);
+    // Available Lend book: "returned" stamp + step without a return
+    let b = writeBatch(v);
+    b.update(doc(v, D, "books", "lend-1"), { lastEvent: "available", lastEventAt: serverTimestamp() });
+    b.set(ev(v, "lend-1", "f1"), { type: "returned", at: serverTimestamp() });
+    await assertFails(b.commit());
+    await assertFails(updateDoc(doc(v, D, "books", "lend-1"), { lastEvent: "borrowed", lastEventAt: serverTimestamp() }));
+    // the stamp must name the move
+    await assertFails(updateDoc(doc(v, D, "books", "lend-1"), { status: "Requested", lastEvent: "borrowed", lastEventAt: serverTimestamp() }));
+    // the owner can't restamp either
+    const p = as("p"); await login(p, "p", PRIYA);
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), D, "books", "lend-1"), { status: "Borrowed" }));
+    b = writeBatch(p);
+    b.update(doc(p, D, "books", "lend-1"), { lastEvent: "borrowed", lastEventAt: serverTimestamp() });
+    b.set(ev(p, "lend-1", "f2"), { type: "handed_over", at: serverTimestamp() });
+    await assertFails(b.commit());
+    // the organizer still can
+    await assertSucceeds(updateDoc(doc(admin(), D, "books", "lend-1"), { lastEvent: "borrowed", lastEventAt: serverTimestamp() }));
+  });
+  it("a second request for a book that was just requested is refused", async () => {
+    const v = as("v"); await login(v, "v", VARUN);
+    await assertSucceeds(updateDoc(doc(v, D, "books", "lend-1"), { status: "Requested", lastEvent: "requested", lastEventAt: serverTimestamp() }));
+    const p = as("p"); await login(p, "p", PRIYA);
+    await assertFails(updateDoc(doc(p, D, "books", "lend-1"), { status: "Requested", lastEvent: "requested", lastEventAt: serverTimestamp() }));
   });
   it("visitors without a session can't write history", async () => {
     const a = as("anon");
