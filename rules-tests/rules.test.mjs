@@ -247,3 +247,15 @@ describe("book history (events)", () => {
     await assertFails(setDoc(ev(a, "lend-1", "x"), { type: "listed", at: serverTimestamp() }));
   });
 });
+
+describe("organizer's member account", () => {
+  const ORG = { id: "BC-BOOK-003", email: "bookandchai.circle@gmail.com" };
+  it("joins like any member and logs in with the circle email", async () => {
+    const o = as("org");
+    await assertSucceeds(setDoc(doc(o, D, "member_directory", ORG.id), { memberId: ORG.id, emailHash: h(ORG.email), name: "Book & Chai", createdAt: 1 }));
+    await assertFails(login(o, "org", ORG, PRIYA.email));
+    await assertSucceeds(login(o, "org", ORG));
+    await assertSucceeds(getDocs(query(collection(o, D, "book_contacts"), where("ownerMemberId", "==", ORG.id))));
+    await assertSucceeds(getDocs(query(collection(o, D, "requests"), where("ownerMemberId", "==", ORG.id))));
+  });
+});

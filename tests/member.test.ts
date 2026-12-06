@@ -210,3 +210,81 @@ describe("Book progress from the shelf", () => {
     expect(text("progress-body")).toContain("Listed on the shelf");
   });
 });
+
+// The organizer joins the circle like any member, with the circle's own email,
+// and uses that Member ID to log in (the admin page keeps its separate Google sign-in).
+describe("Organizer's member account (Book & Chai)", () => {
+  const ADMIN_EMAIL = "bookandchai.circle@gmail.com";
+  beforeEach(loadSite);
+
+  async function joinAsOrganizer() {
+    (window as any).openModal("invite-modal");
+    fill({
+      "inv-name": "Book & Chai",
+      "inv-email": ADMIN_EMAIL,
+      "inv-phone": "090-0000-0000",
+      "inv-city": "Yokohama",
+      "inv-vouch": "Organizer",
+      "inv-book": ""
+    });
+    await submit("submitInviteRequest", "#inv-form");
+    return text("inv-issued-id");
+  }
+
+  it("joins through Join the Circle and gets a Member ID", async () => {
+    const id = await joinAsOrganizer();
+
+    expect(id).toBe("BC-BOOK-003");
+    expect(fake.store.get(pathOf("member_directory", id))).toMatchObject({ memberId: id, name: "Book & Chai" });
+    // Joining doesn't log anyone in.
+    expect(text("member-nav-label")).toBe("Log in");
+  });
+
+  it("logs in with that ID and the organizer email, and opens My page", async () => {
+    const id = await joinAsOrganizer();
+    (window as any).closeModal("invite-modal");
+    await logIn({ id, email: ADMIN_EMAIL });
+
+    expect(fake.store.get(SESSION)).toMatchObject({ memberId: id, email: ADMIN_EMAIL });
+    expect(text("my-name")).toBe("Book & Chai");
+    expect(text("my-id")).toBe(id);
+    expect(text("member-nav-label")).toBe("My page");
+  });
+
+  it("refuses the organizer ID with another member's email", async () => {
+    const id = await joinAsOrganizer();
+    (window as any).closeModal("invite-modal");
+    await logIn({ id, email: PRIYA.email });
+
+    expect(fake.store.get(SESSION)).toBeUndefined();
+    expect(text("login-error-text")).toMatch(/does not match/);
+  });
+
+  it("lists a book while logged in and sees requests for it on My page", async () => {
+    const id = await joinAsOrganizer();
+    (window as any).closeModal("invite-modal");
+    await logIn({ id, email: ADMIN_EMAIL });
+    (window as any).closeModal("my-page-modal");
+
+    (window as any).openModal("add-book-modal");
+    // Member ID, email and name come pre-filled from the login.
+    expect((document.getElementById("new-member-id") as HTMLInputElement).value).toBe(id);
+    expect((document.getElementById("new-owner-email") as HTMLInputElement).value).toBe(ADMIN_EMAIL);
+    fill({ "new-title": "Kafka on the Shore", "new-author": "Haruki Murakami", "new-tier": "lend", "new-city": "Yokohama" });
+    await submit("submitNewBook", "#add-book-form");
+    const bookId = writesTo("books")[0].path.split("/").pop()!;
+    expect(fake.store.get(pathOf("book_contacts", bookId))).toMatchObject({ ownerMemberId: id, ownerEmail: ADMIN_EMAIL });
+
+    putDoc(pathOf("requests", "r-org"), {
+      bookId, bookTitle: "Kafka on the Shore", ownerMemberId: id, requesterMemberId: VARUN.id, requesterName: VARUN.name,
+      requesterContact: VARUN.email, handoff: "Local Station Handoff (Free)", station: "Yokohama", type: "Request", createdAt: Date.now() + 1000
+    });
+    await settle();
+    expect(text("member-nav-badge")).toBe("1");
+
+    (window as any).openMyPage("books");
+    expect(panel()).toContain("Kafka on the Shore");
+    tab("notifications");
+    expect(panel()).toContain("Varun requested “Kafka on the Shore”");
+  });
+});
