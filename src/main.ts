@@ -654,7 +654,18 @@ function myNotifications() {
     items.push({ kind: r.type === "Waitlist" ? "my_waitlist" : "my_request", at, own: true, bookId, title: r.bookTitle, book: bookById(bookId) });
     const book = bookById(bookId);
     const changedAt = book?.lastEventAt ? toMillisOrNull(book.lastEventAt) : null;
-    if (book && changedAt && changedAt > at && (book.lastEvent === "borrowed" || book.lastEvent === "available")) {
+    if (r.type === "Waitlist") {
+      // Waiting for it: tell me when it's back (with Request now), or that
+      // someone else requested it first. A handover to the member who was
+      // ahead of me isn't news for me.
+      if (book && changedAt && changedAt > at) {
+        if (book.status === "Available" && book.lastEvent === "available") {
+          items.push({ kind: "my_waitlist_available", at: changedAt, bookId, title: book.title, book });
+        } else if (book.status === "Requested" && book.lastEvent === "requested") {
+          items.push({ kind: "my_waitlist_missed", at: changedAt, bookId, title: book.title, book });
+        }
+      }
+    } else if (book && changedAt && changedAt > at && (book.lastEvent === "borrowed" || book.lastEvent === "available")) {
       items.push({ kind: book.lastEvent === "borrowed" ? "my_handed_over" : "my_available", at: changedAt, bookId, title: book.title, book });
     }
   }
@@ -1055,6 +1066,12 @@ function notificationActions(n) {
   if (n.kind === "request") return requestNotificationActions(n);
   if (n.kind === "handover_check" || n.kind === "checkin") return statusNotificationActions(n);
   if (!n.kind.startsWith("my_") || !n.book) return "";
+  if (n.kind === "my_waitlist_available" && n.book.status === "Available") {
+    return `<div class="flex flex-wrap items-center gap-3 mt-2">
+        ${myActionBtn("request-now", n.bookId, "my_btn_request_now", true)}
+        <button type="button" data-my-action="progress" data-book-id="${escapeHtml(n.bookId)}" class="book-btn-link cursor-pointer">${escapeHtml(t("progress_btn"))} →</button>
+      </div>`;
+  }
   const id = escapeHtml(n.bookId);
   const latestForBook = myNotifications().find((x) => x.bookId === n.bookId && x.kind.startsWith("my_"));
   const passOn =
@@ -1129,6 +1146,11 @@ async function onMyPageAction(action, bookId) {
   if (action === "progress") {
     closeModal("my-page-modal");
     openProgressModal(bookId);
+    return;
+  }
+  if (action === "request-now") {
+    closeModal("my-page-modal");
+    openRequestModal(bookId);
     return;
   }
   if (action === "email" || action === "email-not-yet") {
@@ -1221,7 +1243,11 @@ async function onMyPageAction(action, bookId) {
     }
     return;
   }
-  showToast(t("my_status_updated"), fillTemplate(t("my_updated_msg"), { title: book.title, status: statusLabel(book.status) }));
+  showToast(
+    t("my_status_updated"),
+    fillTemplate(t("my_updated_msg"), { title: book.title, status: statusLabel(book.status) }) +
+      (result.waitlistNotified ? ` ${fillTemplate(t("my_waitlist_emailed"), { n: String(result.waitlistNotified) })}` : "")
+  );
 }
 
 const I18N = {
@@ -1252,6 +1278,10 @@ const I18N = {
     my_tab_books: "My books",
     card_my_book: "My book",
     my_waitlist_count: "Waitlist: {n}",
+    my_notif_my_waitlist_available: "“{title}” is available again. You were on the waitlist: request it now (first come, first served).",
+    my_notif_my_waitlist_missed: "Another member requested “{title}” first. You're still on the waitlist.",
+    my_btn_request_now: "Request now",
+    my_waitlist_emailed: "We emailed {n} member(s) on the waitlist.",
     step_contacted: "Emailed",
     ev_contacted: "Owner emailed the requester",
     ev_confirmed: "Owner confirmed the status",
@@ -1599,6 +1629,10 @@ const I18N = {
     my_tab_books: "登録した本",
     card_my_book: "自分の本",
     my_waitlist_count: "順番待ち：{n}人",
+    my_notif_my_waitlist_available: "「{title}」が貸出可能になりました。順番待ちをしていた本です。今すぐリクエストできます（先着順）。",
+    my_notif_my_waitlist_missed: "「{title}」は先に別のメンバーがリクエストしました。順番待ちはそのままです。",
+    my_btn_request_now: "今すぐリクエスト",
+    my_waitlist_emailed: "順番待ちのメンバー{n}人にメールしました。",
     step_contacted: "メール済み",
     ev_contacted: "持ち主がリクエストした人にメールしました",
     ev_confirmed: "持ち主がステータスを確認しました",
@@ -3291,6 +3325,56 @@ async function submitConfirmStatus(event) {
 // handover, the new holder's private record in one batch; then logs the
 // organizer's status confirmation.
 // Returns { ok: true, isCheckInFlag } or { ok: false, error, err }.
+// The book is back on the shelf: email everyone on its waitlist (first come,
+// first served; they request it from My page). Best effort. The rules let
+// only the book's current owner or holder read its waitlist.
+async function notifyWaitlist(book, member, exclude = []) {
+  const templateId = EMAILJS_REQUEST_TEMPLATE_ID || EMAILJS_TEMPLATE_ID;
+  if (!db || !emailjs || !EMAILJS_PUBLIC_KEY || !EMAILJS_SERVICE_ID || !templateId) return 0;
+  let rows = [];
+  try {
+    const snap = await withTimeout(getDocs(query(dataCol("requests"), where("bookId", "==", String(book.id)), where("type", "==", "Waitlist"))));
+    snap.forEach((d) => rows.push(d.data()));
+  } catch (err) {
+    console.error("Waitlist read error:", err?.code, err?.message, err);
+    return 0;
+  }
+  const latest = new Map();
+  for (const r of rows) {
+    const prev = latest.get(r.requesterMemberId);
+    if (!prev || (Number(r.createdAt) || 0) > (Number(prev.createdAt) || 0)) latest.set(r.requesterMemberId, r);
+  }
+  let sent = 0;
+  for (const r of latest.values()) {
+    if (r.requesterMemberId === member.id || exclude.includes(r.requesterMemberId)) continue;
+    if (!String(r.requesterContact || "").includes("@")) continue;
+    try {
+      await emailjs.send(
+        EMAILJS_SERVICE_ID,
+        templateId,
+        {
+          to_name: r.requesterName || r.requesterMemberId,
+          to_email: r.requesterContact,
+          email_intro: `Good news: "${book.title}" is available again on Book & Chai. You were on its waitlist. Log in and tap "Request now" on My page to ask for it (first come, first served).`,
+          book_title: book.title,
+          owner_name: book.owner,
+          owner_email: "",
+          requester_name: `${r.requesterName || ""} (${r.requesterMemberId})`,
+          requester_contact: r.requesterContact,
+          handoff_method: r.handoff || "",
+          station_or_city: r.station || "",
+          reply_to: CIRCLE_EMAIL || member.email
+        },
+        { publicKey: EMAILJS_PUBLIC_KEY }
+      );
+      sent++;
+    } catch (err) {
+      console.error("Waitlist email error:", err);
+    }
+  }
+  return sent;
+}
+
 async function applyStatusChange({ book, action, member, recipientEmail = "" }) {
   const isCheckInFlag = action === "flag-checkin";
   const isLendBook = book.tier !== "pass-along";
@@ -3322,6 +3406,7 @@ async function applyStatusChange({ book, action, member, recipientEmail = "" }) 
     }
   }
   const ownerAfter = handover ? member.id : contacts?.ownerMemberId || "";
+  let waitlistNotified = 0;
 
   const nowTs = Date.now();
   const confId = `${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
@@ -3377,6 +3462,9 @@ async function applyStatusChange({ book, action, member, recipientEmail = "" }) 
     } catch (err) {
       return failed(err, "Cloud status sync error:");
     }
+    const becameAvailable = updated.status === "Available" && book.status !== "Available";
+    // The Lend borrower who just returned it isn't waiting for it.
+    const returnedBy = isLendBook && book.status === "Borrowed" ? latestRequestFor(book.id)?.requesterMemberId : "";
     Object.assign(book, updated);
     renderBooks();
     renderMyPage();
@@ -3385,6 +3473,9 @@ async function applyStatusChange({ book, action, member, recipientEmail = "" }) 
       await withTimeout(setDoc(confRef, confirmation));
     } catch (err) {
       console.error("Cloud confirmation log error:", err?.code, err?.message, err);
+    }
+    if (becameAvailable) {
+      waitlistNotified = await notifyWaitlist(book, member, [returnedBy].filter(Boolean));
     }
   }
 
@@ -3407,7 +3498,7 @@ async function applyStatusChange({ book, action, member, recipientEmail = "" }) 
     }
   }
 
-  return { ok: true, isCheckInFlag };
+  return { ok: true, isCheckInFlag, waitlistNotified };
 }
 
 async function submitContactForm(event) {

@@ -308,7 +308,11 @@ service cloud.firestore {
             || request.resource.data.ownerMemberId == bookOwnerId(request.resource.data.bookId));
       allow read: if isAdmin() || (hasSession()
         && (resource.data.ownerMemberId == sessionMember()
-            || resource.data.requesterMemberId == sessionMember()));
+            || resource.data.requesterMemberId == sessionMember()
+            // A book's current owner or Pass Along holder may read its
+            // waitlist, to tell those members it is available again.
+            || (resource.data.type == 'Waitlist'
+                && bookOwnerId(resource.data.bookId) == sessionMember())));
       allow update, delete: if isAdmin();
     }
 

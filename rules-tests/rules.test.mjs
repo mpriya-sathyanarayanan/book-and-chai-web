@@ -337,3 +337,28 @@ describe("owner steps from My page notifications", () => {
     await assertFails(setDoc(ev(p, "lend-1", "k3"), { type: "confirmed", at: Timestamp.fromMillis(1) }));
   });
 });
+
+describe("waitlist when a book is available again", () => {
+  const AIKO = { id: "BC-AIKO-003", email: "aiko@example.com", name: "Aiko" };
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      const db = c.firestore();
+      await setDoc(doc(db, D, "member_directory", AIKO.id), { memberId: AIKO.id, name: AIKO.name, emailHash: h(AIKO.email), createdAt: 1 });
+      // Aiko waited for pass-1 while Priya held it (so the entry names Priya).
+      await setDoc(doc(db, D, "requests", "w1"), reqData({ bookId: "pass-1", tier: "pass-along", ownerMemberId: PRIYA.id, requesterMemberId: AIKO.id, requesterName: "Aiko", requesterContact: AIKO.email, type: "Waitlist" }));
+      await setDoc(doc(db, D, "requests", "r1"), reqData({ bookId: "pass-1", tier: "pass-along", ownerMemberId: PRIYA.id, type: "Request" }));
+    });
+  });
+  const waitlistQ = (db, bookId) => getDocs(query(collection(db, D, "requests"), where("bookId", "==", bookId), where("type", "==", "Waitlist")));
+  it("the book's current holder can read its waitlist (not its other requests)", async () => {
+    const v = as("v"); await login(v, "v", VARUN); // Varun holds pass-1 now
+    await assertSucceeds(waitlistQ(v, "pass-1"));
+    await assertFails(getDocs(query(collection(v, D, "requests"), where("bookId", "==", "pass-1"))));
+  });
+  it("other members can't read someone else's book waitlist", async () => {
+    const a = as("a"); await login(a, "a", AIKO);
+    await assertFails(waitlistQ(a, "lend-1"));
+    const p = as("p"); await login(p, "p", PRIYA); // no longer holds pass-1
+    await assertFails(waitlistQ(p, "pass-1"));
+  });
+});
