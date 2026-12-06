@@ -1,6 +1,6 @@
 # Book & Chai — Technical Guide (Latest)
 
-> **Last synced with main:** `34e1906` (2026-12-06, after PR #40 "Review fixes: waitlist joins leave the book alone, no restamped history, stale Email button")
+> **Last synced with main:** `2d23052` (2026-12-06, after PR #42 "Smaller review fixes: delete timeout and server time, refused saves, request times, Japanese toasts")
 > This guide is kept up to date from the code on `main`. It replaces the older
 > *Project Documentation & Architecture Guide* and the tech tab of the *Home Wiki*,
 > which describe the earlier single-file site and are kept only for history.
@@ -105,9 +105,9 @@ below means a visitor with a valid `member_sessions` record (less than 30 days o
 | `member_directory/{memberId}` | `memberId`, `name`, `emailHash`, `createdAt`, used to verify IDs | Anyone signed in, one ID at a time | Create only; admin for changes |
 | `member_emails/{sha256(email)}` | `createdAt`. One membership per email | Admin | Create only (an existing email makes the create fail) |
 | `meta/circle_stats` | `memberCount`, `updatedAt`, `bumpedAt` | Anyone signed in | +1 only, server-time stamped, at most once every 3 s |
-| `requests/{id}` | Request / waitlist records, with `ownerMemberId` | Admin; the owner and the requester; the book's current holder can read its waitlist | A real member whose email matches their ID; `ownerMemberId` must match `book_contacts` |
+| `requests/{id}` | Request / waitlist records, with `ownerMemberId`; `createdAt` (device time) and, since PR #42, `requestedAt` (server time) | Admin; the owner and the requester; the book's current holder can read its waitlist | A real member whose email matches their ID; `ownerMemberId` must match `book_contacts`; `requestedAt`, if present, must be the server's time |
 | `confirmations/{id}` | Status updates and check-in flags, including borrower emails, `followUpRequired`, `followUpResolved`, `ownerMemberId` | Admin; the book's owner and the member who sent it | A real member whose email matches their ID |
-| `deletions/{id}` | Log of deleted books and members (`kind: "member"`); owner deletions are `{bookId}_owner` with `deletedVia: "My page"` | Admin | Admin; a logged-in owner deleting their own book |
+| `deletions/{id}` | Log of deleted books and members (`kind: "member"`); owner deletions are `{bookId}_owner` with `deletedVia: "My page"` and `deletedAtServer` (server time) | Admin | Admin; a logged-in owner deleting their own book |
 
 **Status moves allowed:** Available → Requested or Borrowed; Requested → Borrowed or
 Available; Borrowed → Available. **Activity events (`lastEvent`):** `listed`, `requested`,
@@ -131,7 +131,9 @@ still show `waitlisted`; joining a waitlist no longer changes the book). **Histo
 compares the email's hash. On a match it writes `member_sessions/{uid}`
 (`recordMemberSession`) and logs the member in on this device. On a later visit
 `loadMemberSession` reuses the session if it is under 30 days old. Log out deletes it.
-If an action is refused because the session expired, the site asks the member to log in again.
+If a save is refused, the site re-reads the session (`loginExpired`): only if the 30-day
+login has really run out does it log the member out and open Log in; otherwise it says
+"This change wasn't allowed" (the book may have changed meanwhile) and keeps them logged in.
 
 ### Add Book (`submitNewBook`)
 Needs a login. Checks the member ID and email, then saves in **one batch**: the book
@@ -173,12 +175,19 @@ emails the rest with a "Request now on My page" note. The toast says how many we
 My page → My books, only while Available, after a confirmation. One batch deletes the
 book, its `book_contacts` record and its history, and writes a `deletions/{bookId}_owner`
 entry (`deletedVia: "My page"`), which the admin's Deleted Books shows as "By the owner on My page".
+The entry carries `deletedAtServer` (the server's time, shown on the organizer page), so a
+phone with a wrong clock can still delete. Loading the book's history first has the usual 15 s limit.
 
 ### Saving reliably
 Each form checks whether the visitor is offline first ("You seem to be offline…"),
 and a save that takes more than **15 s** gives up ("…please reload the page and try
 again"). Success is only shown after the database accepts the save. Errors that say
 the server couldn't be reached are kept separate from "Member not found".
+
+### Times from the server
+My page compares requests with a book's changes using the server's time: `reqTime` uses a
+request's `requestedAt` and falls back to `createdAt` for older requests. So a phone clock
+that's ahead doesn't hide "handed over" or "available again".
 
 ## 6. Organizer page (`admin.html`)
 
@@ -223,7 +232,7 @@ npm run test:rules        # Firestore rules tests (emulator; needs Java)
 npm run build             # type-check + production build into dist/
 ```
 
-- **Tests:** unit tests in `tests/` load the real `index.html` and `src/main.ts` in jsdom, with Firebase, EmailJS and network calls replaced by in-memory fakes (`tests/fakes.ts`). They cover every form, member login, My page and the progress timeline. Rules tests in `rules-tests/` run against the Firestore emulator and are not run in CI. As of 6 Dec (PR #40): 101 unit tests and 35 rules tests pass.
+- **Tests:** unit tests in `tests/` load the real `index.html` and `src/main.ts` in jsdom, with Firebase, EmailJS and network calls replaced by in-memory fakes (`tests/fakes.ts`). They cover every form, member login, My page and the progress timeline. Rules tests in `rules-tests/` run against the Firestore emulator and are not run in CI. As of 6 Dec (PR #42): 105 unit tests and 38 rules tests pass.
 - **Pull requests:** `.github/workflows/test.yml` runs the unit tests and the build on every PR to `main`.
 - **Deploy:** push or merge to `main`. GitHub Actions (`deploy.yml`) runs the unit tests, builds with the Actions variables and publishes to Pages. If a test fails, nothing is deployed and the live site stays as it was. In Pages settings, the source must stay **GitHub Actions**; "Deploy from a branch" races the build and can serve raw source.
 - **How changes ship:** feature branch → pull request → merge → automatic deploy.
