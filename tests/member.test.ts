@@ -213,6 +213,15 @@ describe("My page", () => {
     expect(isHidden("progress-modal")).toBe(false);
   });
 
+  it("compares my request with the handover by the server's clock, not my device's", async () => {
+    // My phone's clock was an hour ahead when I asked; the server stamped the real time.
+    seedRequest({ createdAt: Date.now() + 60 * 60 * 1000, requestedAt: Date.now() - 2000 });
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Borrowed", lastEvent: "borrowed", lastEventAt: Date.now() });
+    await logIn(VARUN);
+    tab("notifications");
+    expect(panel()).toContain("“The Psychology of Money” was marked as handed over");
+  });
+
   it("lets the reader of a Pass Along book pass it on, becoming its holder", async () => {
     putDoc(pathOf("books", "pass-1"), { ...fake.store.get(pathOf("books", "pass-1")), status: "Borrowed" });
     putDoc(pathOf("requests", "r2"), {
@@ -427,6 +436,8 @@ describe("My page: Mark as handed over / Mark as returned", () => {
     seedRequest();
     await logIn(PRIYA);
     tab("books");
+    // The session on the server is now 31 days old, so the rules refuse the save.
+    putDoc(SESSION, { ...fake.store.get(SESSION), verifiedAt: Date.now() - 31 * 24 * 60 * 60 * 1000 });
     fake.failWrite = () => Object.assign(new Error("denied"), { code: "permission-denied" });
     click(btn("handed-over"));
     await settle();
@@ -434,6 +445,37 @@ describe("My page: Mark as handed over / Mark as returned", () => {
     expect(text("toast-container")).toContain("Your login has expired");
     expect(isHidden("login-modal")).toBe(false);
     expect(text("member-nav-label")).toBe("Log in");
+  });
+
+  it("stays logged in when a save is refused for another reason", async () => {
+    seedRequest();
+    await logIn(PRIYA);
+    tab("books");
+    fake.failWrite = () => Object.assign(new Error("denied"), { code: "permission-denied" });
+    click(btn("handed-over"));
+    await settle();
+
+    expect(text("toast-container")).toContain("This change wasn't allowed");
+    expect(text("toast-container")).not.toContain("Your login has expired");
+    expect(isHidden("login-modal")).toBe(true);
+    expect(text("member-nav-label")).toBe("My page");
+  });
+
+  it("does the same for Yes, I sent it", async () => {
+    seedRequest();
+    await logIn(PRIYA);
+    tab("notifications");
+    const email = btn("email") as HTMLAnchorElement;
+    email.addEventListener("click", (e) => e.preventDefault());
+    click(email);
+    await settle();
+    putDoc(SESSION, { ...fake.store.get(SESSION), verifiedAt: Date.now() - 31 * 24 * 60 * 60 * 1000 });
+    fake.failWrite = () => Object.assign(new Error("denied"), { code: "permission-denied" });
+    click(btn("email-sent"));
+    await settle();
+
+    expect(text("toast-container")).toContain("Your login has expired");
+    expect(isHidden("login-modal")).toBe(false);
   });
 });
 
@@ -600,6 +642,8 @@ describe("My own books", () => {
       bookId: "lend-1", title: "The Psychology of Money", ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email,
       deletedVia: "My page", deletedBy: PRIYA.id, lastStatus: "Available"
     });
+    // Stamped by the server, so a wrong phone clock can't block it.
+    expect(writesTo("deletions")[0].data).toMatchObject({ deletedAtServer: { __serverTimestamp: true } });
     expect(text("toast-container")).toContain("is no longer on the shelf");
     expect(card("lend-1")).toBeNull();
     expect(panel()).toContain("You haven't listed any books yet.");

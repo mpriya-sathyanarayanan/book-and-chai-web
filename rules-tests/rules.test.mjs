@@ -176,6 +176,10 @@ describe("My page reads", () => {
     const { ownerMemberId, ...legacy } = reqData();
     await assertSucceeds(setDoc(doc(as("v0"), D, "requests", "r3"), legacy));
   });
+  it("requestedAt, when present, must be the server's time", async () => {
+    await assertSucceeds(setDoc(doc(as("v0"), D, "requests", "r4"), reqData({ requestedAt: serverTimestamp() })));
+    await assertFails(setDoc(doc(as("v0"), D, "requests", "r5"), reqData({ requestedAt: Timestamp.fromMillis(Date.now() - 3600000) })));
+  });
   it("confirmations: the owner sees those for their books", async () => {
     await assertSucceeds(setDoc(doc(as("v0"), D, "confirmations", "c1"), confData()));
     await assertFails(setDoc(doc(as("v0"), D, "confirmations", "c2"), confData({ ownerMemberId: VARUN.id })));
@@ -365,6 +369,16 @@ describe("members deleting their own books (My page)", () => {
     await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), D, "books", "lend-1"), { status: "Requested" }));
     const p = as("p"); await login(p, "p", PRIYA);
     await assertFails(delBatch(p, PRIYA));
+  });
+  it("a server-stamped log entry works whatever the phone's clock says", async () => {
+    const p = as("p"); await login(p, "p", PRIYA);
+    // The device clock is a day off, but deletedAtServer is the server's time.
+    await assertSucceeds(delBatch(p, PRIYA, { entry: { deletedAt: Date.now() - 86400000, deletedAtServer: serverTimestamp() } }));
+  });
+  it("without the server stamp, the device time must be close; a made-up server stamp fails", async () => {
+    const p = as("p"); await login(p, "p", PRIYA);
+    await assertFails(delBatch(p, PRIYA, { entry: { deletedAt: Date.now() - 86400000 } }));
+    await assertFails(delBatch(p, PRIYA, { entry: { deletedAtServer: Timestamp.fromMillis(Date.now() - 3600000) } }));
   });
   it("members still can't read the log", async () => {
     const p = as("p"); await login(p, "p", PRIYA);

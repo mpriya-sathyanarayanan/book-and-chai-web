@@ -324,7 +324,10 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
              'bookId', 'bookTitle', 'tier', 'owner', 'ownerEmail', 'ownerMemberId', 'requesterMemberId',
              'requesterName', 'requesterContact', 'handoff', 'station', 'type',
-             'requestEmailSent', 'requestEmailError', 'formspreeLogged', 'createdAt'])
+             'requestEmailSent', 'requestEmailError', 'formspreeLogged', 'createdAt', 'requestedAt'])
+        // requestedAt (when present) is the server's clock, so My page can
+        // compare a request with the book's server-stamped changes.
+        && (!('requestedAt' in request.resource.data) || request.resource.data.requestedAt == request.time)
         && isMember(request.resource.data.requesterMemberId)
         && emailMatches(request.resource.data.requesterMemberId, request.resource.data.requesterContact)
         && (!('ownerMemberId' in request.resource.data)
@@ -364,7 +367,7 @@ service cloud.firestore {
       allow create: if hasSession()
         && request.resource.data.keys().hasOnly([
              'bookId', 'title', 'author', 'tier', 'owner', 'ownerEmail', 'ownerMemberId',
-             'lastStatus', 'deletedVia', 'deletedBy', 'deletedAt'])
+             'lastStatus', 'deletedVia', 'deletedBy', 'deletedAt', 'deletedAtServer'])
         && request.resource.data.bookId is string
         && delId == request.resource.data.bookId + '_owner'
         && bookOwnerId(request.resource.data.bookId) == sessionMember()
@@ -375,7 +378,13 @@ service cloud.firestore {
         && request.resource.data.title == get(bookPath(request.resource.data.bookId)).data.title
         && request.resource.data.lastStatus == 'Available'
         && request.resource.data.deletedAt is int
-        && math.abs(request.resource.data.deletedAt - request.time.toMillis()) < 600000
+        // The server's time in deletedAtServer, or (older pages) a device
+        // time within 10 minutes of it. Stamped by the server, a wrong
+        // phone clock can't block the delete.
+        && (('deletedAtServer' in request.resource.data
+             && request.resource.data.deletedAtServer == request.time)
+            || (!('deletedAtServer' in request.resource.data)
+                && math.abs(request.resource.data.deletedAt - request.time.toMillis()) < 600000))
         && !existsAfter(bookPath(request.resource.data.bookId));
     }
   }

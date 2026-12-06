@@ -634,7 +634,7 @@ function myNotifications() {
   const items = [];
   for (const r of memberData.ownerRequests) {
     if (r.requesterMemberId === currentMember.id) continue;
-    items.push({ kind: r.type === "Waitlist" ? "waitlist" : "request", at: Number(r.createdAt) || 0, bookId: String(r.bookId), title: r.bookTitle, request: r, book: bookById(r.bookId) });
+    items.push({ kind: r.type === "Waitlist" ? "waitlist" : "request", at: reqTime(r), bookId: String(r.bookId), title: r.bookTitle, request: r, book: bookById(r.bookId) });
   }
   for (const c of memberData.ownerConfirmations) {
     if (c.actionType !== "checkin_flag" || c.memberId === currentMember.id) continue;
@@ -652,7 +652,7 @@ function myNotifications() {
   for (const r of myBorrowing()) {
     const bookId = String(r.bookId);
     if (memberData.bookIds.has(bookId)) continue;
-    const at = Number(r.createdAt) || 0;
+    const at = reqTime(r);
     items.push({ kind: r.type === "Waitlist" ? "my_waitlist" : "my_request", at, own: true, bookId, title: r.bookTitle, book: bookById(bookId) });
     const book = bookById(bookId);
     const changedAt = book?.lastEventAt ? toMillisOrNull(book.lastEventAt) : null;
@@ -672,6 +672,13 @@ function myNotifications() {
     }
   }
   return items.sort((a, b) => b.at - a.at);
+}
+
+// When a request was made: the server's time (requestedAt) when the record
+// has it, else the requester's device time (createdAt, older records). Used
+// wherever a request is compared with a book's server-stamped changes.
+function reqTime(r) {
+  return toMillisOrNull(r?.requestedAt) ?? (Number(r?.createdAt) || 0);
 }
 
 // A stored time in ms, or null while the server is still writing it.
@@ -846,15 +853,15 @@ function myBorrowing() {
   const latest = new Map();
   for (const r of memberData.myRequests) {
     const prev = latest.get(String(r.bookId));
-    if (!prev || (Number(r.createdAt) || 0) > (Number(prev.createdAt) || 0)) latest.set(String(r.bookId), r);
+    if (!prev || reqTime(r) > reqTime(prev)) latest.set(String(r.bookId), r);
   }
-  return [...latest.values()].sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+  return [...latest.values()].sort((a, b) => reqTime(b) - reqTime(a));
 }
 
 function latestRequestFor(bookId) {
   return memberData.ownerRequests
     .filter((r) => String(r.bookId) === String(bookId) && r.type !== "Waitlist")
-    .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))[0];
+    .sort((a, b) => reqTime(b) - reqTime(a))[0];
 }
 
 function statusLabel(status) {
@@ -883,7 +890,7 @@ function waitlistFor(bookId) {
   for (const r of memberData.ownerRequests) {
     if (String(r.bookId) !== String(bookId)) continue;
     const prev = latest.get(r.requesterMemberId);
-    if (!prev || (Number(r.createdAt) || 0) > (Number(prev.createdAt) || 0)) latest.set(r.requesterMemberId, r);
+    if (!prev || reqTime(r) > reqTime(prev)) latest.set(r.requesterMemberId, r);
   }
   return [...latest.values()].filter((r) => r.type === "Waitlist");
 }
@@ -925,7 +932,7 @@ function myDeleteHtml(book) {
 // Deleted Books log (the rules require all of these together).
 async function deleteMyBook(book) {
   const id = String(book.id);
-  const events = await getDocs(collection(db, "artifacts", appId, "public", "data", "books", id, "events"));
+  const events = await withTimeout(getDocs(collection(db, "artifacts", appId, "public", "data", "books", id, "events")));
   const batch = writeBatch(db);
   batch.set(doc(db, "artifacts", appId, "public", "data", "deletions", `${id}_owner`), {
     bookId: id,
@@ -938,7 +945,10 @@ async function deleteMyBook(book) {
     lastStatus: book.status || "",
     deletedVia: "My page",
     deletedBy: currentMember.id,
-    deletedAt: Date.now()
+    // deletedAt (this device's clock) sorts the organizer's list; the time
+    // shown is the server's, so a wrong phone clock can't block the delete.
+    deletedAt: Date.now(),
+    deletedAtServer: serverTimestamp()
   });
   events.forEach((d) => batch.delete(doc(db, "artifacts", appId, "public", "data", "books", id, "events", d.id)));
   batch.delete(doc(db, "artifacts", appId, "public", "data", "books", id));
@@ -985,7 +995,7 @@ function renderMyBooksPanel() {
 // When I said I emailed the requester of this request (a "contacted" step
 // in the book's history after the request), or null.
 function contactedAtFor(bookId, req) {
-  const after = Number(req?.createdAt) || 0;
+  const after = reqTime(req);
   const hits = cachedEvents(bookId).filter((e) => e.type === "contacted" && e.at >= after).map((e) => e.at);
   return hits.length ? Math.max(...hits) : null;
 }
@@ -1142,6 +1152,16 @@ function renderMyPage() {
   }
 }
 
+// A save was refused. If this device's login has run out (30 days), log out
+// and show the login screen; returns true then. Otherwise the login is fine
+// and the refusal had another reason (e.g. the book changed meanwhile).
+async function loginExpired() {
+  await loadMemberSession();
+  if (currentMember) return false;
+  openModal("login-modal");
+  return true;
+}
+
 // Buttons on My page: the logged-in member changes a book's status.
 async function onMyPageAction(action, bookId) {
   const book = bookById(bookId);
@@ -1176,7 +1196,9 @@ async function onMyPageAction(action, bookId) {
     } catch (err) {
       console.error("Book step save error:", err?.code, err?.message, err);
       document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = false));
-      showToast(t("my_err_title"), err?.code === "permission-denied" ? t("my_err_relogin") : saveErrorText(err));
+      const denied = err?.code === "permission-denied";
+      const expired = denied && (await loginExpired());
+      showToast(t("my_err_title"), expired ? t("my_err_relogin") : denied ? t("my_err_denied") : saveErrorText(err));
       return;
     }
     // The book itself doesn't change, so add the step to the loaded history.
@@ -1207,7 +1229,9 @@ async function onMyPageAction(action, bookId) {
     } catch (err) {
       console.error("Delete my book error:", err?.code, err?.message, err);
       document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = false));
-      showToast(t("my_delete_err_title"), err?.code === "permission-denied" ? t("my_delete_err_denied") : saveErrorText(err));
+      const denied = err?.code === "permission-denied";
+      const expired = denied && (await loginExpired());
+      showToast(t("my_delete_err_title"), expired ? t("my_err_relogin") : denied ? t("my_delete_err_denied") : saveErrorText(err));
       return;
     }
     confirmDeleteId = "";
@@ -1233,18 +1257,16 @@ async function onMyPageAction(action, bookId) {
   const result = await applyStatusChange({ book, action: map.action, member: currentMember, recipientEmail: map.recipientEmail || "" });
   document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = false));
   if (!result.ok) {
+    const denied = result.err?.code === "permission-denied";
+    const expired = denied && (await loginExpired());
     const msg =
       result.error === "lend_owner_only" ? t("conf_err_lend_owner_only")
       : result.error === "same_status" ? fillTemplate(t("conf_err_same_status"), { status: statusLabel(book.status) })
-      : result.err?.code === "permission-denied" ? t("my_err_relogin")
+      : expired ? t("my_err_relogin")
+      : denied ? t("my_err_denied")
       : result.error === "connection" ? t("err_connection")
       : saveErrorText(result.err);
     showToast(t("my_err_title"), msg);
-    if (result.err?.code === "permission-denied") {
-      // The 30-day login ran out: ask them to log in again.
-      setCurrentMember(null);
-      openModal("login-modal");
-    }
     return;
   }
   showToast(
@@ -1339,6 +1361,7 @@ const I18N = {
     my_updated_msg: "“{title}” is now {status}.",
     my_err_title: "Couldn't update",
     my_err_relogin: "Your login has expired. Please Log in again.",
+    my_err_denied: "This change wasn't allowed. The book may have changed in the meantime: reload the page and try again.",
     my_member_id: "Member ID",
     progress_btn: "Progress",
     progress_title: "Book progress",
@@ -1578,6 +1601,13 @@ const I18N = {
     conf_role_pass: "Pass Along recipient / holder role: Confirm handoff when received, and mark Available again when finished or ready to pass on.",
     conf_fallback_note: "If someone forgets to update status, any verified member can flag a Check-In for circle follow-up.",
     conf_checkin_logged: "Check-in logged for this book so the circle can follow up on its status.",
+    conf_checkin_title: "Check-in logged",
+    req_toast_request_title: "Request sent",
+    req_toast_request_msg: "Your request for “{title}” is with the owner. Check your email for a copy and reply to it to arrange the handoff.",
+    req_toast_waitlist_title: "Added to the waitlist",
+    req_toast_waitlist_msg: "You're on the waitlist for “{title}”. We'll email you when it's available again.",
+    req_email_failed: "Note: the automatic email couldn't be sent ({reason}). Your request is saved.",
+    inv_email_failed: "Note: the automatic email couldn't be sent ({reason}). Please copy your ID above.",
     conf_rule_lend: "Lend · 30d rule: Only the original owner's Member ID & Email can confirm handoff or return.",
     conf_rule_pass: "Pass Along rule: Any verified circle member with a Member Invite ID can confirm handoff or mark Available again.",
     mail_eyebrow: "Postage Paid by Receiver",
@@ -1692,6 +1722,7 @@ const I18N = {
     my_updated_msg: "「{title}」を「{status}」にしました。",
     my_err_title: "更新できませんでした",
     my_err_relogin: "ログインの有効期限が切れました。もう一度ログインしてください。",
+    my_err_denied: "この変更はできませんでした。本の状態が変わった可能性があります。ページを再読み込みして、もう一度お試しください。",
     my_member_id: "メンバーID",
     progress_btn: "進み具合",
     progress_title: "本の進み具合",
@@ -1931,6 +1962,13 @@ const I18N = {
     conf_role_pass: "Pass Along受取人・現在の所持者の役割：受け取り時に「貸出中」、読み終えて次へ回す際に「貸出可能」へ戻してください。",
     conf_fallback_note: "ステータスが更新されない場合でも、登録メンバーから確認リクエスト（Check-In）を送れます。",
     conf_checkin_logged: "この本のステータス確認リクエストを記録しました。",
+    conf_checkin_title: "確認リクエストを記録しました",
+    req_toast_request_title: "リクエストを送信しました",
+    req_toast_request_msg: "「{title}」のリクエストを持ち主に送りました。控えのメールに返信して、受け渡しの相談をしてください。",
+    req_toast_waitlist_title: "順番待ちに登録しました",
+    req_toast_waitlist_msg: "「{title}」の順番待ちに登録しました。貸出可になったらメールでお知らせします。",
+    req_email_failed: "注：自動メールを送信できませんでした（{reason}）。リクエストは保存されています。",
+    inv_email_failed: "注：自動メールを送信できませんでした（{reason}）。上のIDを控えてください。",
     conf_rule_lend: "Lend · 30日ルール：出品した持ち主本人のメンバーIDとメールのみ更新できます。",
     conf_rule_pass: "Pass Alongルール：メンバー招待IDを持つサークルメンバーであれば誰でも受け渡し完了・再シェア可能に更新できます。",
     mail_eyebrow: "送料は受取人払い",
@@ -2721,7 +2759,8 @@ async function submitBookRequest(event) {
         requestEmailSent: directEmailSent,
         requestEmailError: emailErrorReason,
         formspreeLogged,
-        createdAt: nowTs
+        createdAt: nowTs,
+        requestedAt: serverTimestamp()
       });
       if (!wasAvailable) {
         addBookEvent(batch, book.id, "waitlisted", reqId);
@@ -2753,7 +2792,7 @@ async function submitBookRequest(event) {
           : `✓ Email sent for "${book.title}".`;
     } else if (emailErrorReason) {
       reqSentStatus.className = "text-xs text-terracotta font-medium mt-1.5 leading-relaxed";
-      reqSentStatus.textContent = `Note: Auto-email could not be delivered (${emailErrorReason}). Your request is logged.`;
+      reqSentStatus.textContent = fillTemplate(t("req_email_failed"), { reason: emailErrorReason });
     } else {
       reqSentStatus.className = "text-xs text-ink mt-1.5 leading-relaxed";
       reqSentStatus.textContent =
@@ -2777,8 +2816,8 @@ async function submitBookRequest(event) {
   }
 
   showToast(
-    wasAvailable ? "Request Submitted" : "Added to Waitlist",
-    "Email sent — check your inbox to communicate further for book handover."
+    t(wasAvailable ? "req_toast_request_title" : "req_toast_waitlist_title"),
+    fillTemplate(t(wasAvailable ? "req_toast_request_msg" : "req_toast_waitlist_msg"), { title: book.title })
   );
 }
 
@@ -3056,7 +3095,7 @@ async function submitInviteRequest(event) {
           : `✓ Email sent to ${email}.`;
     } else if (autoEmailErr) {
       autoStatusEl.className = "text-[11px] text-terracotta font-medium mt-2";
-      autoStatusEl.textContent = `Note: Auto-email could not be delivered (${autoEmailErr}). Please copy your ID above.`;
+      autoStatusEl.textContent = fillTemplate(t("inv_email_failed"), { reason: autoEmailErr });
     } else {
       autoStatusEl.textContent = "";
     }
@@ -3347,10 +3386,10 @@ async function submitConfirmStatus(event) {
   }
 
   showToast(
-    result.isCheckInFlag ? "Check-In Logged" : "Status Updated",
+    t(result.isCheckInFlag ? "conf_checkin_title" : "my_status_updated"),
     result.isCheckInFlag
       ? t("conf_checkin_logged")
-      : `"${book.title}" is now marked as ${book.status}.`
+      : fillTemplate(t("my_updated_msg"), { title: book.title, status: statusLabel(book.status) })
   );
 
   event.target.reset();
@@ -3400,7 +3439,7 @@ async function notifyWaitlist(book, member, exclude = []) {
   const latest = new Map();
   for (const r of rows) {
     const prev = latest.get(r.requesterMemberId);
-    if (!prev || (Number(r.createdAt) || 0) > (Number(prev.createdAt) || 0)) latest.set(r.requesterMemberId, r);
+    if (!prev || reqTime(r) > reqTime(prev)) latest.set(r.requesterMemberId, r);
   }
   let sent = 0;
   for (const r of latest.values()) {
