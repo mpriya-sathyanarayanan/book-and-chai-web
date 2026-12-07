@@ -668,8 +668,7 @@ function prefillMemberFields(modalId) {
   if (!currentMember) return;
   const fields = {
     "request-modal": { "req-member-id": currentMember.id, "req-contact": currentMember.email, "req-member-name": currentMember.name },
-    "add-book-modal": { "new-member-id": currentMember.id, "new-owner-email": currentMember.email, "new-owner": currentMember.name },
-    "confirm-status-modal": { "confirm-member-id": currentMember.id, "confirm-email": currentMember.email }
+    "add-book-modal": { "new-member-id": currentMember.id, "new-owner-email": currentMember.email, "new-owner": currentMember.name }
   }[modalId];
   for (const [id, value] of Object.entries(fields || {})) {
     const el = document.getElementById(id);
@@ -704,7 +703,8 @@ function myNotifications() {
   }
   for (const c of memberData.ownerConfirmations) {
     if (c.actionType !== "checkin_flag" || c.memberId === currentMember.id) continue;
-    items.push({ kind: "checkin", at: Number(c.confirmedAt) || 0, bookId: String(c.bookId), title: c.bookTitle, book: bookById(c.bookId) });
+    const note = c.followUpNote && c.followUpNote !== "Admin needs to follow up" ? c.followUpNote : "";
+    items.push({ kind: "checkin", at: Number(c.confirmedAt) || 0, bookId: String(c.bookId), title: c.bookTitle, book: bookById(c.bookId), note });
   }
   // After I emailed the requester: "Did you hand it over?" until the book moves on.
   for (const book of myBooks()) {
@@ -1249,6 +1249,7 @@ function renderNotificationsPanel() {
             ${isNew ? `<span class="my-new">${escapeHtml(t("my_notif_new"))}</span>` : ""}
           </div>
           ${details}
+          ${n.note ? `<p class="text-[11px] text-ink mt-0.5">“${escapeHtml(n.note)}”</p>` : ""}
           <p class="text-[11px] text-sepia mt-0.5" title="${escapeHtml(exactTime(n.at))}">${escapeHtml(timeAgo(n.at))}</p>
           ${notificationActions(n)}
         </li>`;
@@ -1430,7 +1431,7 @@ const I18N = {
     login_reason_add: "Please Log in to add a book.",
     login_reason_request: "Please Log in to request this book.",
     login_reason_waitlist: "Please Log in to join the waitlist.",
-    login_reason_confirm: "Please Log in to confirm a book's status.",
+    login_reason_confirm: "Please Log in to report a book's status.",
     inv_btn_login: "Log in with this ID →",
     nav_my_page: "My page",
     nav_logout: "Log out",
@@ -1638,7 +1639,7 @@ const I18N = {
     status_borrowed_label: "Borrowed",
     action_request: "Request →",
     action_waitlist: "Waitlist →",
-    action_confirm: "Confirm Status",
+    action_confirm: "Report status",
     req_eyebrow_request: "Request Book",
     req_eyebrow_waitlist: "Join Waitlist",
     req_label_id: "Member Invite ID *",
@@ -1738,36 +1739,24 @@ const I18N = {
     inv_label_book: "1–2 English Books You’d Love to Share (Optional)",
     inv_ph_book: "List 1–2 English book titles you can share",
     inv_btn_submit: "Generate Member ID & Join",
-    conf_eyebrow: "Owner & Member Verification",
-    conf_title: "Confirm Book Status",
-    conf_action_label: "Status Update *",
-    conf_opt_borrowed: "Confirm Handoff / Mark as Borrowed",
-    conf_opt_available: "Mark as Available Again (Returned / Ready to Pass Along)",
-    conf_email_label: "Registered Member Email ID *",
-    conf_email_ph: "you@example.com",
-    conf_id_label: "Member Invite ID *",
-    conf_id_ph: "BC-XXXX-000",
-    conf_rec_label: "Recipient / Borrower Email (Optional)",
-    conf_rec_ph: "borrower@example.com",
-    conf_rec_hint: "For Pass Along books, any verified circle member with a Member Invite ID can mark the book Available again after reading.",
-    conf_btn_submit: "Verify & Update Status",
+    conf_eyebrow: "Report status",
+    conf_meta: "Shared by {owner} · The shelf shows: {status}",
+    conf_intro: "Does this book's status look wrong? Let the owner and the organizer know, and they'll check it.",
+    conf_note_label: "What looks wrong? (optional)",
+    conf_note_ph: "For example: it says Available, but I think it was lent out last week.",
+    conf_footer: "To change the status of your own book, use My page.",
+    conf_btn_submit: "Send report",
     conf_err_lend_owner_only: "Only the original book owner (matching owner Member ID & Email) can update status for Lend books.",
-    conf_err_same_status: "This book is already {status}, so there's nothing to change. To ask the circle to check it, choose “Request a Circle Check-In”.",
+    conf_err_same_status: "This book is already {status}, so there's nothing to change.",
     req_err_just_taken: "Another member requested this book just now. Close this and tap Waitlist on the book to be next in line.",
-    conf_opt_checkin: "Status Looks Outdated? Request a Circle Check-In",
-    conf_role_lend: "Lender / Owner role: Confirm handoff when giving the book, and confirm return when it comes back.",
-    conf_role_pass: "Pass Along recipient / holder role: Confirm handoff when received, and mark Available again when finished or ready to pass on.",
-    conf_fallback_note: "If someone forgets to update status, any verified member can flag a Check-In for circle follow-up.",
-    conf_checkin_logged: "Check-in logged for this book so the circle can follow up on its status.",
-    conf_checkin_title: "Check-in logged",
+    conf_checkin_logged: "Thanks. The owner and the organizer will check this book's status.",
+    conf_checkin_title: "Report sent",
     req_toast_request_title: "Request sent",
     req_toast_request_msg: "Your request for “{title}” is with the owner. Check your email for a copy and reply to it to arrange the handoff.",
     req_toast_waitlist_title: "Added to the waitlist",
     req_toast_waitlist_msg: "You're on the waitlist for “{title}”. We'll email you when it's available again.",
     req_email_failed: "Note: the automatic email couldn't be sent ({reason}). Your request is saved.",
     inv_email_failed: "Note: the automatic email couldn't be sent ({reason}). Please copy your ID above.",
-    conf_rule_lend: "Lend · 30d rule: Only the original owner's Member ID & Email can confirm handoff or return.",
-    conf_rule_pass: "Pass Along rule: Any verified circle member with a Member Invite ID can confirm handoff or mark Available again.",
     mail_eyebrow: "Postage Paid by Receiver",
     mail_title: "Mail & Handoff Across Japan",
     mail_intro: "Free at a station in the same city. Anywhere else in Japan, the book goes by flat-rate Japan Post and the reader pays the postage.",
@@ -1806,7 +1795,7 @@ const I18N = {
     login_reason_add: "本を登録するにはログインしてください。",
     login_reason_request: "この本をリクエストするにはログインしてください。",
     login_reason_waitlist: "順番待ちに登録するにはログインしてください。",
-    login_reason_confirm: "ステータスを更新するにはログインしてください。",
+    login_reason_confirm: "ステータスを報告するにはログインしてください。",
     inv_btn_login: "このIDでログイン →",
     nav_my_page: "マイページ",
     nav_logout: "ログアウト",
@@ -2014,7 +2003,7 @@ const I18N = {
     status_borrowed_label: "貸出中",
     action_request: "リクエスト →",
     action_waitlist: "順番待ち →",
-    action_confirm: "ステータス確認",
+    action_confirm: "ステータスを報告",
     req_eyebrow_request: "本をリクエスト",
     req_eyebrow_waitlist: "順番待ちに登録",
     req_label_id: "メンバー招待ID *",
@@ -2114,36 +2103,24 @@ const I18N = {
     inv_label_book: "シェアしたい英語本（1〜2冊・任意）",
     inv_ph_book: "シェアしたい英語本のタイトルを入力",
     inv_btn_submit: "メンバーIDを発行して参加",
-    conf_eyebrow: "持ち主・メンバー確認",
-    conf_title: "本のステータスを更新",
-    conf_action_label: "更新内容 *",
-    conf_opt_borrowed: "受け渡し完了 / 貸出中（Borrowed）にする",
-    conf_opt_available: "返却完了・再シェア可能（Available）にする",
-    conf_email_label: "登録済みのメールアドレス *",
-    conf_email_ph: "you@example.com",
-    conf_id_label: "メンバー招待ID *",
-    conf_id_ph: "BC-XXXX-000",
-    conf_rec_label: "受取人（借り手）のメールアドレス（任意）",
-    conf_rec_ph: "borrower@example.com",
-    conf_rec_hint: "Pass Alongの本は、メンバー招待IDを持つサークルメンバーであれば誰でも読了後に「貸出可能」へ戻せます。",
-    conf_btn_submit: "認証してステータスを更新",
+    conf_eyebrow: "ステータスを報告",
+    conf_meta: "シェア：{owner} · 本棚の表示：{status}",
+    conf_intro: "この本のステータスが違っているようですか？持ち主と主催者に知らせると、確認してもらえます。",
+    conf_note_label: "どこが違っていますか？（任意）",
+    conf_note_ph: "例：「貸出可能」になっていますが、先週貸し出されたと思います。",
+    conf_footer: "自分の本のステータスはマイページで変更できます。",
+    conf_btn_submit: "報告を送る",
     conf_err_lend_owner_only: "Lend（貸出）の本は、登録した持ち主本人のメンバー招待IDとメールアドレスでのみステータスを更新できます。",
-    conf_err_same_status: "この本はすでに「{status}」のため、変更はありません。確認してほしい場合は「確認リクエストを送る」を選んでください。",
+    conf_err_same_status: "この本はすでに「{status}」のため、変更はありません。",
     req_err_just_taken: "たった今、別のメンバーがこの本をリクエストしました。この画面を閉じて、本の「順番待ち」から登録してください。",
-    conf_opt_checkin: "ステータスが古いままの場合：確認リクエストを送る",
-    conf_role_lend: "出品オーナーの役割：受け渡し時に「貸出中」、返却確認後に「貸出可能」へ更新してください。",
-    conf_role_pass: "Pass Along受取人・現在の所持者の役割：受け取り時に「貸出中」、読み終えて次へ回す際に「貸出可能」へ戻してください。",
-    conf_fallback_note: "ステータスが更新されない場合でも、登録メンバーから確認リクエスト（Check-In）を送れます。",
-    conf_checkin_logged: "この本のステータス確認リクエストを記録しました。",
-    conf_checkin_title: "確認リクエストを記録しました",
+    conf_checkin_logged: "ありがとうございます。持ち主と主催者がこの本のステータスを確認します。",
+    conf_checkin_title: "報告を送りました",
     req_toast_request_title: "リクエストを送信しました",
     req_toast_request_msg: "「{title}」のリクエストを持ち主に送りました。控えのメールに返信して、受け渡しの相談をしてください。",
     req_toast_waitlist_title: "順番待ちに登録しました",
     req_toast_waitlist_msg: "「{title}」の順番待ちに登録しました。貸出可になったらメールでお知らせします。",
     req_email_failed: "注：自動メールを送信できませんでした（{reason}）。リクエストは保存されています。",
     inv_email_failed: "注：自動メールを送信できませんでした（{reason}）。上のIDを控えてください。",
-    conf_rule_lend: "Lend · 30日ルール：出品した持ち主本人のメンバーIDとメールのみ更新できます。",
-    conf_rule_pass: "Pass Alongルール：メンバー招待IDを持つサークルメンバーであれば誰でも受け渡し完了・再シェア可能に更新できます。",
     mail_eyebrow: "送料は受取人払い",
     mail_title: "日本全国の郵送・手渡しガイド",
     mail_intro: "同じ街なら駅で無料の手渡し。それ以外は日本郵便の定額サービスで送り、送料は受け取る人が負担します。",
@@ -2257,11 +2234,6 @@ function switchToInviteModal() {
 
 function switchFromRequestToInviteModal() {
   closeModal("request-modal");
-  openModal("invite-modal");
-}
-
-function switchFromConfirmToInviteModal() {
-  closeModal("confirm-status-modal");
   openModal("invite-modal");
 }
 
@@ -2694,7 +2666,7 @@ function renderBooks() {
             <button data-book-action="share" data-book-id="${safeId}" class="book-btn-share cursor-pointer" title="${escapeHtml(t("share_card_btn"))}" aria-label="${escapeHtml(t("share_card_btn"))}: ${escapeHtml(book.title)}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg>
             </button>
-            <button data-book-action="confirm" data-book-id="${safeId}" class="book-btn-link${lockCls} cursor-pointer"${lockAttrs}>${escapeHtml(t("action_confirm"))}</button>
+            ${isMine ? "" : `<button data-book-action="confirm" data-book-id="${safeId}" class="book-btn-link${lockCls} cursor-pointer"${lockAttrs}>${escapeHtml(t("action_confirm"))}</button>`}
           </div>
         </article>
       `;
@@ -3500,6 +3472,10 @@ function highlightSharedBook() {
   setTimeout(() => renderBooks(), 6100); // re-render without the highlight
 }
 
+// Report status: a logged-in member tells the owner and the organizer that
+// a book's status looks wrong (a check-in, with an optional note). Owners
+// change their own books' status on My page, so on their own book this
+// shows a link there instead.
 function openConfirmStatusModal(bookId) {
   const book = books.find((b) => String(b.id) === String(bookId));
   if (!book) return;
@@ -3507,111 +3483,50 @@ function openConfirmStatusModal(bookId) {
     requireLogin("login_reason_confirm", () => openConfirmStatusModal(bookId));
     return;
   }
-
   document.getElementById("confirm-book-id").value = String(book.id);
   document.getElementById("confirm-modal-title").textContent = book.title;
-  document.getElementById("confirm-modal-meta").textContent = `Shared by ${book.owner} · Current status: ${book.status}`;
-
-  const roleGuideEl = document.getElementById("confirm-role-guide");
-  if (roleGuideEl) {
-    roleGuideEl.textContent =
-      book.tier === "pass-along" ? t("conf_role_pass") : t("conf_role_lend");
-  }
-
-  const ruleNoteEl = document.getElementById("confirm-tier-rule-note");
-  if (ruleNoteEl) {
-    ruleNoteEl.textContent =
-      book.tier === "pass-along" ? t("conf_rule_pass") : t("conf_rule_lend");
-  }
-
+  document.getElementById("confirm-modal-meta").textContent = fillTemplate(t("conf_meta"), { owner: book.owner || "", status: statusLabel(book.status) });
   hideInlineError("confirm-error");
-
-  const actionSelect = document.getElementById("confirm-action");
-  if (actionSelect) {
-    actionSelect.value = book.status === "Borrowed" ? "mark-available" : "mark-borrowed";
-  }
-  // My own book (or a Pass Along book I hold): its status is mine to change
-  // on My page, so the three options here are switched off.
   const own = isMyBook(book);
   document.getElementById("confirm-own-note")?.classList.toggle("hidden", !own);
-  if (actionSelect) {
-    actionSelect.disabled = own;
-    [...actionSelect.options].forEach((o) => (o.disabled = own));
-  }
-  const submitBtn = document.querySelector("#confirm-status-modal button[type='submit']");
-  if (submitBtn) submitBtn.disabled = own;
-  toggleRecipientEmailField();
+  document.getElementById("confirm-form")?.classList.toggle("hidden", own);
   openModal("confirm-status-modal");
-}
-
-function toggleRecipientEmailField() {
-  const actionVal = document.getElementById("confirm-action")?.value;
-  const wrap = document.getElementById("confirm-recipient-wrap");
-  if (wrap) {
-    wrap.classList.toggle("hidden", actionVal !== "mark-borrowed");
-  }
 }
 
 async function submitConfirmStatus(event) {
   event.preventDefault();
   const bookId = String(document.getElementById("confirm-book-id").value);
-  const action = document.getElementById("confirm-action").value;
-  const emailInput = document.getElementById("confirm-email").value.trim().toLowerCase();
-  const memberIdInput = document.getElementById("confirm-member-id").value.trim().toUpperCase();
-  const recipientEmailInput = document.getElementById("confirm-recipient-email").value.trim().toLowerCase();
-
+  const note = document.getElementById("confirm-note").value.trim().slice(0, 500);
   const book = books.find((b) => String(b.id) === bookId);
   if (!book || isMyBook(book)) return;
-
+  if (!currentMember) {
+    requireLogin("login_reason_confirm", () => openConfirmStatusModal(bookId));
+    return;
+  }
   if (isOffline()) {
     showInlineError("confirm-error", "confirm-error-text", t("err_offline"), false);
     return;
   }
-  const memberCheck = await verifyExistingMember(memberIdInput, emailInput);
-  if (!memberCheck.valid) {
-    if (memberCheck.reason === "email_mismatch") {
-      showInlineError("confirm-error", "confirm-error-text", t("err_member_email_mismatch"), false);
-    } else if (memberCheck.reason === "connection" || memberCheck.reason === "offline") {
-      showInlineError("confirm-error", "confirm-error-text", t("err_connection"), false);
-    } else {
-      showInlineError("confirm-error", "confirm-error-text", t("err_member_not_found"), true);
-    }
-    return;
-  }
-
   hideInlineError("confirm-error");
-  const result = await applyStatusChange({
-    book,
-    action,
-    member: { id: memberIdInput, email: emailInput, name: memberCheck.member?.name || "" },
-    recipientEmail: recipientEmailInput
-  });
+  const btn = event.target.querySelector("button[type='submit']");
+  if (btn) btn.disabled = true;
+  const result = await applyStatusChange({ book, action: "flag-checkin", member: currentMember, note });
+  if (btn) btn.disabled = false;
   if (!result.ok) {
-    if (result.error === "lend_owner_only") {
-      showInlineError("confirm-error", "confirm-error-text", t("conf_err_lend_owner_only"), false);
-    } else if (result.error === "same_status") {
-      showInlineError("confirm-error", "confirm-error-text", fillTemplate(t("conf_err_same_status"), { status: statusLabel(book.status) }), false);
-    } else if (result.error === "connection") {
-      showInlineError("confirm-error", "confirm-error-text", t("err_connection"), false);
-    } else {
-      showInlineError("confirm-error", "confirm-error-text", saveErrorText(result.err), false);
+    if (result.err?.code === "permission-denied" && (await loginExpired())) {
+      closeModal("confirm-status-modal");
+      return;
     }
+    showInlineError("confirm-error", "confirm-error-text", result.error === "connection" ? t("err_connection") : saveErrorText(result.err), false);
     return;
   }
-
-  showToast(
-    t(result.isCheckInFlag ? "conf_checkin_title" : "my_status_updated"),
-    result.isCheckInFlag
-      ? t("conf_checkin_logged")
-      : fillTemplate(t("my_updated_msg"), { title: book.title, status: statusLabel(book.status) })
-  );
-
+  showToast(t("conf_checkin_title"), t("conf_checkin_logged"));
   event.target.reset();
   closeModal("confirm-status-modal");
 }
 
-// Change a book's status as a verified member (Confirm Status form and the
-// My page buttons). Saves the book, its history step and, on a Pass Along
+// Change a book's status as a verified member (the My page buttons), or
+// log a check-in (Report status). Saves the book, its history step and, on a Pass Along
 // handover, the new holder's private record in one batch; then logs the
 // organizer's status confirmation.
 // Returns { ok: true, isCheckInFlag } or { ok: false, error, err }.
@@ -3691,7 +3606,7 @@ async function notifyWaitlist(book, member, exclude = []) {
   return sent;
 }
 
-async function applyStatusChange({ book, action, member, recipientEmail = "" }) {
+async function applyStatusChange({ book, action, member, recipientEmail = "", note = "" }) {
   const isCheckInFlag = action === "flag-checkin";
   const isLendBook = book.tier !== "pass-along";
   // The member's email was already checked against their ID, so the owner
@@ -3744,7 +3659,7 @@ async function applyStatusChange({ book, action, member, recipientEmail = "" }) 
     tier: book.tier || "lend",
     actionType: isCheckInFlag ? "checkin_flag" : action,
     followUpRequired: isCheckInFlag,
-    followUpNote: isCheckInFlag ? "Admin needs to follow up" : "",
+    followUpNote: isCheckInFlag ? note || "Admin needs to follow up" : "",
     newStatus: updated.status,
     verifiedByEmail: member.email,
     memberId: member.id,
@@ -3888,7 +3803,6 @@ window.openModal = openModal;
 window.closeModal = closeModal;
 window.switchToInviteModal = switchToInviteModal;
 window.switchFromRequestToInviteModal = switchFromRequestToInviteModal;
-window.switchFromConfirmToInviteModal = switchFromConfirmToInviteModal;
 window.setTierFilter = setTierFilter;
 window.resetFilters = resetFilters;
 window.renderBooks = renderBooks;
@@ -3903,7 +3817,6 @@ window.loginWithIssuedId = loginWithIssuedId;
 window.onShelfAddClick = onShelfAddClick;
 window.submitNewBook = submitNewBook;
 window.openConfirmStatusModal = openConfirmStatusModal;
-window.toggleRecipientEmailField = toggleRecipientEmailField;
 window.submitConfirmStatus = submitConfirmStatus;
 window.submitContactForm = submitContactForm;
 window.submitLogin = submitLogin;

@@ -547,14 +547,12 @@ describe("Login required for member actions", () => {
     expect(btn.dataset.tip).toBeUndefined();
   });
 
-  it("Confirm Status asks to log in first too", async () => {
+  it("Report status asks to log in first too", async () => {
     click(cardBtn("confirm"));
-    expect(document.getElementById("lock-pop")?.textContent).toContain("confirm a book's status");
+    expect(document.getElementById("lock-pop")?.textContent).toContain("report a book's status");
     click(document.querySelector("#lock-pop button"));
     await logIn(PRIYA);
     expect(isHidden("confirm-status-modal")).toBe(false);
-    expect((document.getElementById("confirm-member-id") as HTMLInputElement).value).toBe(PRIYA.id);
-    expect((document.getElementById("confirm-email") as HTMLInputElement).value).toBe(PRIYA.email);
   });
 
   it("Add a book opens the login screen first, then the form, filled in", async () => {
@@ -1051,30 +1049,5 @@ describe("Favourites", () => {
     await settle();
     await (window as any).logoutMember();
     expect(star("pass-1")).toBeNull();
-  });
-});
-
-describe("Confirm status on my own book", () => {
-  beforeEach(loadSite);
-
-  it("switches off the three options for the owner and points to My page", async () => {
-    await logIn(PRIYA);
-    (window as any).closeModal("my-page-modal");
-    (window as any).openConfirmStatusModal("lend-1");
-    const select = document.getElementById("confirm-action") as HTMLSelectElement;
-    expect(select.disabled).toBe(true);
-    expect([...select.options].every((o) => o.disabled)).toBe(true);
-    expect(isHidden("confirm-own-note")).toBe(false);
-    expect((document.querySelector("#confirm-status-modal button[type='submit']") as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  it("keeps them on for someone else's book", async () => {
-    await logIn(PRIYA);
-    (window as any).closeModal("my-page-modal");
-    (window as any).openConfirmStatusModal("pass-1");
-    const select = document.getElementById("confirm-action") as HTMLSelectElement;
-    expect(select.disabled).toBe(false);
-    expect([...select.options].some((o) => o.disabled)).toBe(false);
-    expect(isHidden("confirm-own-note")).toBe(true);
   });
 });

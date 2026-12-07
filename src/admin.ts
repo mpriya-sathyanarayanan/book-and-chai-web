@@ -405,6 +405,7 @@ import { emailKey } from "./emailKey";
           <div>
             <p><span class="font-semibold text-[#121a2e]">${esc(c.bookTitle)}</span> <span class="text-[#5f6577]">— shelf shows “${esc(c.newStatus || "—")}”</span></p>
             <p class="text-[11px] text-[#5f6577] mt-0.5">Flagged by ${esc(c.memberId || "—")} (${esc(c.verifiedByEmail || "no email")}) on ${fmtDate(c.confirmedAt)}</p>
+            ${c.followUpNote && c.followUpNote !== "Admin needs to follow up" ? `<p class="text-[11px] text-[#121a2e] mt-0.5">“${esc(c.followUpNote)}”</p>` : ""}
           </div>
           <button data-resolve-followup="${esc(c.id)}" class="bc-btn-outline px-2.5 py-1 text-[11px] font-medium cursor-pointer">Mark resolved</button>
         </li>`).join("");
