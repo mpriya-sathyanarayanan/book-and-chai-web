@@ -4,6 +4,7 @@ import { emailKey } from "./emailKey";
 import { adminDbEnv, firebaseConfigFor, switchAdminDb } from "./environments";
 import { setupEmailSwitches } from "./adminEmailSwitches";
 import { EMAIL_OFF_NOTE } from "./emailSwitchList";
+import { REPORTS, reportMs, reportProgress } from "./reportThread";
     import { initializeApp } from "firebase/app";
     import {
       getAuth,
@@ -24,7 +25,8 @@ import { EMAIL_OFF_NOTE } from "./emailSwitchList";
       deleteField,
       onSnapshot,
       writeBatch,
-      serverTimestamp
+      serverTimestamp,
+      arrayUnion
     } from "firebase/firestore";
 
     const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || "").toLowerCase();
@@ -63,6 +65,7 @@ import { EMAIL_OFF_NOTE } from "./emailSwitchList";
       bookContacts: [],
       requests: [],
       confirmations: [],
+      reports: [],
       deletions: []
     };
 
@@ -368,6 +371,7 @@ import { EMAIL_OFF_NOTE } from "./emailSwitchList";
       bind("requests", "createdAt");
       bind("confirmations", "confirmedAt");
       bind("deletions", "deletedAt");
+      bind("reports", "updatedAt");
     }
 
     function stopListeners() {
@@ -381,7 +385,9 @@ import { EMAIL_OFF_NOTE } from "./emailSwitchList";
     // A book whose owner is no longer an active member can't be updated from the site.
     const hasNoActiveOwner = (b) => !store.members.some((m) => (m.memberId || m.id) === b.ownerMemberId);
     const flaggedForFollowUp = (c) => c.actionType === "checkin_flag" || Boolean(c.followUpRequired);
-    const openFollowUps = () => store.confirmations.filter((c) => flaggedForFollowUp(c) && !c.followUpResolved);
+    const reportFor = (id) => store.reports.find((r) => String(r.id) === String(id)) || null;
+    const openFollowUps = () =>
+      store.confirmations.filter((c) => flaggedForFollowUp(c) && !c.followUpResolved && reportFor(c.id)?.state !== "resolved");
 
     function rowsFor(tab) {
       if (tab === "deletions") return deletedBooks();
@@ -437,16 +443,111 @@ import { EMAIL_OFF_NOTE } from "./emailSwitchList";
     function renderFollowUpPanel() {
       const items = openFollowUps();
       document.getElementById("followup-panel").classList.toggle("hidden", items.length === 0);
-      document.getElementById("followup-list").innerHTML = items.map((c) => `
-        <li class="py-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p><span class="font-semibold text-[#121a2e]">${esc(c.bookTitle)}</span> <span class="text-[#5f6577]">— shelf shows “${esc(c.newStatus || "—")}”</span></p>
-            <p class="text-[11px] text-[#5f6577] mt-0.5">Flagged by ${esc(c.memberId || "—")} (${esc(c.verifiedByEmail || "no email")}) on ${fmtDate(c.confirmedAt)}</p>
-            ${c.followUpNote && c.followUpNote !== "Admin needs to follow up" ? `<p class="text-[11px] text-[#121a2e] mt-0.5">“${esc(c.followUpNote)}”</p>` : ""}
+      document.getElementById("followup-list").innerHTML = items.map((c) => {
+        const rep = reportFor(c.id);
+        const book = store.shelfBooks.find((b) => String(b.id) === String(c.bookId));
+        return `
+        <li class="py-3">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p><span class="font-semibold text-[#121a2e]">${esc(c.bookTitle)}</span> <span class="text-[#5f6577]">— shelf shows “${esc(book?.status || c.newStatus || "—")}”</span></p>
+              <p class="text-[11px] text-[#5f6577] mt-0.5">Reported by ${esc(c.memberId || "—")} (${esc(c.verifiedByEmail || "no email")}) on ${fmtDate(c.confirmedAt)}</p>
+            </div>
+            ${rep ? adminReportProgressHtml(rep) : ""}
           </div>
-          <button data-resolve-followup="${esc(c.id)}" class="bc-btn-outline px-2.5 py-1 text-[11px] font-medium cursor-pointer">Mark resolved</button>
-        </li>`).join("");
+          ${rep ? adminReportThreadHtml(rep) : c.followUpNote && c.followUpNote !== "Admin needs to follow up" ? `<p class="text-[11px] text-[#121a2e] mt-1">“${esc(c.followUpNote)}”</p>` : ""}
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            ${rep ? `<textarea data-report-text="${esc(c.id)}" rows="1" maxlength="1000" placeholder="Reply to the member and the owner…" class="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-lg border border-[#e4e6ee] text-xs"></textarea>
+            <button data-report-reply="${esc(c.id)}" class="bc-btn-outline px-2.5 py-1 text-[11px] font-medium cursor-pointer">Send reply</button>` : ""}
+            <span class="inline-flex items-center gap-1.5">
+              <select data-report-fix-status="${esc(c.id)}" class="px-2 py-1 rounded-lg border border-[#e4e6ee] text-[11px]" aria-label="Correct status">
+                ${["Available", "Requested", "Borrowed"].map((st) => `<option value="${st}"${(book?.status || "") === st ? " selected" : ""}>${st}</option>`).join("")}
+              </select>
+              <button data-report-fix="${esc(c.id)}" data-book-id="${esc(c.bookId)}" class="bc-btn-primary px-2.5 py-1 text-[11px] font-medium cursor-pointer">Fix status &amp; close</button>
+            </span>
+            <button data-resolve-followup="${esc(c.id)}" class="bc-btn-outline px-2.5 py-1 text-[11px] font-medium cursor-pointer">Mark fixed</button>
+          </div>
+        </li>`;
+      }).join("");
+      // Seeing it here puts the member's message "In progress".
+      for (const c of items) {
+        const rep = reportFor(c.id);
+        if (rep && !rep.seenByAdminAt && !adminSeenMarked.has(rep.id)) {
+          adminSeenMarked.add(rep.id);
+          updateDoc(reportRef(rep.id), { seenByAdminAt: serverTimestamp(), updatedAt: serverTimestamp() }).catch((err) =>
+            console.warn("Could not mark the report as seen:", err?.code || err));
+        }
+      }
     }
+
+    // ---------- Status message conversations ----------
+    // The member who reported, the book's owner and the organizer (here):
+    // Reported → In progress → Fixed. See src/reportThread.ts.
+    const adminSeenMarked = new Set();
+    const reportRef = (id) => doc(db, "artifacts", APP_ID, "public", "data", REPORTS, String(id));
+    const attrValue = (v) => String(v).replace(/["\\]/g, "\\$&");
+    const WHO = { member: "Member", owner: "Owner", admin: "You (organizer)" };
+    function adminReportProgressHtml(rep) {
+      const p = reportProgress(rep);
+      const step = (label, at) =>
+        `<span class="inline-flex items-center gap-1 ${at ? "text-[#1e2a4a] font-semibold" : "text-[#9aa0ae]"}"><span class="inline-block w-2 h-2 rounded-full ${at ? "bg-[#e0a526]" : "bg-[#dcdfe8]"}"></span>${label}</span>`;
+      const now = p.status === "waiting" ? "Waiting for a reply" : p.status === "replied" ? `${WHO[p.lastFrom] || "Someone"} replied` : "Fixed";
+      return `<div class="text-[11px] flex items-center gap-2">${step("Reported", p.reportedAt)}<span class="text-[#9aa0ae]">→</span>${step("In progress", p.inProgressAt)}<span class="text-[#9aa0ae]">→</span>${step("Fixed", p.fixedAt)}<span class="ml-1 px-2 py-0.5 rounded-full bg-[#eceff6] text-[#1e2a4a]">${now}</span></div>`;
+    }
+    function adminReportThreadHtml(rep) {
+      return `<ul class="mt-2 space-y-1.5">${(rep.messages || [])
+        .map((m) => `<li class="text-[11px] ${m.from === "admin" ? "pl-6" : ""}"><span class="font-semibold text-[#121a2e]">${WHO[m.from] || m.from}</span> <span class="text-[#5f6577]">· ${fmtDate(m.at)}</span><p class="text-[#121a2e]">“${esc(m.text)}”</p></li>`)
+        .join("")}</ul>`;
+    }
+    async function closeReport(id, changes = {}) {
+      const rep = reportFor(id);
+      const writes = [
+        updateDoc(doc(db, "artifacts", APP_ID, "public", "data", "confirmations", id), {
+          followUpResolved: true,
+          resolvedAt: Date.now(),
+          resolvedBy: ADMIN_EMAIL
+        })
+      ];
+      if (rep && rep.state !== "resolved") {
+        writes.push(updateDoc(reportRef(id), { state: "resolved", resolvedAt: serverTimestamp(), resolvedBy: "admin", updatedAt: serverTimestamp(), ...changes }));
+      }
+      await Promise.all(writes);
+    }
+    document.addEventListener("click", async (e) => {
+      const replyBtn = e.target.closest("[data-report-reply]");
+      const fixBtn = e.target.closest("[data-report-fix]");
+      if (!replyBtn && !fixBtn) return;
+      const btn = replyBtn || fixBtn;
+      btn.disabled = true;
+      try {
+        if (replyBtn) {
+          const id = replyBtn.dataset.reportReply;
+          const box = document.querySelector(`[data-report-text="${attrValue(id)}"]`);
+          const text = (box?.value || "").trim().slice(0, 1000);
+          if (!text) {
+            btn.disabled = false;
+            return showToast("Write a reply first.");
+          }
+          await updateDoc(reportRef(id), { messages: arrayUnion({ from: "admin", text, at: Date.now() }), updatedAt: serverTimestamp() });
+          showToast("Reply sent. The member and the owner will see it on My page.");
+        } else {
+          // Fix the book's status, then close the conversation: the member and
+          // the owner each get a notification on My page.
+          const id = fixBtn.dataset.reportFix;
+          const select = document.querySelector(`[data-report-fix-status="${attrValue(id)}"]`);
+          const status = select?.value || "Available";
+          await updateDoc(doc(db, "artifacts", APP_ID, "public", "data", "books", fixBtn.dataset.bookId), { status });
+          await closeReport(id, {
+            fixedStatus: status,
+            messages: arrayUnion({ from: "admin", text: `Fixed the status: it's now ${status}.`, at: Date.now() })
+          });
+          showToast(`Status fixed to ${status} and the report closed. The member and the owner have been notified.`);
+        }
+      } catch (err) {
+        btn.disabled = false;
+        showToast(`Failed: ${err.message}`);
+      }
+    });
 
     // ---------- Search ----------
     // The search box matches any value in a record (Member ID, email, name,
@@ -741,12 +842,8 @@ import { EMAIL_OFF_NOTE } from "./emailSwitchList";
       if (!btn) return;
       btn.disabled = true;
       try {
-        await updateDoc(doc(db, "artifacts", APP_ID, "public", "data", "confirmations", btn.dataset.resolveFollowup), {
-          followUpResolved: true,
-          resolvedAt: Date.now(),
-          resolvedBy: ADMIN_EMAIL
-        });
-        showToast("Follow-up marked resolved.");
+        await closeReport(btn.dataset.resolveFollowup);
+        showToast("Marked fixed. The member and the owner will see it on My page.");
       } catch (err) {
         btn.disabled = false;
         showToast(`Failed to resolve follow-up: ${err.message}`);

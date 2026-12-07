@@ -8,8 +8,9 @@ import { addBookEvent, cachedEvents, ensureEvents, eventCache, progressStepsHtml
 import { t } from "./i18n";
 import { callMailHelper } from "./mail";
 import { currentMember, memberData } from "./member";
-import { loginExpired, myActionBtn, myBookHead, myBorrowing, myPageSlice, renderMyPage } from "./mypage";
+import { loginExpired, myActionBtn, myBookHead, myBorrowing, myPageSlice, renderMyPage, statusLabel } from "./mypage";
 import { reqTime } from "./notifications";
+import { reportCardHtml } from "./reports";
 import { bookById, renderBooks } from "./shelf";
 import { appState } from "./state";
 import { showToast } from "./ui";
@@ -75,6 +76,21 @@ export function onWaitlistFor(book) {
   const changedAt = toMillisOrNull(book.lastEventAt);
   if (book.lastEvent === "requested" && changedAt !== null && changedAt > at) return false;
   return true;
+}
+
+// My own live request for this book, as the shelf card shows it: "live"
+// (waiting for the owner: ✓ Requested), "with_me" (handed over to me:
+// ✓ With you), or "" (none: the card shows Request / Waitlist as usual).
+// Same rule as My page → Requests.
+export function myRequestOn(book) {
+  if (!currentMember || !book) return "";
+  const r = myBorrowing().find((x) => String(x.bookId) === String(book.id));
+  if (!r || r.type === "Waitlist") return "";
+  // Keep this book's history current (it only reloads when the book changed),
+  // so a handover shows as "With you" without a page reload.
+  ensureEvents([book], renderBooks);
+  const state = myRequestState(r, book);
+  return state === "live" || state === "with_me" ? state : "";
 }
 
 const MY_REQ_ORDER = { live: 0, with_me: 1, waiting: 2, ended: 3, gone: 4 };
@@ -143,12 +159,27 @@ export function renderMyRequestsPanel() {
           ${head}
           ${myRequestLine(x)}
           ${book ? `<div class="mt-3">${progressStepsHtml(book)}</div>` : ""}
+          ${myReportsHtml(id)}
           ${actions ? `<div class="book-actions mt-3">${actions}</div>` : ""}
           ${myCancelHtml(x)}
         </article>`;
       })
       .join("") + pager
   );
+}
+
+// My status messages about this book, newest first, each as a conversation
+// with its progress (Reported → In progress → Fixed). See src/reports.ts.
+function myReportsHtml(bookId) {
+  const mine = memberData.myReports
+    .filter((m) => String(m.bookId) === String(bookId))
+    .map((m) => memberData.reportThreads.get(String(m.id)))
+    .filter(Boolean)
+    .sort((a, b) => (b.messages?.[0]?.at || 0) - (a.messages?.[0]?.at || 0));
+  if (!mine.length) return "";
+  return `<div class="my-reports mt-3"><p class="text-[11px] uppercase tracking-wider text-sepia font-semibold">${escapeHtml(t("my_reports_title"))}</p>${mine
+    .map((rep) => reportCardHtml(rep, "member"))
+    .join("")}</div>`;
 }
 
 // Cancel my live request (book back to Available, the owner is told), leave

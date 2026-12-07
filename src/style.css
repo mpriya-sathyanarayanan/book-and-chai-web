@@ -461,6 +461,8 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
 .my-card .book-actions { margin-top: .75rem; padding-top: .75rem; justify-content: flex-start; }
 .my-empty { padding: 1.5rem 0; text-align: center; font-size: .85rem; color: var(--bc-muted); }
 .my-notifs { display: flex; flex-direction: column; gap: .5rem; }
+/* Notifications: all of them; on computers the My page panel scrolls (see .my-page-box). */
+.my-notifs-scroll { overscroll-behavior: contain; }
 .my-notifs li { background: #fff; border: 1px solid var(--bc-line); border-radius: 12px; padding: .75rem 1rem; }
 .my-notifs li.is-new { border-color: var(--bc-gold); background: var(--bc-gold-tint); }
 .my-new { flex-shrink: 0; padding: .15rem .5rem; border-radius: 999px; background: var(--bc-gold); color: var(--bc-ink); font-size: .65rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
@@ -625,3 +627,42 @@ body.has-login-ticker .join-popup { bottom: calc(3.75rem + env(safe-area-inset-b
 /* Shelf: "✓ On waitlist" while I'm on a book's waitlist (one entry per round) */
 .book-btn-secondary.is-waiting { cursor: default; color: var(--bc-ink); background: var(--bc-paper-deep, #eef0f5); border-style: dashed; opacity: .85; }
 .book-btn-secondary.is-waiting:hover { border-color: var(--bc-line); }
+
+/* My page → Requests: my status messages about a book */
+.my-reports { border-top: 1px dashed var(--bc-line); padding-top: .6rem; }
+
+/* My page window: on phones a full-width page as before. On computers a wide,
+   nearly square window (more room for the four tabs): name and tabs stay at
+   the top, only the panel below scrolls, and book cards sit two to a row. */
+.my-page-box { max-width: 42rem; }
+@media (min-width: 900px) {
+  .my-page-box { max-width: 64rem; height: min(88vh, 54rem); display: flex; flex-direction: column; margin-top: 4vh; margin-bottom: 4vh; }
+  .my-page-box #my-panel { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: .35rem; scrollbar-gutter: stable; }
+  .my-page-box #my-panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; align-content: start; }
+  .my-page-box #my-panel > :not(.my-card) { grid-column: 1 / -1; }
+  .my-page-box #my-panel > .my-card { margin-bottom: 0; }
+}
+
+/* Status message conversation (My page): progress, messages, reply box */
+.rep-card { margin-top: .6rem; border: 1px solid var(--bc-line); border-radius: 10px; padding: .7rem .8rem; background: #fff; }
+.rep-card.rep-resolved { background: var(--bc-soft); }
+.rep-steps { display: flex; gap: .25rem; list-style: none; padding: 0; margin: 0 0 .5rem; }
+.rep-step { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; font-size: .68rem; color: var(--bc-muted); position: relative; }
+.rep-step::before { content: ""; position: absolute; top: .35rem; left: -50%; width: 100%; height: 2px; background: var(--bc-line); z-index: 0; }
+.rep-step:first-child::before { display: none; }
+.rep-step.is-done::before { background: var(--bc-gold); }
+.rep-dot { width: .75rem; height: .75rem; border-radius: 50%; border: 2px solid var(--bc-line); background: #fff; position: relative; z-index: 1; margin-bottom: .2rem; }
+.rep-step.is-done { color: var(--bc-ink); font-weight: 600; }
+.rep-step.is-done .rep-dot { background: var(--bc-gold); border-color: var(--bc-gold); }
+.rep-time { font-weight: 400; color: var(--bc-muted); font-size: .62rem; }
+.rep-status { font-size: .75rem; font-weight: 600; color: var(--bc-ink); margin: .2rem 0 .45rem; }
+.rep-resolved .rep-status { color: #2f6b3a; }
+.rep-msgs { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .4rem; }
+.rep-msg { max-width: 88%; padding: .4rem .6rem; border-radius: 10px; background: var(--bc-soft); }
+.rep-msg.is-mine { align-self: flex-end; background: var(--bc-gold-tint, #fbf3df); }
+.rep-msg.from-admin:not(.is-mine) { background: #eef1f8; }
+.rep-meta { font-size: .65rem; color: var(--bc-muted); }
+.rep-text { font-size: .78rem; color: var(--bc-ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rep-form { margin-top: .5rem; }
+.rep-form textarea { width: 100%; padding: .4rem .6rem; border: 1px solid var(--bc-line); border-radius: 8px; font-size: .78rem; background: #fff; }
+.rep-form .book-actions { margin-top: .4rem; justify-content: flex-start; gap: .75rem; }

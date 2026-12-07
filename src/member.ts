@@ -85,12 +85,14 @@ const SESSION_DAYS = 30;
 const SESSION_MAX_MS = SESSION_DAYS * 24 * 60 * 60 * 1000;
 export let currentMember = null; // { id, email, name }
 let memberUnsubs = [];
-export const memberData = { bookIds: new Set(), ownerRequests: [], myRequests: [], requesterEmails: new Map(), checkins: [], favorites: new Map(), loaded: false };
+export const memberData = { bookIds: new Set(), ownerRequests: [], myRequests: [], myReports: [], reportThreads: new Map(), ownerReports: new Map(), requesterEmails: new Map(), checkins: [], favorites: new Map(), loaded: false };
 // Live lists of requests for each of my books (owner_requests: names and
 // handoff only), one per book, as the rules allow.
 let ownerRequestUnsubs = new Map(); // bookId -> unsubscribe
 const ownerRequestsByBook = new Map(); // bookId -> rows
 const checkinsByBook = new Map(); // bookId -> status reports (checkin_notes)
+const ownerReportsByBook = new Map(); // bookId -> status message conversations (reports)
+let reportThreadUnsubs = new Map(); // report id -> listener, for the messages I sent
 export const NOTIF_SEEN_KEY = "bc_notif_seen_v1";
 
 // Back from an earlier visit: use the saved login if it's still valid.
@@ -154,10 +156,14 @@ function startMemberListeners() {
     memberData.myRequests = rows;
     // The shelf shows "On waitlist" for books I'm waiting for; their history
     // tells whether that round has ended.
-    const waiting = rows.filter((r) => r.type === "Waitlist" && !r.cancelledAt).map((r) => bookById(r.bookId)).filter(Boolean);
+    const waiting = rows.filter((r) => !r.cancelledAt).map((r) => bookById(r.bookId)).filter(Boolean);
     ensureEvents(waiting, renderBooks);
     renderBooks();
   }, "my requests");
+  listen(query(dataCol("my_reports"), where("memberId", "==", me)), (rows) => {
+    memberData.myReports = rows;
+    syncReportThreads(rows);
+  }, "my status messages");
   listen(query(dataCol("favorites"), where("memberId", "==", me)), (rows) => {
     memberData.favorites = new Map(rows.map((r) => [String(r.bookId), toMillis(r.createdAt) || Date.now()]));
     renderBooks();
@@ -173,6 +179,7 @@ function syncOwnerRequestListeners() {
     ownerRequestUnsubs.delete(bookId);
     ownerRequestsByBook.delete(bookId);
     checkinsByBook.delete(bookId);
+    ownerReportsByBook.delete(bookId);
   }
   for (const bookId of memberData.bookIds) {
     if (ownerRequestUnsubs.has(bookId)) continue;
@@ -219,10 +226,24 @@ function syncOwnerRequestListeners() {
       },
       (err) => console.error("My page status reports error:", err?.code, err?.message, err)
     );
+    // The conversations about this book's status messages (no Member IDs).
+    const unsubReports = onSnapshot(
+      query(dataCol("reports"), where("bookId", "==", bookId)),
+      (snap) => {
+        const rows = [];
+        snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
+        ownerReportsByBook.set(bookId, rows);
+        memberData.ownerReports = new Map([...ownerReportsByBook.values()].flat().map((r) => [r.id, r]));
+        renderMemberNav();
+        renderMyPage();
+      },
+      (err) => console.error("My page status conversations error:", err?.code, err?.message, err)
+    );
     ownerRequestUnsubs.set(bookId, () => {
       unsubEvents();
       unsubRequests();
       unsubCheckins();
+      unsubReports();
     });
   }
   memberData.ownerRequests = [...ownerRequestsByBook.values()].flat();
@@ -249,6 +270,33 @@ function loadRequesterEmails() {
   }
 }
 
+// The conversation for each status message I sent (one live record each).
+function syncReportThreads(rows) {
+  const ids = new Set(rows.map((r) => String(r.id)));
+  for (const [id, unsub] of reportThreadUnsubs) {
+    if (ids.has(id)) continue;
+    unsub();
+    reportThreadUnsubs.delete(id);
+    memberData.reportThreads.delete(id);
+  }
+  for (const id of ids) {
+    if (reportThreadUnsubs.has(id)) continue;
+    reportThreadUnsubs.set(
+      id,
+      onSnapshot(
+        doc(db, "artifacts", appId, "public", "data", "reports", id),
+        (snap) => {
+          if (snap.exists()) memberData.reportThreads.set(id, { id, ...snap.data() });
+          else memberData.reportThreads.delete(id);
+          renderMemberNav();
+          renderMyPage();
+        },
+        (err) => console.error("Status message conversation error:", err?.code, err?.message, err)
+      )
+    );
+  }
+}
+
 export function requesterEmail(req) {
   return (req && memberData.requesterEmails.get(req.id)) || "";
 }
@@ -260,7 +308,13 @@ function stopMemberListeners() {
   ownerRequestUnsubs = new Map();
   ownerRequestsByBook.clear();
   checkinsByBook.clear();
+  ownerReportsByBook.clear();
+  reportThreadUnsubs.forEach((fn) => fn());
+  reportThreadUnsubs = new Map();
   memberData.checkins = [];
+  memberData.myReports = [];
+  memberData.reportThreads = new Map();
+  memberData.ownerReports = new Map();
   memberData.bookIds = new Set();
   memberData.ownerRequests = [];
   memberData.myRequests = [];
