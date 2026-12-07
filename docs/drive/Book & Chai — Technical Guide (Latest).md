@@ -1,16 +1,18 @@
 # Book & Chai — Technical Guide (Latest)
 
-> **Last synced with main:** `45567ad` (2026-12-07, after PR #56 "My books filter on the shelf" and PR #57 "Figma design file plan")
+> **Last synced with main:** `ab24703` (2026-12-07, after PR #59 "Split src/main.ts into feature modules", PR #60 "Separate production and test sites on Firebase Hosting" and PR #61 "Email switches in admin, test-site markers, automatic production deploy")
 > This guide is kept up to date from the code on `main`. It replaces the older
 > *Project Documentation & Architecture Guide* and the tech tab of the *Home Wiki*,
 > which describe the earlier single-file site and are kept only for history.
 
 | | |
 |---|---|
-| **Live site** | https://mpriya-sathyanarayanan.github.io/book-and-chai-web/ |
-| **Organizer page** | https://mpriya-sathyanarayanan.github.io/book-and-chai-web/admin.html |
+| **Live site (production)** | https://book-and-chai.web.app (real members only) |
+| **Admin page (production)** | https://book-and-chai.web.app/admin.html |
+| **Test site** | https://book-and-chai-test.web.app and `/admin.html` (test members and books; TEST SITE bar; emails off unless switched on) |
+| **Old address** | https://mpriya-sathyanarayanan.github.io/book-and-chai-web/ now only redirects to the same page on book-and-chai.web.app (PR #60) |
 | **Repository** | `mpriya-sathyanarayanan/book-and-chai-web` (GitHub) |
-| **Firebase project** | `book-and-chai` (Firestore data root: `artifacts/book-and-chai-japan/public/data/`) |
+| **Firebase projects** | `book-and-chai` (production) and `book-and-chai-test` (test). Both use the Firestore data root `artifacts/book-and-chai-japan/public/data/` |
 | **Circle email / admin account** | bookandchai.circle@gmail.com |
 | **Figma design file** | https://www.figma.com/design/U8sVRtTpHokmJyVoVToyRc (see section 8) |
 
@@ -22,7 +24,7 @@ A small, vouched, closed-circle English book-sharing library across Japan, in
 English and 日本語.
 
 - **Look (since PR #19, "Midnight & Saffron").** White pages with indigo `#1E2A4A` as the main colour, saffron gold `#E0A526` for accents and terracotta `#B4532F` for Lend and errors. Text is Inter / Noto Sans JP; Newsreader is only used for the "Book & Chai" wordmark. The page runs: header (logo, then Log in or My page, Log out for members, Contact us, and the EN/日本語 switch in the right-hand corner; there is no Menu since PR #46) → hero with the video → How it works → Two-Tier Shelf → Community Bookshelf → Book Lovers' Pledge → Mail & Handoff → FAQ → footer. The earlier green-and-cream design is saved as the git tag and GitHub release `ui-v1-classic`; the redesign is tagged `ui-v2-midnight-saffron`.
-- **Hero video.** The English page plays the 29-second animated intro hosted with the site (`public/video/book-and-chai-intro-en.mp4`, narrated, with a poster frame and English captions). The Japanese page plays the Japanese version (`public/video/book-and-chai-intro-ja.mp4`, Japanese narration and captions). A YouTube ID set in `VIDEO_IDS` (in `src/main.ts`) takes priority over the hosted video; `YOUTUBE_CHANNEL_URL` adds a YouTube link to the footer. Both are empty today.
+- **Hero video.** The English page plays the 29-second animated intro hosted with the site (`public/video/book-and-chai-intro-en.mp4`, narrated, with a poster frame and English captions). The Japanese page plays the Japanese version (`public/video/book-and-chai-intro-ja.mp4`, Japanese narration and captions). A YouTube ID set in `VIDEO_IDS` (in `src/video.ts`) takes priority over the hosted video; `YOUTUBE_CHANNEL_URL` adds a YouTube link to the footer. Both are empty today.
 - **Hero buttons.** Join the Circle (visitors only), Browse the Shelf and **+ Add a book**. Under them, visitors see "Already a member? Log in". Members see nothing extra there, since My page is in the header (PR #54).
 
 - **Two-tier shelf.** Owners list a book as **Pass Along** (a permanent handoff with no return date) or **Lend · 30 Days** (a loan, bookmarks-only care, renewable if nobody is waiting).
@@ -33,7 +35,7 @@ English and 日本語.
   - **Header buttons (PR #46, which removed the Menu):** visitors see **Log in**, **Contact us** and **EN / 日本語**; members see **My page** (with a count of new notifications), **Log out**, **Contact us** and **EN / 日本語**. On phones (under 640 px) the buttons are round icons with translated `aria-label`s and the language switch shows only the other language, so a member's four controls fit beside the logo. The two new buttons are wired by a click listener on `data-nav` (`contact`, `logout`).
   - **Adding a book, requesting, joining a waitlist, reporting a status and starring a book need a login.** While logged out these buttons look locked (lock icon, "Log in to use this" / "Log in to add a book" tip). Tapping one opens a small popup with a **Log in** button; after logging in, the action carries on, with the member's ID, email and name already filled in.
   - **Login bar:** visitors who aren't logged in see a fixed bar at the bottom with a lock icon, "Already a member? Log in to add, request and waitlist books, and track them on My page." and a **Log in** button. On phones the text scrolls in a loop; on wider screens (and with reduced motion) it stays still and centred. It has no close button, never shows for a logged-in member, and the footer gets extra space so the bar doesn't cover it.
-  - **Join pop-up (PR #44, replaces the old closing banner):** once a visitor who isn't logged in scrolls past the first screen, a dark card pops up at the lower right, above the login bar: "Your next English book is closer than you think." with **Join the Circle** and **Browse the Shelf** (English or Japanese). Its × closes it for the rest of the visit (`sessionStorage` key `bc_join_popup_closed`); members never see it. Logic: `renderJoinPopup` in `src/main.ts`.
+  - **Join pop-up (PR #44, replaces the old closing banner):** once a visitor who isn't logged in scrolls past the first screen, a dark card pops up at the lower right, above the login bar: "Your next English book is closer than you think." with **Join the Circle** and **Browse the Shelf** (English or Japanese). Its × closes it for the rest of the visit (`sessionStorage` key `bc_join_popup_closed`); members never see it. Logic: `renderJoinPopup` in `src/join.ts`.
 - **My page (four tabs on one row: Notifications, My books, Requests, Favourites).** My books, Requests and Favourites show a small grey count of their books (PR #51), next to the red count of new notifications. On narrow screens Favourites shows just its ★ and count. My books, Requests and Favourites show **6 books a page with page numbers** (PR #53; numbers appear only above 6 books).
   - **Notifications:** requests and waitlist joins for your books, status reports other members sent, and updates on books you asked for. New items get a "New" label and a count on the header button; what counts as seen is kept in the browser (`localStorage` key `bc_notif_seen_v1`).
     - A request for your book has an **Email {name}** button while it's the book's live request (only then can the owner read the requester's email, from `request_contacts`): a `mailto:` link with a ready-written email. The site then asks "Did you send the email to {name}?"; **Yes, I sent it** records a *contacted* step ("✉ Emailed" in the progress), and a follow-up "Did you hand over … ?" appears with **Mark as handed over** and **Request fell through**. Waitlist entries show the member's name and handoff choice, never an email.
@@ -49,9 +51,9 @@ English and 日本語.
 - **Request / Waitlist.** A logged-in member requests an Available book or joins the waitlist for one that's taken. The owner gets an alert email from the **mail helper** (circle Gmail; Reply-To is the requester), the requester gets their own copy through EmailJS, and the owner also sees it on My page. The requester never learns the owner's email unless the owner replies. If another member requested the same book a moment earlier, the site says so and the member can join the waitlist instead. They arrange the handoff themselves: a station meetup, or Japan Post paid by the receiver. Prices (Click Post ¥185, Smart Letter ¥210, Letter Pack Light ¥430) appear only in the **Mail & Handoff guide** window, not on the page itself.
 - **Available again.** When a book goes back to Available (returned, passed along, a request fell through or was cancelled), everyone on its waitlist gets an email from the mail helper and a **Request now** button on My page.
 - **Report status (PR #50, replaces Confirm Status).** The **Report status** link on a card is for other members' books only. It is one step: "Does this book's status look wrong?", an optional note and **Send report**. The report reaches the owner on My page (with the note, not who sent it) and the organizer under **Needs follow-up** (with the note and the sender). Moving a book along (handed over, returned, passed along) happens only on My page.
-- **Share a book.** Every book card has a share icon that **copies the book's link** (`…/book-and-chai-web/?book=<id>`) and shows "Link copied". After adding a book, the member also gets a share panel with **Copy link** and, where the browser supports it (most phones, Safari), a **Share…** button for the device's share sheet. The link opens the shelf at the page holding that book, scrolls to it, highlights it in gold and shows a "Join the Circle" note.
+- **Share a book.** Every book card has a share icon that **copies the book's link** (`https://book-and-chai.web.app/?book=<id>`) and shows "Link copied". After adding a book, the member also gets a share panel with **Copy link** and, where the browser supports it (most phones, Safari), a **Share…** button for the device's share sheet. The link opens the shelf at the page holding that book, scrolls to it, highlights it in gold and shows a "Join the Circle" note.
 - **Activity times on each card.** For example, "Added 3 days ago · Requested 2 hours ago". Times use the server's clock and refresh every minute.
-- **Contact.** The header's **Contact us** button, the FAQ's "Still have a question?" box and the footer open the contact form. Error messages include a "Contact us →" link that opens it already filled in. The footer also shows the circle email and Instagram.
+- **Contact.** The header's **Contact us** button, the FAQ's "Still have a question?" box and the footer open the contact form (sent through Formspree; if the **Contact form** email switch is off, the visitor is told it's turned off and asked to email the circle instead of seeing "Message Sent", PR #61). Error messages include a "Contact us →" link that opens it already filled in. The footer also shows the circle email and Instagram.
 - **FAQ.** Six questions (cost, who can join, borrowing, Pass Along vs Lend, extending a loan, mailing), in English and Japanese.
 - **Wording.** Log in, Log out, My page and Join the Circle are spelled the same everywhere (PR #33).
 
@@ -59,26 +61,37 @@ English and 日本語.
 
 | Layer | What | Where in the code |
 |---|---|---|
-| Build | Vite 5 + TypeScript 5 + Tailwind 3 (PostCSS) | `package.json`, `vite.config.ts` (`base: /book-and-chai-web/`, two pages: `index.html`, `admin.html`) |
-| Member site | Plain TypeScript, no framework | `index.html`, `src/main.ts`, `src/progress.ts` (book timeline), `src/style.css` (colour tokens in `:root`) |
+| Build | Vite 5 + TypeScript 5 + Tailwind 3 (PostCSS) | `package.json`, `vite.config.ts` (`base: /`, two pages: `index.html`, `admin.html`; `--mode staging` builds the test site and adds its markers) |
+| Member site | Plain TypeScript, no framework | `index.html`; `src/main.ts` is only the entry point (wires the handlers `index.html` calls by name and starts the page). Since PR #59 each feature has its own module in `src/` (forms: `join.ts`, `addbook.ts`, `requests.ts`, `status.ts`, `contact.ts`; My page: `mypage.ts`, `myrequests.ts`, `notifications.ts`, `history.ts`; shelf: `shelf.ts`, `covers.ts`, `favorites.ts`, `share.ts`, `video.ts`; plus `config.ts`, `state.ts`, `firebase.ts`, `i18n.ts`, `member.ts`, `login.ts`, `mail.ts`, `progress.ts`, `util.ts`, `ui.ts`; the README has the full table). `src/style.css` holds the colour tokens in `:root` |
 | Static files | Favicon and the hosted videos | `public/favicon.svg`, `public/video/` |
-| Book covers | Open Library search and covers APIs (no key) | `findCoverId`, `loadCovers` in `src/main.ts` |
-| Video | Hosted MP4 with `<video>`, or YouTube (privacy-enhanced `youtube-nocookie.com`) once an ID is set | `renderVideo`, `LOCAL_VIDEOS`, `VIDEO_IDS` in `src/main.ts` |
-| Organizer page | Plain TypeScript | `admin.html`, `src/admin.ts`, `src/admin.css` |
-| Database & sign-in | Firebase 11: Firestore + Auth | Member site signs visitors in **anonymously**; a member **login** is a `member_sessions/{uid}` record on top of that (no Firebase password accounts). Admin page uses **Google sign-in** in a separate Firebase app named `"admin"`, so the two pages never sign each other out |
-| Emails | EmailJS (`@emailjs/browser`) and the **mail helper** | EmailJS sends only what goes to the member themselves: the **welcome** email on join and the requester's **copy** of their request (generic template, filled with `subject`, `email_intro`, `details_html` (an escaped details box) and `footer_note` by `mailExtras`). Emails to *other* members (the owner's request/waitlist alert, "available again" to a waitlist, the owner's and waitlist's notice when a request is cancelled) go through the mail helper, because browsers can no longer read other members' addresses. No email except the welcome email contains a Member ID |
-| Mail helper (PR #49) | A Google Apps Script web app run as the circle Gmail (free, about 100 emails a day) | `mail-helper/Code.js`, `mail-helper/README.md` (setup), called by `callMailHelper` in `src/main.ts` with the member's Firebase ID token. It checks the caller's `member_sessions`, reads Firestore as the project owner, and only sends: the owner alert for the caller's own request from the last 15 minutes (`request`), "available again" for a book the caller owns that just became Available (`available`), and the cancel notice (`cancelled`, checked against `request_cancels`). Each email is sent once (`mail_log`), at most one waitlist alert per member, book and day |
-| Form log | Formspree | **Contact form** always. Join / Add Book / Request / Status logs only when `VITE_ENABLE_FORMSPREE_OTHER_FORMS=true` (default `false`) |
-| Hosting | GitHub Pages, deployed by GitHub Actions | `.github/workflows/deploy.yml` |
+| Book covers | Open Library search and covers APIs (no key) | `findCoverId`, `loadCovers` in `src/covers.ts` |
+| Video | Hosted MP4 with `<video>`, or YouTube (privacy-enhanced `youtube-nocookie.com`) once an ID is set | `renderVideo`, `LOCAL_VIDEOS`, `VIDEO_IDS` in `src/video.ts` |
+| Admin page | Plain TypeScript | `admin.html`, `src/admin.ts`, `src/adminEmailSwitches.ts`, `src/admin.css` |
+| Database & sign-in | Firebase 11: Firestore + Auth | Member site signs visitors in **anonymously**; a member **login** is a `member_sessions/{uid}` record on top of that (no Firebase password accounts). Admin page uses **Google sign-in** in a separate Firebase app (`"admin-production"` or `"admin-test"`), so the two pages never sign each other out; the Email switches panel opens a third one (`"admin-switches-<other site>"`) for the other project's column |
+| Two sites (PR #60) | Production and test are separate Firebase projects with their own databases, built from the same code | `src/environments.ts` (both projects' public web settings, `SITE_ENV`, `SITE_URLS`), `.env.staging` (test build), `.firebaserc` aliases `prod` / `test` |
+| Emails | EmailJS (`@emailjs/browser`) and the **mail helper** | EmailJS sends only what goes to the member themselves: the **welcome** email on join and the requester's **copy** of their request (generic template, filled with `subject`, `email_intro`, `details_html` (an escaped details box) and `footer_note` by `mailExtras`). Emails to *other* members (the owner's request/waitlist alert, "available again" to a waitlist, the owner's and waitlist's notice when a request is cancelled) go through the mail helper, because browsers can no longer read other members' addresses. No email except the welcome email contains a Member ID. Every send is checked against its **email switch** first (PR #61, see section 5) |
+| Mail helper (PR #49) | A Google Apps Script web app run as the circle Gmail (free, about 100 emails a day) | `mail-helper/Code.js`, `mail-helper/README.md` (setup), called by `callMailHelper` in `src/mail.ts` with the member's Firebase ID token. It checks the caller's `member_sessions`, reads Firestore as the project owner, and only sends: the owner alert for the caller's own request from the last 15 minutes (`request`), "available again" for a book the caller owns that just became Available (`available`), and the cancel notice (`cancelled`, checked against `request_cancels`). Each email is sent once (`mail_log`), at most one waitlist alert per member, book and day |
+| Form log | Formspree | The **Contact form**, and copies of Join / Add Book / Request / Status to the circle inbox. Each is an email switch on the admin page (PR #61). Until a switch is saved, production sends the Contact form and sends the copies only if `VITE_ENABLE_FORMSPREE_OTHER_FORMS=true` (default `false`); the test site sends nothing |
+| Hosting | **Firebase Hosting** (PR #60): `book-and-chai.web.app` (production, deployed by GitHub Actions on every merge to `main`) and `book-and-chai-test.web.app` (test, `npm run deploy:test`). GitHub Pages only serves `redirect/`, which sends the old address to production | `firebase.json` (`hosting`: `dist`, no-cache HTML, long-cached `assets/`), `.github/workflows/deploy.yml`, `redirect/` |
 | Tests | Vitest + jsdom for the member site (and the mail helper against fake Apps Script and Firestore); `@firebase/rules-unit-testing` with the Firestore emulator for the rules | `tests/`, `rules-tests/`, `vitest.config.ts`, `.github/workflows/test.yml` |
-| Database rules | `firestore.rules`, published with the Firebase CLI | `firebase.json`, `.firebaserc` |
+| Database rules | `firestore.rules`, the same file for both projects, published with the Firebase CLI (`npm run deploy:rules`) | `firebase.json`, `.firebaserc` |
 | Email hashing | SHA-256 of the lowercased, trimmed email | `src/emailKey.ts`, mirrored in the rules with `hashing.sha256` |
 
 ## 3. Configuration
 
 All settings are `VITE_*` build variables. Locally they live in `.env` (copy from
-`.env.example`). In production they are GitHub **Actions variables** (Settings → Secrets
+`.env.example`). For the production deploy they are GitHub **Actions variables** (Settings → Secrets
 and variables → Actions → Variables) that the deploy workflow passes to the build.
+
+The **test site** is built with `--mode staging`, which loads `.env.staging` on top of `.env`
+(committed; nothing secret in it): `VITE_SITE_ENV=test` switches the site to the test project
+(its web settings are in `src/environments.ts`), and `VITE_MAIL_HELPER_URL` is blank because the
+mail helper only serves production. EmailJS and Formspree settings come from `.env`, but every
+email starts **off** on the test site (Email switches).
+
+The deploy workflow also needs the Actions **secret** `FIREBASE_SERVICE_ACCOUNT_BOOK_AND_CHAI`
+(made by `firebase init hosting:github`: a service account of `book-and-chai` that can only manage
+Hosting). Without it the production deploy step is skipped.
 
 | Variable | Used for |
 |---|---|
@@ -88,7 +101,8 @@ and variables → Actions → Variables) that the deploy workflow passes to the 
 | `VITE_EMAILJS_TEMPLATE_ID` | Welcome email template |
 | `VITE_EMAILJS_REQUEST_TEMPLATE_ID` | The generic template for all other emails. Its Subject should be `{{subject}}` (falls back to the welcome template if empty) |
 | `VITE_FORMSPREE_ENDPOINT` | Formspree form URL |
-| `VITE_ENABLE_FORMSPREE_OTHER_FORMS` | `true` to also log joins, books, requests and status updates to Formspree |
+| `VITE_ENABLE_FORMSPREE_OTHER_FORMS` | Production default for the four Formspree copy switches (joins, books, requests, status updates) until they're saved on the admin page |
+| `VITE_SITE_ENV` | `test` in `.env.staging` only: use the test project. Unset = production |
 | `VITE_CIRCLE_EMAIL` | Fallback contact address |
 | `VITE_ADMIN_EMAIL` | Organizer address shown on the admin page |
 | `VITE_MAIL_HELPER_URL` | The mail helper's web-app URL (set as a GitHub Actions variable). Without it, owner alerts and "available again" emails don't go out; everything still shows on My page |
@@ -98,8 +112,14 @@ does **not** keep anything secret. Real protection comes from the Firestore rule
 
 ## 4. Data model (Firestore)
 
-Everything is under `artifacts/book-and-chai-japan/public/data/`. "Logged-in member"
-below means a visitor with a valid `member_sessions` record (less than 30 days old).
+Everything is under `artifacts/book-and-chai-japan/public/data/`, in each project's own
+database: production (`book-and-chai`, Tokyo) and test (`book-and-chai-test`, US `nam5`),
+with the same rules. "Logged-in member" below means a visitor with a valid
+`member_sessions` record (less than 30 days old).
+
+On 7 Dec 2026 (PR #60) everything that was in production (140 records, all test members
+and test books) was copied to the test project, checked, and deleted from production, so
+production started empty for real members. The member counter starts again from 1 there.
 
 | Collection | Holds | Who can read | Who can write |
 |---|---|---|---|
@@ -111,6 +131,7 @@ below means a visitor with a valid `member_sessions` record (less than 30 days o
 | `member_directory/{memberId}` | `memberId`, `name`, `emailHash`, `createdAt`, used to verify IDs | Anyone signed in, one ID at a time | Create only; admin for changes |
 | `member_emails/{sha256(email)}` | `createdAt`. One membership per email | Admin | Create only (an existing email makes the create fail) |
 | `meta/circle_stats` | `memberCount`, `updatedAt`, `bumpedAt` | Anyone signed in | +1 only, server-time stamped, at most once every 3 s |
+| `meta/email_switches` | One `true` / `false` per email switch (`join_welcome`, `request_copy`, `helper_request`, `helper_available`, `helper_cancelled`, `fs_contact`, `fs_join`, `fs_addbook`, `fs_request`, `fs_status`), `updatedAt`, `updatedBy` (PR #61) | Anyone signed in (the site reads it before each send) | Admin only, and only those keys |
 | `requests/{id}` | The full request / waitlist record: requester's Member ID, email and name, handoff, station, type, `createdAt` (device time), `requestedAt` (server time), `cancelledAt`. Never the owner's email or ID (PR #49) | Admin and the requester | The requester, with their own session's ID and email, in one batch with `owner_requests/{id}` (and, for a Request, the book moving to Requested and `request_contacts/{id}`). The requester may set `cancelledAt` once |
 | `owner_requests/{id}` | What the owner sees: book, type, requester's **name**, handoff, station, times, `cancelledAt`. No email or Member ID | The book's current owner / holder, and the admin | Copied from the new request in the same batch; marked cancelled with it |
 | `request_contacts/{id}` | The requester's email, for a Request only (never a waitlist) | The owner, one at a time, **only while it's the book's live request** (book Requested, `lastEventAt` = this request's time); admin | Written with the request |
@@ -134,8 +155,8 @@ still show `waitlisted`; joining a waitlist no longer changes the book). **Histo
 1. **Reserve the email:** create `member_emails/{hash}`. If that is refused, the site checks whether the visitor is really signed in. If they are, the email is taken and a generic "already registered" message is shown, which reveals nothing about the existing member. If they aren't, the site shows "please try again".
 2. **Issue an ID:** `BC-` + the first 4 letters of the name (padded with `READ`) + the counter, padded to 3 digits (`BC-PRIY-001`; 1000 and up are fine). It bumps `meta/circle_stats` in a transaction and retries if the 3-second limit refuses it. Numbers already in use are skipped. There is **no random fallback**.
 3. **Activate the ID** in `member_directory` (hash only).
-4. **Send the welcome email** (EmailJS) only after the ID is active.
-5. Save the full record to `members`. Log to Formspree if that's turned on.
+4. **Send the welcome email** (EmailJS) only after the ID is active, and only if the `join_welcome` switch is on; otherwise the record gets `welcomeEmailError: "Turned off in admin (Email switches)"` and the admin page shows **Email off**.
+5. Save the full record to `members`. Send the Formspree copy if the `fs_join` switch is on.
 6. Offer **Log in with this ID →** (`loginWithIssuedId`).
 
 ### Log in / Log out (`submitLogin`, `verifyExistingMember`, `logoutMember`)
@@ -164,8 +185,8 @@ Requested and a `requested` history step; for a **waitlist**, a `waitlisted` ste
 the same ID (the book itself doesn't change). If the rules refuse a Request because
 another member requested the book a moment earlier (`bookWasTaken`), the form says so
 and nothing is sent. Then it asks the mail helper to alert the owner
-(`callMailHelper("request", …)`) and sends the requester their own copy through EmailJS
-(reply goes to the circle email).
+(`callMailHelper("request", …)`, switch `helper_request`) and sends the requester their own
+copy through EmailJS (switch `request_copy`; reply goes to the circle email).
 
 ### Report status and My page buttons (`submitConfirmStatus`, `onMyPageAction`, `applyStatusChange`)
 **Report status** (PR #50) is a one-step form on other members' books: an optional note
@@ -200,8 +221,18 @@ returned it, is off it), skips the member who made the change, and emails the re
 My page → My books, only while Available, after a confirmation. One batch deletes the
 book, its `book_contacts` record and its history, and writes a `deletions/{bookId}_owner`
 entry (`deletedVia: "My page"`), which the admin's Deleted Books shows as "By the owner on My page".
-The entry carries `deletedAtServer` (the server's time, shown on the organizer page), so a
+The entry carries `deletedAtServer` (the server's time, shown on the admin page), so a
 phone with a wrong clock can still delete. Loading the book's history first has the usual 15 s limit.
+
+### Email switches (`emailOn`, PR #61)
+Every email and Formspree copy has a switch, listed in `src/emailSwitchList.ts`. Right before
+sending, the site reads its own database's `meta/email_switches` (`emailOn` in
+`src/emailSwitches.ts`, 5 s limit), so a change on the admin page applies at once and a
+switched-off email uses no EmailJS / Formspree / Gmail quota. `callMailHelper` maps its three
+actions to `helper_request`, `helper_available` and `helper_cancelled`. If a switch was never saved
+or can't be read, production uses its old behaviour (on; Formspree copies follow
+`VITE_ENABLE_FORMSPREE_OTHER_FORMS`) and the test site sends nothing. A new email needs one line in
+`emailSwitchList.ts`, `emailOn("<key>")` before sending, and the key added to the rule.
 
 ### Saving reliably
 Each form checks whether the visitor is offline first ("You seem to be offline…"),
@@ -214,16 +245,19 @@ My page compares requests with a book's changes using the server's time: `reqTim
 request's `requestedAt` and falls back to `createdAt` for older requests. So a phone clock
 that's ahead doesn't hide "handed over" or "available again".
 
-## 6. Organizer page (`admin.html`)
+## 6. Admin page (`admin.html`)
 
 - **Look:** the same Midnight & Saffron palette and logo as the public site. Terracotta is kept only for things that need action (follow-ups, Delete, errors, "Owner removed").
-- **Sign in** with Google as the circle account. The rules treat only that email as admin.
+- **Header (PRs #60, #61):** the "Book & Chai" logo, an **Admin View** badge and a **Test / Production** toggle. The active database is highlighted, with a line under the header (dark blue for Test, terracotta for Production). Clicking the other one opens that site's admin page (on `npm run dev` it switches the database in place instead). Tab title: "Book & Chai — Admin". The page is `noindex` on both sites.
+- **Sign in** with Google as the circle account, once per site. The rules treat only that email as admin.
 - **Summary cards:** Members, Books on the shelf, Requests and status updates, and **Needs follow-up** (red when something is open, "All clear ✓" otherwise).
 - **"Needs your attention" box:** open check-in flags, each with a **Mark resolved** button.
 - **Tabs:** Members · Books · Requests · Status Updates · Deleted Books · Deleted Members, with count badges. The Books tab joins each book with its private `book_contacts` record, so the owner's email and ID still show there.
 - **Toolbar under the tabs:** a one-line description of the tab, then one row with that tab's filter on the left and **Search**, **↻ Refresh** and **Export CSV** on the right.
+- **Search (PR #60):** matches any value in a record (Member ID, email, name, title, status, note, station, a date like `2026-12-07`), never the field names; every word typed must appear. While searching, each tab shows `matches/total` (saffron when it has matches), and a tab with none says "No match in this tab. Found in: …" with buttons to jump there. Esc clears it.
 - **Filters:** each appears only on the tab it filters: "Follow-ups only" on Status Updates (clicking the **Needs follow-up** card turns it on) and "Inactive 60+ days only" on Books. There's a **Last Activity** column, and books idle for 60+ days get an "Inactive N days" badge.
 - **Delete a book** also removes its `book_contacts` record and its history. **Deleted Books** shows how each was deleted, e.g. "By the owner on My page".
+- **Email switches (PR #61):** a table with one row per email or Formspree copy (service shown as EmailJS, Mail helper or Formspree) and a **Production** and a **Test** column of on/off switches, with **All on / All off** per column (turning all of production off asks first). The summary reads e.g. "Production 5/10 on · Test 0/10 on"; `*` marks a switch not saved yet (showing the default). The mail helper rows show "—" for Test. This page's own column works after sign-in; the other site's column needs **Connect** (one more Google sign-in to that project, which needs the page's domain in that project's authorized domains; the panel says what's missing). Code: `src/adminEmailSwitches.ts`. Members and requests whose email was switched off show **Email off** instead of "EmailJS Failed".
 - **Test books (PR #47):** a box that adds books marked **[TEST]** (`test-…` IDs, `isTest`) under the members you tick (first 3 ticked), a chosen number each, with no emails, to see how the shelf and My page look with many books. **Remove all test books** deletes every one with its history, requests and status updates. Real books are not touched. Test books show on the public shelf until removed.
 - **Delete member:** logged in Deleted Members and frees their email. It lists the member's books and asks whether to remove them; books that are kept get an **"Owner removed"** badge.
 - **Automatic tidy-up**, once per visit, with a "Housekeeping" toast:
@@ -243,8 +277,11 @@ that's ahead doesn't hide "handed over" or "available again".
 - Member emails never appear in public data. The directory stores only `emailHash`, and borrower emails are admin-only.
 - Every member action is checked by the rules against a session made with a matching ID + email, and every request and status update also checks the email's hash against the ID.
 - The member counter is rate-limited and stamped with the server's time.
+- **Test and production are separate projects (PR #60).** Each site only reads its own database; test activity can't touch real members. The test build is `noindex`, its titles start with `[TEST]`, and the member site shows a TEST SITE bar linking to production. The mail helper rejects logins from the test project (it checks the token's project), so the test site can't send real emails through it.
+- **Firebase web API keys are public by design** (they're in every visitor's download), so GitHub's secret-scanning alert on `src/environments.ts` is expected. What protects data is the rules. Restricting each key to the sites' domains in Google Cloud → Credentials is recommended.
 - **Known limit:** the login has no password. Anyone who knows a member's ID **and** email can log in as them, and IDs follow a guessable pattern (name letters + a running number), so a member's email is effectively their password. PR #49 keeps emails private except for the one exchange a handoff needs (the owner sees the live requester's email; the requester learns the owner's when the owner replies). Sessions last 30 days on a device, so members should Log out on shared computers. A real fix (sign-in by an emailed link) is planned for later.
 - **Known limit:** the mail helper runs on the circle Gmail's free quota (about 100 emails a day); if it isn't reachable, owner alerts and "available again" emails don't go out, but everything still shows on My page.
+- **Known limit:** the test database holds copies of real people's test details and is stored in the US (`nam5`, chosen by Firebase when the project was made); don't put new real members' data there.
 - **Known limit:** a `mailto:` link can't tell whether an email was sent, so the "Emailed" step is the owner's own "Yes, I sent it".
 
 ## 8. Develop, test, deploy and publish rules
@@ -252,19 +289,24 @@ that's ahead doesn't hide "handed over" or "available again".
 ```bash
 npm install
 cp .env.example .env      # fill in values
-npm run dev               # http://localhost:5173/book-and-chai-web/
+npm run dev               # http://localhost:5173/ (production database, unless VITE_SITE_ENV=test)
 npm test                  # unit tests (Vitest + jsdom)
 npm run test:rules        # Firestore rules tests (emulator; needs Java)
 npm run build             # type-check + production build into dist/
+npm run build:test        # the same for the test site (--mode staging)
+npm run deploy:test       # tests, test build, deploy site + rules to book-and-chai-test
+npm run deploy:rules      # publish firestore.rules to test, then production
+npm run deploy:prod       # tests, build, deploy site + rules to production from this computer (normally CI does the site)
 ```
 
-- **Tests:** unit tests in `tests/` load the real `index.html` and `src/main.ts` in jsdom, with Firebase, EmailJS and network calls replaced by in-memory fakes (`tests/fakes.ts`). They cover every form, member login, My page and the progress timeline. Rules tests in `rules-tests/` run against the Firestore emulator and are not run in CI. The mail helper has its own tests (`tests/mail-helper.test.ts`). As of 7 Dec (PR #56): 154 unit tests and 65 rules tests pass.
+- **Tests:** unit tests in `tests/` load the real `index.html` and `src/main.ts` in jsdom, with Firebase, EmailJS and network calls replaced by in-memory fakes (`tests/fakes.ts`). They cover every form, member login, My page and the progress timeline. Rules tests in `rules-tests/` run against the Firestore emulator and are not run in CI. The mail helper has its own tests (`tests/mail-helper.test.ts`). The admin page's Email switches panel has its own test (`tests/admin-email-switches.test.ts`). As of 7 Dec (PR #61): 161 unit tests pass; the rules tests (65 as of PR #56) don't cover `meta/email_switches` yet.
 - **Pull requests:** `.github/workflows/test.yml` runs the unit tests and the build on every PR to `main`.
-- **Deploy:** push or merge to `main`. GitHub Actions (`deploy.yml`) runs the unit tests, builds with the Actions variables and publishes to Pages. If a test fails, nothing is deployed and the live site stays as it was. In Pages settings, the source must stay **GitHub Actions**; "Deploy from a branch" races the build and can serve raw source.
-- **How changes ship:** feature branch → pull request → merge → automatic deploy.
-- **Rules:** `firebase deploy --only firestore:rules`, signed in as the circle account. Publish rules **before** merging code that depends on them.
+- **Deploy production:** merge to `main`. GitHub Actions (`deploy.yml`) runs the unit tests, builds with the Actions variables, deploys to **book-and-chai.web.app** with `FirebaseExtended/action-hosting-deploy` (secret `FIREBASE_SERVICE_ACCOUNT_BOOK_AND_CHAI`; skipped while it's missing), and publishes `redirect/` to GitHub Pages so the old address keeps working (`?book=` and `#` are kept). If a test fails, nothing is deployed and the live site stays as it was. In Pages settings, the source must stay **GitHub Actions**. PR #61 was the first automatic production deploy.
+- **Deploy test:** `npm run deploy:test` from a laptop (the Firebase CLI signed in as the circle account). CI never deploys the test site.
+- **How changes ship:** feature branch → try it on the test site → pull request → merge → automatic production deploy. Don't run `deploy:prod` from an unmerged branch.
+- **Rules:** `npm run deploy:rules` publishes `firestore.rules` to test, then production, so the two databases never run different rules. CI never deploys rules. Publish rules **before** merging code that depends on them.
 - **Change notes:** a plain-language summary per day lives in `docs/changelog/` (e.g. `2026-12-06.md`), with the organizer's to-do steps.
-- **Design file (Figma):** https://www.figma.com/design/U8sVRtTpHokmJyVoVToyRc (PR #57). Plan, status and what is left: `docs/figma/FIGMA-PLAN.md`. Three pages (the free Figma plan allows 3): **Read me**; **Foundations + Components** (colour, radius and shadow variables named after the `--bc-*` CSS variables, text styles, and 17 components named after their CSS classes, e.g. `btn`, `book-card`, `my-tabs`, `form-field`); **Screens + Flows** (the English home page at 1440 and 390 wide, imported from the live site; the 11 pop-ups and the 4 My page tabs at desktop width; and the Join → request → hand-off flows). Scope: the website in English only (no 日本語 screens, no organizer page). The code on main wins: if Figma and the site disagree, update Figma. Still to do (planned for January 2027, after the Figma plan's monthly limit resets): the logged-in home page, matching the card button labels to the live site ("Request →", "Waitlist →", "Report status") and a few small fixes.
+- **Design file (Figma):** https://www.figma.com/design/U8sVRtTpHokmJyVoVToyRc (PR #57). Plan, status and what is left: `docs/figma/FIGMA-PLAN.md`. Three pages (the free Figma plan allows 3): **Read me**; **Foundations + Components** (colour, radius and shadow variables named after the `--bc-*` CSS variables, text styles, and 17 components named after their CSS classes, e.g. `btn`, `book-card`, `my-tabs`, `form-field`); **Screens + Flows** (the English home page at 1440 and 390 wide, imported from the live site; the 11 pop-ups and the 4 My page tabs at desktop width; and the Join → request → hand-off flows). Scope: the website in English only (no 日本語 screens, no admin page). The code on main wins: if Figma and the site disagree, update Figma. Still to do (planned for January 2027, after the Figma plan's monthly limit resets): the logged-in home page, matching the card button labels to the live site ("Request →", "Waitlist →", "Report status") and a few small fixes.
 - **These Drive docs:** a copy of each lives in the repo under `docs/drive/`, and `docs/drive/SYNC.md` records the last commit they were checked against. A project skill (`.claude/skills/update-drive-docs`) re-checks them against `main` and uploads each as a new version of the same Drive file.
 
 ## 9. Not yet tested end to end
@@ -279,6 +321,10 @@ These need writes to live data:
 - deleting your own book from My page
 - a login running past 30 days
 - the generic EmailJS template with its `{{subject}}` (to check in the EmailJS dashboard)
+- the first real member joining on production (welcome email from book-and-chai.web.app; EmailJS has no domain restriction set)
+- Email switches on the live sites: an email switched off is really not sent, and **Connect** for the other site's column (needs Google and Anonymous sign-in turned on in `book-and-chai-test`, `book-and-chai.web.app` in its authorized domains, and `book-and-chai-test.web.app` in production's)
+- signing in on the test site at all (same console settings)
+- the mail helper's links after its `SITE_URL` is updated in Apps Script (the repo already has the new address)
 
 ## 10. Ideas for later
 

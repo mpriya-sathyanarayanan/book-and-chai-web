@@ -7,7 +7,7 @@ English reading circle across Japan. Static site (Vite + TypeScript + Tailwind) 
 ```bash
 npm install
 cp .env.example .env   # then fill in the values
-npm run dev            # http://localhost:5173/book-and-chai/
+npm run dev            # http://localhost:5173/
 ```
 
 Pages: `/` (members) and `/admin.html` (organizer). The **Test / Production** toggle in the admin header opens the other site's admin page (on `npm run dev` it switches the database in place).
