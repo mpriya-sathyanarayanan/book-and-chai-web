@@ -297,6 +297,11 @@ describe("Returning a borrowed Lend book", () => {
     putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Borrowed", lastEvent: "borrowed", lastEventAt: at + 1 });
     await settle();
 
+    // Once the book is with the borrower, Report status is gone (only "I've returned it").
+    expect(document.querySelector('[data-book-action="confirm"][data-book-id="lend-1"]')).toBeNull();
+    (window as any).openConfirmStatusModal("lend-1");
+    expect(isHidden("confirm-form")).toBe(true);
+    (window as any).closeModal("confirm-status-modal");
     (window as any).openMyPage("requests");
     await settle();
     const btn = () => document.querySelector('#my-panel [data-my-action="return-it"][data-book-id="lend-1"]');

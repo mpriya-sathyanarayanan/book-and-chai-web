@@ -18,7 +18,7 @@ import { closeModal, hideInlineError, openModal, showInlineError, showToast } fr
 import { fillTemplate, isOffline, saveErrorText, withTimeout } from "./util";
 import { emailOn } from "./emailSwitches";
 
-// Report status: the member whose request is live (or who has the book)
+// Report status: the member whose request is live (waiting for the owner)
 // tells the owner and the organizer that its status looks wrong. Nobody else
 // can report on a book, so there is one clear conversation. Owners change
 // their own books' status on My page, so on their own book this shows a
@@ -35,7 +35,7 @@ export function openConfirmStatusModal(bookId) {
   document.getElementById("confirm-modal-meta").textContent = fillTemplate(t("conf_meta"), { owner: book.owner || "", status: statusLabel(book.status) });
   hideInlineError("confirm-error");
   const own = isMyBook(book);
-  const notMine = !own && !myRequestOn(book);
+  const notMine = !own && myRequestOn(book) !== "live";
   document.getElementById("confirm-own-note")?.classList.toggle("hidden", !own);
   document.getElementById("confirm-not-requester")?.classList.toggle("hidden", !notMine);
   document.getElementById("confirm-form")?.classList.toggle("hidden", own || notMine);
@@ -52,8 +52,8 @@ export async function submitConfirmStatus(event) {
     requireLogin("login_reason_confirm", () => openConfirmStatusModal(bookId));
     return;
   }
-  // Only the member who requested the book (or has it) reports on it.
-  if (!myRequestOn(book)) {
+  // Only the member whose request is waiting reports on it.
+  if (myRequestOn(book) !== "live") {
     showInlineError("confirm-error", "confirm-error-text", t("conf_not_requester"), false);
     return;
   }

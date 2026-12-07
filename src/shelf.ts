@@ -237,7 +237,7 @@ export function renderBooks() {
             <button data-book-action="share" data-book-id="${safeId}" class="book-btn-share cursor-pointer" title="${escapeHtml(t("share_card_btn"))}" aria-label="${escapeHtml(t("share_card_btn"))}: ${escapeHtml(book.title)}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg>
             </button>
-            ${!isMine && myRequestOn(book)
+            ${!isMine && myRequestOn(book) === "live"
               ? myOpenReportFor(book.id)
                 ? `<button type="button" disabled data-book-id="${safeId}" class="book-btn-link is-done" data-tip="${escapeHtml(t("action_report_open_tip"))}" title="${escapeHtml(t("action_report_open_tip"))}">${escapeHtml(t("action_report_open"))}</button>`
                 : `<button data-book-action="confirm" data-book-id="${safeId}" class="book-btn-link cursor-pointer">${escapeHtml(t("action_confirm"))}</button>`
