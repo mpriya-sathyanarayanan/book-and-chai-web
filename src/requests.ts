@@ -24,6 +24,7 @@ import { appState } from "./state";
 import { hideInlineError, openModal, showInlineError, showToast } from "./ui";
 import { fillTemplate, isOffline, saveErrorText, withTimeout } from "./util";
 import { emailOn } from "./emailSwitches";
+import { onWaitlistFor } from "./myrequests";
 import { EMAIL_OFF_NOTE } from "./emailSwitchList";
 
 export function openRequestModal(bookId) {
@@ -133,6 +134,11 @@ export async function submitBookRequest(event) {
   if (!book) return;
 
   const wasAvailable = book.status === "Available";
+  // One waitlist entry per round (see onWaitlistFor).
+  if (!wasAvailable && onWaitlistFor(book)) {
+    showInlineError("req-id-error", "req-id-error-text", t("req_err_already_waitlisted"), false);
+    return;
+  }
   const nowTs = Date.now();
 
   if (!db || !currentUser) {

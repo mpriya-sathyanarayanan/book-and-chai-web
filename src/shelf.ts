@@ -6,6 +6,7 @@ import { favButton } from "./favorites";
 import { t } from "./i18n";
 import { currentMember, memberData } from "./member";
 import { highlightSharedBook, sharedBookId, sharedBookShown, sharedHighlightUntil } from "./share";
+import { onWaitlistFor } from "./myrequests";
 import { appState } from "./state";
 import { activityHtml, escapeHtml, fillTemplate } from "./util";
 
@@ -198,6 +199,8 @@ export function renderBooks() {
         ? `<button data-book-action="mine" data-book-id="${safeId}" class="book-btn-secondary cursor-pointer">${escapeHtml(t("card_manage_mine"))}</button>`
         : isAvailable
         ? `<button data-book-action="request" data-book-id="${safeId}" class="book-btn-primary${lockCls} cursor-pointer"${lockAttrs}>${lockIcon}${escapeHtml(t("action_request"))}</button>`
+        : onWaitlistFor(book)
+        ? `<button type="button" disabled data-book-id="${safeId}" class="book-btn-secondary is-waiting" data-tip="${escapeHtml(t("action_on_waitlist_tip"))}" title="${escapeHtml(t("action_on_waitlist_tip"))}">${escapeHtml(t("action_on_waitlist"))}</button>`
         : `<button data-book-action="request" data-book-id="${safeId}" class="book-btn-secondary${lockCls} cursor-pointer"${lockAttrs}>${lockIcon}${escapeHtml(t("action_waitlist"))}</button>`;
 
       const coverClass = isPassAlong ? COVER_PASS : COVER_LEND;

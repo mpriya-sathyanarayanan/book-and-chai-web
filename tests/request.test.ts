@@ -203,3 +203,62 @@ describe("Request / Waitlist form: speed", () => {
     expect(text("req-sent-status")).toContain("Email sent");
   });
 });
+
+describe("Waitlist: one entry per round", () => {
+  beforeEach(loadSite);
+
+  const card = (id: string) => document.querySelector(`[data-book-card="${id}"]`);
+  const takeBook = (extra: Record<string, unknown> = {}) =>
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Requested", ...extra });
+
+  it("shows On waitlist after joining, and refuses a second entry", async () => {
+    takeBook();
+    fill(asVarun("lend-1"));
+    await submit("submitBookRequest", FORM);
+    expect(writesTo("requests")).toHaveLength(1);
+
+    // The card can't be used to join again.
+    const btn = card("lend-1")?.querySelector(".is-waiting") as HTMLButtonElement | null;
+    expect(btn?.textContent).toContain("On waitlist");
+    expect(btn?.disabled).toBe(true);
+    expect(card("lend-1")?.querySelector('[data-book-action="request"]')).toBeNull();
+
+    // Even if the form is sent again, nothing is saved.
+    fill(asVarun("lend-1"));
+    await submit("submitBookRequest", FORM);
+    expect(writesTo("requests")).toHaveLength(1);
+    expect(text("req-id-error-text")).toContain("already on the waitlist");
+  });
+
+  it("lets the member join again once the book was available and is taken again", async () => {
+    takeBook();
+    fill(asVarun("lend-1"));
+    await submit("submitBookRequest", FORM);
+    const joinedAt = Date.now();
+
+    // The book comes back (returned), then someone else requests it.
+    putDoc(pathOf("books", "lend-1/events/back"), { type: "returned", at: joinedAt + 1000 });
+    takeBook({ lastEvent: "requested", lastEventAt: joinedAt + 2000 });
+    await settle();
+
+    expect(card("lend-1")?.querySelector(".is-waiting")).toBeNull();
+    expect(card("lend-1")?.querySelector('[data-book-action="request"]')?.textContent).toContain("Waitlist");
+
+    fill(asVarun("lend-1"));
+    await submit("submitBookRequest", FORM);
+    expect(writesTo("requests").filter((w) => (w.data as { type?: string }).type === "Waitlist")).toHaveLength(2);
+  });
+
+  it("keeps the member on the waitlist while the book is only handed over", async () => {
+    takeBook();
+    fill(asVarun("lend-1"));
+    await submit("submitBookRequest", FORM);
+    const joinedAt = Date.now();
+
+    putDoc(pathOf("books", "lend-1/events/ho"), { type: "handed_over", at: joinedAt + 1000 });
+    takeBook({ status: "Borrowed", lastEvent: "borrowed", lastEventAt: joinedAt + 1000 });
+    await settle();
+
+    expect(card("lend-1")?.querySelector(".is-waiting")?.textContent).toContain("On waitlist");
+  });
+});
