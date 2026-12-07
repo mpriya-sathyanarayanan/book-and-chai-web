@@ -1272,6 +1272,14 @@ function renderMyPage() {
     badge.textContent = String(count);
     badge.classList.toggle("hidden", count === 0);
   }
+  // How many books on each of the other tabs (once the lists have loaded).
+  const tabCounts = { "my-books-count": myBooks().length, "my-fav-count": myFavoriteBooks().length };
+  for (const [id, n] of Object.entries(tabCounts)) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.textContent = String(n);
+    el.classList.toggle("hidden", !memberData.loaded || n === 0);
+  }
   const panel = document.getElementById("my-panel");
   if (!panel) return;
   if (!memberData.loaded) {
