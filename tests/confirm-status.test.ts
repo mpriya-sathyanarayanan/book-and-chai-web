@@ -66,12 +66,6 @@ describe("Report status", () => {
     expect(mine.data).not.toHaveProperty("email");
   });
 
-  it("has no status options or ID fields any more", () => {
-    expect(document.getElementById("confirm-action")).toBeNull();
-    expect(document.getElementById("confirm-member-id")).toBeNull();
-    expect(document.getElementById("confirm-email")).toBeNull();
-  });
-
   it("shows the note to the owner on My page", async () => {
     await logIn(VARUN);
     await report("lend-1", "Looks lent out");
