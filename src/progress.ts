@@ -79,7 +79,9 @@ export function bookProgress(book: BookLike, events: BookEvent[]): Progress {
         round.finished = e.at;
         break;
       case "available":
-        // The request fell through: back to the start of this round.
+      case "cancelled":
+        // The request fell through (or the requester cancelled it): back to
+        // the start of this round.
         round.requested = null;
         round.contacted = null;
         round.handed_over = null;

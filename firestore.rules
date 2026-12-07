@@ -81,6 +81,25 @@ service cloud.firestore {
     function confirmationPath(confId) {
       return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/confirmations/$(confId);
     }
+    function cancelPath(bookId) {
+      return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/request_cancels/$(bookId);
+    }
+    // True while request r is the book's live request: the book is still
+    // Requested and its "requested" stamp is this request's (the request is
+    // saved with, or up to 10 minutes after, the book move).
+    function isLiveRequest(r) {
+      let b = get(bookPath(r.bookId)).data;
+      return r.type == 'Request' && 'requestedAt' in r
+        && b.status == 'Requested' && b.lastEvent == 'requested'
+        && r.requestedAt >= b.lastEventAt
+        && r.requestedAt < b.lastEventAt + duration.value(10, 'm');
+    }
+    // This batch cancels the book's live request (My requests, by the
+    // member who asked for it): see request_cancels.
+    function cancelledNow(bookId) {
+      return existsAfter(cancelPath(bookId))
+        && getAfter(cancelPath(bookId)).data.cancelledAt == request.time;
+    }
     function ownerDeletionPath(bookId) {
       return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/deletions/$(bookId + '_owner');
     }
@@ -108,6 +127,9 @@ service cloud.firestore {
       return resource.data.tier == 'pass-along'
         || request.resource.data.status == resource.data.status
         || (resource.data.status == 'Available' && request.resource.data.status == 'Requested')
+        // The member who asked for it cancels their request (My requests).
+        || (resource.data.status == 'Requested' && request.resource.data.status == 'Available'
+            && cancelledNow(bookId))
         || get(contactsPath(bookId)).data.ownerMemberId == sessionMember();
     }
 
@@ -191,7 +213,8 @@ service cloud.firestore {
     // ---------- book history (public, no personal details) ----------
     // One entry per step in a book's life, shown as its progress timeline:
     // listed, requested, waitlisted, handed_over, returned, passed_along,
-    // available (a request fell through), checkin (a member asked the
+    // available (a request fell through), cancelled (the requester cancelled
+    // their request), checkin (a member asked the
     // circle to check the status), contacted (the owner emailed the requester)
     // and confirmed (the owner confirmed the status). Each entry holds only
     // its type and time.
@@ -207,6 +230,7 @@ service cloud.firestore {
         || (type == 'handed_over' && b.lastEvent == 'borrowed')
         || (b.lastEvent == 'available'
             && (type == 'available'
+                || (type == 'cancelled' && cancelledNow(bookId))
                 || (type == 'returned' && b.tier == 'lend')
                 || (type == 'passed_along' && b.tier == 'pass-along'))));
     }
@@ -349,7 +373,47 @@ service cloud.firestore {
             // waitlist, to tell those members it is available again.
             || (resource.data.type == 'Waitlist'
                 && bookOwnerId(resource.data.bookId) == sessionMember())));
-      allow update, delete: if isAdmin();
+      // My requests: the member who asked can cancel (cancelledAt, once).
+      // A waitlist entry any time. A Request that is still the book's live
+      // one only in the same batch that puts the book back to Available
+      // (request_cancels); one that has ended (handed over and back, or it
+      // fell through) any time, which just takes it off their list.
+      allow update: if isAdmin() || (hasSession()
+        && resource.data.requesterMemberId == sessionMember()
+        && !('cancelledAt' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cancelledAt'])
+        && request.resource.data.cancelledAt == request.time
+        && (resource.data.type == 'Waitlist'
+            || ('requestedAt' in resource.data
+                && (!isLiveRequest(resource.data)
+                    || (cancelledNow(resource.data.bookId)
+                        && getAfter(cancelPath(resource.data.bookId)).data.reqId == reqId)))));
+      allow delete: if isAdmin();
+    }
+
+    // ---------- request cancellations ----------
+    // One record per book: the last time a member cancelled the book's live
+    // request from My requests. Written in the same batch that marks their
+    // request cancelled and puts the book back to Available (lastEvent
+    // 'available') with a 'cancelled' step in its history. The book rules
+    // look it up by book ID to let the requester (not only the owner) make
+    // that move. No email or Member ID in it.
+    match /artifacts/book-and-chai-japan/public/data/request_cancels/{bookId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() || (hasSession()
+        && request.resource.data.keys().hasOnly(['bookId', 'reqId', 'requesterName', 'cancelledAt'])
+        && request.resource.data.bookId == bookId
+        && request.resource.data.cancelledAt == request.time
+        && request.resource.data.reqId is string
+        && get(requestPath(request.resource.data.reqId)).data.requesterMemberId == sessionMember()
+        && get(requestPath(request.resource.data.reqId)).data.bookId == bookId
+        && isLiveRequest(get(requestPath(request.resource.data.reqId)).data)
+        && str(request.resource.data.requesterName, 100)
+        && getAfter(requestPath(request.resource.data.reqId)).data.cancelledAt == request.time
+        && getAfter(bookPath(bookId)).data.status == 'Available'
+        && getAfter(bookPath(bookId)).data.lastEvent == 'available'
+        && getAfter(bookPath(bookId)).data.lastEventAt == request.time);
+      allow delete: if isAdmin();
     }
 
     // ---------- status confirmations ----------
