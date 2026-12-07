@@ -465,3 +465,24 @@ describe("organizer test books", () => {
     await assertSucceeds(getDocs(query(collection(db, D, "book_contacts"), where("ownerMemberId", "==", PRIYA.id))));
   });
 });
+describe("favourites", () => {
+  const fav = (m, bookId) => ({ memberId: m.id, bookId, createdAt: serverTimestamp() });
+  it("a logged-in member can star and unstar a book, and see only their own stars", async () => {
+    const p = as("p"); await login(p, "p", PRIYA);
+    await assertSucceeds(setDoc(doc(p, D, "favorites", `${PRIYA.id}_pass-1`), fav(PRIYA, "pass-1")));
+    await assertSucceeds(getDocs(query(collection(p, D, "favorites"), where("memberId", "==", PRIYA.id))));
+    const v = as("v"); await login(v, "v", VARUN);
+    await assertFails(getDoc(doc(v, D, "favorites", `${PRIYA.id}_pass-1`)));
+    await assertFails(getDocs(collection(v, D, "favorites")));
+    await assertFails(deleteDoc(doc(v, D, "favorites", `${PRIYA.id}_pass-1`)));
+    await assertSucceeds(deleteDoc(doc(p, D, "favorites", `${PRIYA.id}_pass-1`)));
+  });
+  it("refuses visitors, stars in someone else's name, wrong IDs and missing books", async () => {
+    await assertFails(setDoc(doc(as("x"), D, "favorites", `${PRIYA.id}_pass-1`), fav(PRIYA, "pass-1")));
+    const p = as("p"); await login(p, "p", PRIYA);
+    await assertFails(setDoc(doc(p, D, "favorites", `${VARUN.id}_pass-1`), fav(VARUN, "pass-1")));
+    await assertFails(setDoc(doc(p, D, "favorites", `${PRIYA.id}_lend-1`), fav(PRIYA, "pass-1")));
+    await assertFails(setDoc(doc(p, D, "favorites", `${PRIYA.id}_nope`), fav(PRIYA, "nope")));
+    await assertFails(setDoc(doc(p, D, "favorites", `${PRIYA.id}_pass-1`), { ...fav(PRIYA, "pass-1"), note: "x" }));
+  });
+});

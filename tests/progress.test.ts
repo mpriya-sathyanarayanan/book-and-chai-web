@@ -22,9 +22,12 @@ describe("bookProgress", () => {
     const p = bookProgress({ tier: "pass-along", status: "Available", createdAt: 1 }, [
       { type: "listed", at: 1 }, { type: "requested", at: 2 }, { type: "handed_over", at: 3 }, { type: "passed_along", at: 4 }
     ]);
+    // Passed along and Available again: listed again at once, from the handover.
     expect(p.completed).toBe(true);
-    expect(state(p)).toEqual(["done", "done", "done", "done"]);
-    expect(p.steps[3]).toMatchObject({ key: "passed_along", at: 4 });
+    expect(p.lastRound).toEqual({ key: "passed_along", at: 4 });
+    expect(state(p)).toEqual(["now", "-", "-", "-"]);
+    expect(p.steps[0].at).toBe(4);
+    expect(p.steps[3]).toMatchObject({ key: "passed_along", at: null });
   });
 
   it("starts a new round when the book is requested again", () => {
@@ -34,6 +37,15 @@ describe("bookProgress", () => {
     expect(state(p)).toEqual(["done", "now", "-", "-"]);
     expect(p.steps[0].at).toBe(4); // back on the shelf
     expect(p.steps[1].at).toBe(5);
+  });
+
+  it("is listed again as soon as a Lend book is returned", () => {
+    const p = bookProgress({ tier: "lend", status: "Available", createdAt: 1 }, [
+      { type: "listed", at: 1 }, { type: "requested", at: 2 }, { type: "handed_over", at: 3 }, { type: "returned", at: 4 }
+    ]);
+    expect(state(p)).toEqual(["now", "-", "-", "-"]);
+    expect(p.lastRound).toEqual({ key: "returned", at: 4 });
+    expect(p.steps.map((s) => s.at)).toEqual([4, null, null, null]);
   });
 
   it("goes back to Listed when a request falls through", () => {

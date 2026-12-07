@@ -316,7 +316,7 @@ const SESSION_DAYS = 30;
 const SESSION_MAX_MS = SESSION_DAYS * 24 * 60 * 60 * 1000;
 let currentMember = null; // { id, email, name }
 let memberUnsubs = [];
-const memberData = { bookIds: new Set(), ownerRequests: [], myRequests: [], ownerConfirmations: [], loaded: false };
+const memberData = { bookIds: new Set(), ownerRequests: [], myRequests: [], ownerConfirmations: [], favorites: new Map(), loaded: false };
 let myTab = "notifications";
 let notifSeenBefore = 0;
 const NOTIF_SEEN_KEY = "bc_notif_seen_v1";
@@ -390,6 +390,10 @@ function startMemberListeners() {
   listen(query(dataCol("confirmations"), where("ownerMemberId", "==", me)), (rows) => {
     memberData.ownerConfirmations = rows;
   }, "status updates");
+  listen(query(dataCol("favorites"), where("memberId", "==", me)), (rows) => {
+    memberData.favorites = new Map(rows.map((r) => [String(r.bookId), toMillis(r.createdAt) || Date.now()]));
+    renderBooks();
+  }, "favourites");
 }
 
 function stopMemberListeners() {
@@ -399,6 +403,7 @@ function stopMemberListeners() {
   memberData.ownerRequests = [];
   memberData.myRequests = [];
   memberData.ownerConfirmations = [];
+  memberData.favorites = new Map();
   memberData.loaded = false;
 }
 
@@ -831,7 +836,7 @@ function exactTime(ms) {
 
 // The four-step timeline: listed, requested, handed over, returned / passed along.
 function progressStepsHtml(book) {
-  const { steps, completed } = progressFor(book);
+  const { steps, lastRound } = progressFor(book);
   const items = steps
     .map((s) => {
       const cls = s.current ? "is-current" : s.done ? "is-done" : "";
@@ -842,7 +847,10 @@ function progressStepsHtml(book) {
       return `<li class="${cls}"><span class="step-dot" aria-hidden="true"></span><span class="step-label">${escapeHtml(t(`step_${s.key}`))}</span>${when}${contacted}</li>`;
     })
     .join("");
-  const note = completed ? `<p class="text-[11px] text-sepia mt-2">${escapeHtml(t("progress_done_note"))}</p>` : "";
+  // After a return / pass-along the book is listed again; say when that was.
+  const note = lastRound
+    ? `<p class="text-[11px] text-sepia mt-2">${escapeHtml(fillTemplate(t(lastRound.key === "passed_along" ? "progress_relisted_pass" : "progress_relisted_lend"), { when: lastRound.at ? timeAgo(lastRound.at) : "" }))}</p>`
+    : "";
   return `<ol class="progress-steps" aria-label="${escapeHtml(t("progress_title"))}">${items}</ol>${note}`;
 }
 
@@ -891,7 +899,7 @@ function openMyPage(tab, focusBookId = "") {
   notifSeenBefore = getNotifSeen();
   confirmDeleteId = "";
   emailAskBookId = "";
-  myTab = tab === "books" ? "books" : tab ? "notifications" : newNotificationCount() > 0 ? "notifications" : "books";
+  myTab = tab === "books" || tab === "favorites" ? tab : tab ? "notifications" : newNotificationCount() > 0 ? "notifications" : "books";
   openModal("my-page-modal");
   renderMyPage();
   if (focusIdx >= 0) {
@@ -1186,6 +1194,40 @@ function notificationActions(n) {
     </div>`;
 }
 
+// Favourites: the books I starred that are still on the shelf, newest star
+// first, each with Request (or Waitlist) and Remove.
+function myFavoriteBooks() {
+  return [...memberData.favorites.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([id]) => bookById(id))
+    .filter(Boolean);
+}
+
+function renderFavoritesPanel() {
+  const list = myFavoriteBooks();
+  if (!list.length) return `<div class="my-empty"><p>${escapeHtml(t("my_fav_empty"))}</p></div>`;
+  return list
+    .map((book) => {
+      const id = String(book.id);
+      const stamp = book.tier === "pass-along"
+        ? `<span class="stamp-pass">${escapeHtml(t("filter_pass"))}</span>`
+        : `<span class="stamp-lend">${escapeHtml(t("filter_lend"))}</span>`;
+      const mine = isMyBook(book);
+      const ask = mine
+        ? ""
+        : myActionBtn("request-now", id, book.status === "Available" ? "action_request" : "action_waitlist", book.status === "Available");
+      return `
+        <article class="my-card" data-my-fav="${escapeHtml(id)}">
+          ${stamp}
+          <h4 class="book-title mt-1.5">${escapeHtml(book.title)}</h4>
+          <p class="text-xs text-sepia mt-0.5">${escapeHtml(t("card_by"))} ${escapeHtml(book.author)} · ${escapeHtml(statusLabel(book.status))}</p>
+          <p class="text-xs text-sepia mt-0.5">${escapeHtml(book.city)} · ${escapeHtml(t("card_shared_by"))} <span class="text-ink">${escapeHtml(book.owner)}</span></p>
+          <div class="book-actions mt-3">${ask}${myActionBtn("unfav", id, "fav_remove")}</div>
+        </article>`;
+    })
+    .join("");
+}
+
 function renderNotificationsPanel() {
   const items = myNotifications();
   // History is needed only for my books a notification is about (emailed the
@@ -1236,7 +1278,7 @@ function renderMyPage() {
     return;
   }
   panel.innerHTML =
-    myTab === "books" ? renderMyBooksPanel() : renderNotificationsPanel();
+    myTab === "books" ? renderMyBooksPanel() : myTab === "favorites" ? renderFavoritesPanel() : renderNotificationsPanel();
   if (myTab === "notifications") {
     // Seen: clear the header badge (the "New" labels stay while the page is open).
     setNotifSeen(Date.now());
@@ -1266,6 +1308,10 @@ async function onMyPageAction(action, bookId) {
   if (action === "progress") {
     closeModal("my-page-modal");
     openProgressModal(bookId);
+    return;
+  }
+  if (action === "unfav") {
+    toggleFavorite(bookId);
     return;
   }
   if (action === "request-now") {
@@ -1401,6 +1447,17 @@ const I18N = {
     my_eyebrow: "My page",
     my_tab_notifications: "Notifications",
     my_tab_books: "My books",
+    my_tab_favorites: "Favourites",
+    my_fav_empty: "No favourites yet. Tap the ☆ on any book on the shelf to keep it here.",
+    fav_add: "Add to favourites",
+    fav_remove: "Remove from favourites",
+    fav_added_title: "Added to favourites",
+    fav_added_msg: "Find it any time under Favourites on My page.",
+    fav_removed_title: "Removed from favourites",
+    fav_removed_msg: "It's no longer in your Favourites.",
+    fav_error_title: "Couldn't save your favourite",
+    conf_own_note: "This is your book. Update its status on My page (My books).",
+    conf_own_btn: "Open My page",
     card_my_book: "My book",
     my_waitlist_count: "Waitlist: {n}",
     my_notif_my_waitlist_available: "“{title}” is available again. You were on the waitlist: request it now (first come, first served).",
@@ -1466,7 +1523,8 @@ const I18N = {
     progress_title: "Book progress",
     progress_history: "History",
     progress_no_history: "No history recorded yet. Steps are recorded from now on.",
-    progress_done_note: "Back on the shelf for the next reader.",
+    progress_relisted_lend: "Returned {when} and listed again for the next reader.",
+    progress_relisted_pass: "Passed along {when} and listed again for the next reader.",
     step_listed: "Listed",
     step_requested: "Requested",
     step_handed_over: "Handed over",
@@ -1765,6 +1823,17 @@ const I18N = {
     my_eyebrow: "マイページ",
     my_tab_notifications: "お知らせ",
     my_tab_books: "登録した本",
+    my_tab_favorites: "お気に入り",
+    my_fav_empty: "お気に入りはまだありません。本棚の本の ☆ をタップすると、ここに保存されます。",
+    fav_add: "お気に入りに追加",
+    fav_remove: "お気に入りから外す",
+    fav_added_title: "お気に入りに追加しました",
+    fav_added_msg: "マイページの「お気に入り」からいつでも見られます。",
+    fav_removed_title: "お気に入りから外しました",
+    fav_removed_msg: "お気に入りから削除されました。",
+    fav_error_title: "お気に入りを保存できませんでした",
+    conf_own_note: "これはあなたの本です。ステータスはマイページ（登録した本）で更新してください。",
+    conf_own_btn: "マイページを開く",
     card_my_book: "自分の本",
     my_waitlist_count: "順番待ち：{n}人",
     my_notif_my_waitlist_available: "「{title}」が貸出可能になりました。順番待ちをしていた本です。今すぐリクエストできます（先着順）。",
@@ -1830,7 +1899,8 @@ const I18N = {
     progress_title: "本の進み具合",
     progress_history: "これまでの記録",
     progress_no_history: "まだ記録がありません。これからの動きが記録されます。",
-    progress_done_note: "次の読者のために本棚に戻りました。",
+    progress_relisted_lend: "返却済み（{when}）。次の読者のために再び登録されています。",
+    progress_relisted_pass: "次の読者へ渡りました（{when}）。再び登録されています。",
     step_listed: "登録",
     step_requested: "リクエスト",
     step_handed_over: "受け渡し",
@@ -2467,6 +2537,49 @@ async function copyBookLink(url) {
   showToast(t("share_card_copied_title"), t("share_card_copied_msg"));
 }
 
+// ---------- Favourites ----------
+// Logged-in members star books on the shelf; My page lists them under
+// Favourites. Stored per member and book in favorites/{memberId}_{bookId}.
+function isFavorite(bookId) {
+  return Boolean(currentMember && memberData.favorites.has(String(bookId)));
+}
+
+function favoriteRef(bookId) {
+  return doc(db, "artifacts", appId, "public", "data", "favorites", `${currentMember.id}_${bookId}`);
+}
+
+async function toggleFavorite(bookId) {
+  if (!currentMember || !db) return;
+  const id = String(bookId);
+  const was = memberData.favorites.has(id);
+  // Show the change at once; the live list confirms it (or puts it back).
+  if (was) memberData.favorites.delete(id);
+  else memberData.favorites.set(id, Date.now());
+  renderBooks();
+  renderMyPage();
+  try {
+    if (was) await withTimeout(deleteDoc(favoriteRef(id)));
+    else await withTimeout(setDoc(favoriteRef(id), { memberId: currentMember.id, bookId: id, createdAt: serverTimestamp() }));
+    showToast(t(was ? "fav_removed_title" : "fav_added_title"), t(was ? "fav_removed_msg" : "fav_added_msg"));
+  } catch (err) {
+    console.error("Favourite save error:", err?.code, err?.message, err);
+    if (was) memberData.favorites.set(id, Date.now());
+    else memberData.favorites.delete(id);
+    renderBooks();
+    renderMyPage();
+    if (err?.code === "permission-denied" && (await loginExpired())) return;
+    showToast(t("fav_error_title"), saveErrorText(err));
+  }
+}
+
+function favButton(book) {
+  const on = isFavorite(book.id);
+  const label = t(on ? "fav_remove" : "fav_add");
+  return `<button type="button" data-book-action="fav" data-book-id="${escapeHtml(book.id)}" class="book-fav${on ? " is-on" : ""} cursor-pointer" aria-pressed="${on}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}: ${escapeHtml(book.title)}">
+      <svg viewBox="0 0 24 24" fill="${on ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8l2.85 5.78 6.38.93-4.62 4.5 1.09 6.35L12 17.36l-5.7 3 1.09-6.35-4.62-4.5 6.38-.93z"/></svg>
+    </button>`;
+}
+
 function isMyBook(book) {
   return Boolean(currentMember && book && memberData.bookIds.has(String(book.id)));
 }
@@ -2572,6 +2685,7 @@ function renderBooks() {
               <p class="text-xs mt-2.5 text-ink"><span class="status-dot" style="background:${dotColor}"></span>${escapeHtml(statusText)}</p>
               <p class="text-xs text-sepia mt-1">${escapeHtml(book.city)} · ${escapeHtml(t("card_shared_by"))} <span class="text-ink">${escapeHtml(book.owner)}</span></p>
             </div>
+            ${currentMember && !isMine ? favButton(book) : ""}
           </div>
           ${book.note ? `<p class="book-note">“${escapeHtml(book.note)}”</p>` : ""}
           <p class="text-[11px] text-sepia mt-2.5 mb-4">${activityHtml(book)}</p>
@@ -3416,6 +3530,16 @@ function openConfirmStatusModal(bookId) {
   if (actionSelect) {
     actionSelect.value = book.status === "Borrowed" ? "mark-available" : "mark-borrowed";
   }
+  // My own book (or a Pass Along book I hold): its status is mine to change
+  // on My page, so the three options here are switched off.
+  const own = isMyBook(book);
+  document.getElementById("confirm-own-note")?.classList.toggle("hidden", !own);
+  if (actionSelect) {
+    actionSelect.disabled = own;
+    [...actionSelect.options].forEach((o) => (o.disabled = own));
+  }
+  const submitBtn = document.querySelector("#confirm-status-modal button[type='submit']");
+  if (submitBtn) submitBtn.disabled = own;
   toggleRecipientEmailField();
   openModal("confirm-status-modal");
 }
@@ -3437,7 +3561,7 @@ async function submitConfirmStatus(event) {
   const recipientEmailInput = document.getElementById("confirm-recipient-email").value.trim().toLowerCase();
 
   const book = books.find((b) => String(b.id) === bookId);
-  if (!book) return;
+  if (!book || isMyBook(book)) return;
 
   if (isOffline()) {
     showInlineError("confirm-error", "confirm-error-text", t("err_offline"), false);
@@ -3817,6 +3941,7 @@ window.addEventListener("DOMContentLoaded", () => {
     else if (btn.dataset.bookAction === "share") shareBookFromCard(btn.dataset.bookId);
     else if (btn.dataset.bookAction === "progress") openProgressModal(btn.dataset.bookId);
     else if (btn.dataset.bookAction === "mine") openMyPage("books", btn.dataset.bookId);
+    else if (btn.dataset.bookAction === "fav") toggleFavorite(btn.dataset.bookId);
   });
   document.getElementById("my-page-modal")?.addEventListener("click", (e) => {
     const tabBtn = e.target.closest("[data-my-tab]");

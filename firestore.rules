@@ -369,6 +369,22 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // ---------- favourites ----------
+    // A logged-in member's starred books, one record per member and book
+    // (ID "{memberId}_{bookId}"). Only that member (and the organizer) can
+    // see or remove them.
+    match /artifacts/book-and-chai-japan/public/data/favorites/{favId} {
+      allow read: if isAdmin() || (hasSession() && resource.data.memberId == sessionMember());
+      allow create: if hasSession()
+        && request.resource.data.keys().hasOnly(['memberId', 'bookId', 'createdAt'])
+        && request.resource.data.memberId == sessionMember()
+        && request.resource.data.bookId is string
+        && favId == sessionMember() + '_' + request.resource.data.bookId
+        && exists(bookPath(request.resource.data.bookId))
+        && request.resource.data.createdAt == request.time;
+      allow delete: if isAdmin() || (hasSession() && resource.data.memberId == sessionMember());
+    }
+
     // ---------- deletion audit log ----------
     // Organizer-only, except that a member deleting their own book from My
     // page writes its entry ({bookId}_owner) in the same batch.
