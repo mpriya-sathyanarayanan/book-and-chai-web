@@ -469,7 +469,7 @@ import { REPORTS, reportMs, reportProgress } from "./reportThread";
           </div>
         </li>`;
       }).join("");
-      // Seeing it here puts the member's message "In progress".
+      // Record that the organizer has seen the message.
       for (const c of items) {
         const rep = reportFor(c.id);
         if (rep && !rep.seenByAdminAt && !adminSeenMarked.has(rep.id)) {
@@ -481,18 +481,16 @@ import { REPORTS, reportMs, reportProgress } from "./reportThread";
     }
 
     // ---------- Status message conversations ----------
-    // The member who reported, the book's owner and the organizer (here):
-    // Reported → In progress → Fixed. See src/reportThread.ts.
+    // The member who reported, the book's owner and the organizer (here).
+    // See src/reportThread.ts.
     const adminSeenMarked = new Set();
     const reportRef = (id) => doc(db, "artifacts", APP_ID, "public", "data", REPORTS, String(id));
     const attrValue = (v) => String(v).replace(/["\\]/g, "\\$&");
     const WHO = { member: "Member", owner: "Owner", admin: "You (organizer)" };
     function adminReportProgressHtml(rep) {
       const p = reportProgress(rep);
-      const step = (label, at) =>
-        `<span class="inline-flex items-center gap-1 ${at ? "text-[#1e2a4a] font-semibold" : "text-[#9aa0ae]"}"><span class="inline-block w-2 h-2 rounded-full ${at ? "bg-[#e0a526]" : "bg-[#dcdfe8]"}"></span>${label}</span>`;
-      const now = p.status === "waiting" ? "Waiting for a reply" : p.status === "replied" ? `${WHO[p.lastFrom] || "Someone"} replied` : "Fixed";
-      return `<div class="text-[11px] flex items-center gap-2">${step("Reported", p.reportedAt)}<span class="text-[#9aa0ae]">→</span>${step("In progress", p.inProgressAt)}<span class="text-[#9aa0ae]">→</span>${step("Fixed", p.fixedAt)}<span class="ml-1 px-2 py-0.5 rounded-full bg-[#eceff6] text-[#1e2a4a]">${now}</span></div>`;
+      const now = p.status === "waiting" ? "Waiting for a reply" : p.status === "replied" ? `${WHO[p.lastFrom] || "Someone"} replied` : "Closed";
+      return `<div class="text-[11px]"><span class="px-2 py-0.5 rounded-full bg-[#eceff6] text-[#1e2a4a]">${now}</span></div>`;
     }
     function adminReportThreadHtml(rep) {
       return `<ul class="mt-2 space-y-1.5">${(rep.messages || [])
@@ -537,10 +535,9 @@ import { REPORTS, reportMs, reportProgress } from "./reportThread";
           const select = document.querySelector(`[data-report-fix-status="${attrValue(id)}"]`);
           const status = select?.value || "Available";
           await updateDoc(doc(db, "artifacts", APP_ID, "public", "data", "books", fixBtn.dataset.bookId), { status });
-          await closeReport(id, {
-            fixedStatus: status,
-            messages: arrayUnion({ from: "admin", text: `Fixed the status: it's now ${status}.`, at: Date.now() })
-          });
+          // The member and the owner see "The organizer changed the status
+          // to …" in their own language (from fixedStatus), so no extra message.
+          await closeReport(id, { fixedStatus: status });
           showToast(`Status fixed to ${status} and the report closed. The member and the owner have been notified.`);
         }
       } catch (err) {

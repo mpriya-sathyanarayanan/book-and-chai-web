@@ -11,6 +11,7 @@ import { currentMember, memberData } from "./member";
 import { loginExpired, myActionBtn, myBookHead, myBorrowing, myPageSlice, renderMyPage, statusLabel } from "./mypage";
 import { reqTime } from "./notifications";
 import { reportFoldHtml } from "./reports";
+import { reportMs } from "./reportThread";
 import { applyStatusChange } from "./status";
 import { bookById, renderBooks } from "./shelf";
 import { appState } from "./state";
@@ -150,12 +151,45 @@ function myRequestLine(x) {
   const asked = fillTemplate(t(r.type === "Waitlist" ? "my_req_waitlisted" : "my_req_requested"), { owner: escapeHtml(owner) });
   // Once my request has ended: how MY round went, not what the book does now.
   const round = state === "ended" && book ? myRoundProgress(book, reqTime(r)) : null;
+  const again = requestAgainKind(x);
   const stateText =
     round?.outcome === "returned" ? fillTemplate(t("my_req_state_returned"), { when: timeAgo(round.at) })
     : round?.outcome === "passed" ? fillTemplate(t("my_req_state_passed_to_you"), { when: timeAgo(round.at) })
+    : again ? t(`my_req_state_ended_${again}`)
     : state === "waiting" && book?.status === "Available" ? t("my_req_state_waiting_available") : t(`my_req_state_${state}`);
+  // The organizer fixed the book's status after I asked: say so first.
+  const fixed = again ? organizerFixAfter(r) : "";
+  const fixedLine = fixed
+    ? `<p class="my-req-fixed text-xs text-ink mt-1">${escapeHtml(fillTemplate(t("my_req_fixed_by_admin"), { status: statusLabel(fixed) }))}</p>`
+    : "";
   return `<p class="text-[11px] text-sepia mt-2">${asked} · ${when}</p>
-    <p class="my-req-state is-${state} text-xs text-ink mt-1">${escapeHtml(fillTemplate(stateText, { owner }))}</p>`;
+    ${fixedLine}<p class="my-req-state is-${state} text-xs text-ink mt-1">${escapeHtml(fillTemplate(stateText, { owner }))}</p>`;
+}
+
+// My request fell through (the owner or the organizer put the book back, or
+// someone else has it now): "available" (request it again) or "taken" (join
+// the waitlist). "" for anything else, e.g. a round that went to the end.
+function requestAgainKind(x) {
+  const { r, book, state } = x;
+  if (state !== "ended" || !book || r.type === "Waitlist") return "";
+  if (myRoundProgress(book, reqTime(r)).outcome !== "ended") return "";
+  if (onWaitlistFor(book)) return "";
+  return book.status === "Available" ? "available" : "taken";
+}
+
+// The status the organizer set on this book after my request, if they did.
+function organizerFixAfter(r) {
+  let fixed = "";
+  let fixedAt = 0;
+  for (const rep of memberData.reportThreads.values()) {
+    if (String(rep.bookId) !== String(r.bookId) || !rep.fixedStatus) continue;
+    const at = reportMs(rep.resolvedAt) ?? 0;
+    if (at >= reqTime(r) && at >= fixedAt) {
+      fixed = rep.fixedStatus;
+      fixedAt = at;
+    }
+  }
+  return fixed;
 }
 
 function myCancelHtml(x) {
@@ -194,7 +228,10 @@ export function renderMyRequestsPanel() {
           ? myBookHead(book, false)
           : `<h4 class="book-title">${escapeHtml(r.bookTitle || "")}</h4>`;
         let actions = "";
+        const again = requestAgainKind(x);
         if (state === "waiting" && book?.status === "Available") actions = myActionBtn("request-now", id, "my_btn_request_now", true);
+        // Ended without the book reaching me: request it again, or join its waitlist.
+        if (again) actions = myActionBtn("request-now", id, again === "available" ? "my_btn_request_again" : "my_btn_join_waitlist", true);
         if (state === "with_me" && book?.tier === "pass-along") actions = myActionBtn("pass-on", id, "my_btn_pass_on", true);
         // A Lend book with me: tell the owner I've returned it (only they can
         // mark it returned); while that message is open, show that it's sent.
@@ -207,9 +244,9 @@ export function renderMyRequestsPanel() {
         <article class="my-card" data-my-req="${escapeHtml(id)}">
           ${head}
           ${myRequestLine(x)}
-          ${book ? `<div class="mt-3">${state === "ended" ? myRoundProgress(book, reqTime(r)).html : progressStepsHtml(book)}</div>` : ""}
-          ${myReportsHtml(id)}
+          ${book && !again ? `<div class="mt-3">${state === "ended" ? myRoundProgress(book, reqTime(r)).html : progressStepsHtml(book)}</div>` : ""}
           ${actions ? `<div class="book-actions mt-3">${actions}</div>` : ""}
+          ${myReportsHtml(id)}
           ${myCancelHtml(x)}
         </article>`;
       })
@@ -217,8 +254,8 @@ export function renderMyRequestsPanel() {
   );
 }
 
-// My status messages about this book, newest first, each as a conversation
-// with its progress (Reported → In progress → Fixed). See src/reports.ts.
+// My status messages about this book, newest first, each as a short
+// conversation. See src/reports.ts.
 function myReportsHtml(bookId) {
   const mine = memberData.myReports
     .filter((m) => String(m.bookId) === String(bookId))

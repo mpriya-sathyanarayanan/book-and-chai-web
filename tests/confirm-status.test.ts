@@ -128,7 +128,7 @@ describe("Status messages on My page", () => {
     return writesTo("reports")[0].path.split("/").pop()!;
   }
 
-  it("starts a conversation with no Member ID in it, shown to the member as Reported", async () => {
+  it("starts a conversation with no Member ID in it, shown to the member as sent", async () => {
     const id = await varunRequestsAndReports();
     const rep = fake.store.get(REPORT(id))!;
     expect(rep).toMatchObject({ bookId: "lend-1", state: "open", messages: [{ from: "member", text: "Has the owner seen my request?" }] });
@@ -137,8 +137,8 @@ describe("Status messages on My page", () => {
     (window as any).openMyPage("requests");
     const card = document.querySelector('#my-panel [data-my-req="lend-1"] .rep-card');
     expect(card?.textContent).toContain("Has the owner seen my request?");
-    expect(card?.textContent).toContain("Waiting for the owner or the organizer to reply");
-    expect([...card!.querySelectorAll(".rep-step.is-done > span:not(.rep-dot):not(.rep-time)")].map((e) => e.textContent)).toEqual(["Reported"]);
+    expect(card?.textContent).toContain("Sent. The owner or the organizer will reply here.");
+    expect(card?.querySelector(".rep-steps")).toBeNull(); // no progress bar
   });
 
   it("owner sees it anonymously, opening it puts it In progress, and their reply reaches the member", async () => {
@@ -165,13 +165,12 @@ describe("Status messages on My page", () => {
     const card = document.querySelector('#my-panel [data-my-req="lend-1"] .rep-card');
     expect(card?.textContent).toContain("Yes, I'll email you today.");
     expect(card?.textContent).toContain("Owner replied");
-    expect(card?.querySelectorAll(".rep-step.is-done")).toHaveLength(2); // Reported, In progress
 
     // The member closes it: Fixed.
     click(card!.querySelector(`[data-report-action="resolve"]`));
     await settle();
     expect(fake.store.get(REPORT(id))).toMatchObject({ state: "resolved", resolvedBy: "member" });
-    expect(document.querySelector('#my-panel [data-my-req="lend-1"] .rep-card')?.querySelectorAll(".rep-step.is-done")).toHaveLength(3);
+    expect(document.querySelector('#my-panel [data-my-req="lend-1"] .rep-card .rep-status')?.textContent).toBe("Closed by You");
   });
 });
 
@@ -192,17 +191,28 @@ describe("Fixed by the organizer", () => {
     const { putDoc } = await import("./fakes");
     putDoc(path, {
       ...rep, state: "resolved", resolvedBy: "admin", resolvedAt: Date.now(), fixedStatus: "Available",
-      messages: [...(rep.messages as unknown[]), { from: "admin", text: "Fixed the status: it's now Available.", at: Date.now() }]
+    });
+    putDoc("artifacts/book-and-chai-japan/public/data/books/lend-1", {
+      ...fake.store.get("artifacts/book-and-chai-japan/public/data/books/lend-1"), status: "Available"
     });
     await settle();
     const panel = () => document.getElementById("my-panel")?.textContent?.replace(/\s+/g, " ") || "";
 
     (window as any).openMyPage("notifications");
-    expect(panel()).toContain("The organizer fixed the status of “The Psychology of Money”: now Available");
+    expect(panel()).toContain("The organizer changed the status of “The Psychology of Money” to Available");
+
+    // My request has clearly ended, with no progress bar: request it again.
+    (window as any).openMyPage("requests");
+    const reqCard = document.querySelector('#my-panel [data-my-req="lend-1"]')!;
+    expect(reqCard.textContent).toContain("The organizer changed this book's status to Available.");
+    expect(reqCard.textContent).toContain("Your request has ended. The book is available again");
+    expect(reqCard.querySelector(".progress-steps")).toBeNull();
+    expect(reqCard.querySelector('[data-my-action="request-now"]')?.textContent).toBe("Request again");
+    expect(reqCard.querySelector(".rep-status")?.textContent).toBe("The organizer changed the status to Available.");
 
     await logIn(PRIYA);
     (window as any).openMyPage("notifications");
-    expect(panel()).toContain("The organizer fixed the status of “The Psychology of Money”: now Available");
+    expect(panel()).toContain("The organizer changed the status of “The Psychology of Money” to Available");
   });
 });
 
@@ -300,7 +310,7 @@ describe("Returning a borrowed Lend book", () => {
     (window as any).openMyPage("requests");
     const details = document.querySelector('#my-panel details.my-reports') as HTMLDetailsElement;
     expect(details.open).toBe(false);
-    expect(details.querySelector("summary")?.textContent).toContain("Your status messages (1)");
+    expect(details.querySelector("summary")?.textContent).toContain("Messages about this book (1)");
     expect(details.querySelector("summary")?.textContent).toContain("Waiting for a reply");
   });
 });
