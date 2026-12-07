@@ -1,7 +1,7 @@
-Last synced commit: 45567ad1d6a92da378b9130f78ba91b6af790007
+Last synced commit: fc4ff1d4c30bbf6f7546c01a5418c67bb5469270
 Date: 2026-12-07
 Docs updated:
-- Book & Chai — Technical Guide (Latest).md (Drive ID 18ujaIXg-MeqyuySDdxQnFjPDHdkk_6cD, folder 01): uploaded as a new version (Manage versions), checked via /mobilebasic
-- Book & Chai — Home Wiki (Latest).md (Drive ID 1TMoKyN4P8glcDcydxFzYa4xlyHUc1GHq, workspace root): uploaded as a new version (Manage versions), checked via /mobilebasic
-Sources used: code on origin/main (index.html, src/main.ts, src/style.css, tests), docs/changelog/2026-12-07.md, docs/figma/FIGMA-PLAN.md, PRs #56 and #57.
-Previous sync: c74ddf7 (PR #54). Both Drive docs still matched that upload, so there were no edits made in Drive to keep.
+- Book & Chai — Technical Guide (Latest).md (Drive ID 18ujaIXg-MeqyuySDdxQnFjPDHdkk_6cD, folder 01): uploaded as a new version (Manage versions); the Drive copy matches the repo file byte for byte
+- Book & Chai — Home Wiki (Latest).md (Drive ID 1TMoKyN4P8glcDcydxFzYa4xlyHUc1GHq, workspace root): uploaded as a new version (Manage versions); the Drive copy matches the repo file byte for byte
+Sources used: code on origin/main (src/*.ts, index.html, admin.html, firestore.rules, mail-helper/Code.js, .env.example, .env.staging, deploy.yml, tests), PRs #62–#69.
+Previous sync: 45567ad (PR #57). The PR #62 repo update (to ab24703) had never been uploaded; this upload covers it. Neither Drive doc had been edited in Drive, so there were no edits to keep.
