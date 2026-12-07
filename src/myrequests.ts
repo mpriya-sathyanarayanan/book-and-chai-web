@@ -1,16 +1,17 @@
 // @ts-nocheck  -- migrated from the single-file site; remove this line and add types gradually
 // My page: the books I have requested, and cancelling a request.
 
-import { doc, serverTimestamp, writeBatch } from "firebase/firestore";
+import { arrayUnion, doc, serverTimestamp, updateDoc, writeBatch } from "firebase/firestore";
 import { appId } from "./config";
 import { db } from "./firebase";
-import { addBookEvent, cachedEvents, ensureEvents, eventCache, progressStepsHtml } from "./history";
+import { addBookEvent, cachedEvents, ensureEvents, eventCache, myRoundProgress, progressStepsHtml } from "./history";
 import { t } from "./i18n";
 import { callMailHelper } from "./mail";
 import { currentMember, memberData } from "./member";
 import { loginExpired, myActionBtn, myBookHead, myBorrowing, myPageSlice, renderMyPage, statusLabel } from "./mypage";
 import { reqTime } from "./notifications";
-import { reportCardHtml } from "./reports";
+import { reportFoldHtml } from "./reports";
+import { applyStatusChange } from "./status";
 import { bookById, renderBooks } from "./shelf";
 import { appState } from "./state";
 import { showToast } from "./ui";
@@ -119,8 +120,12 @@ function myRequestLine(x) {
   const when = `<span title="${escapeHtml(exactTime(reqTime(r)))}">${escapeHtml(timeAgo(reqTime(r)))}</span>`;
   const owner = book?.owner || r.owner || t("member_fallback");
   const asked = fillTemplate(t(r.type === "Waitlist" ? "my_req_waitlisted" : "my_req_requested"), { owner: escapeHtml(owner) });
+  // Once my request has ended: how MY round went, not what the book does now.
+  const round = state === "ended" && book ? myRoundProgress(book, reqTime(r)) : null;
   const stateText =
-    state === "waiting" && book?.status === "Available" ? t("my_req_state_waiting_available") : t(`my_req_state_${state}`);
+    round?.outcome === "returned" ? fillTemplate(t("my_req_state_returned"), { when: timeAgo(round.at) })
+    : round?.outcome === "passed" ? fillTemplate(t("my_req_state_passed_to_you"), { when: timeAgo(round.at) })
+    : state === "waiting" && book?.status === "Available" ? t("my_req_state_waiting_available") : t(`my_req_state_${state}`);
   return `<p class="text-[11px] text-sepia mt-2">${asked} · ${when}</p>
     <p class="my-req-state is-${state} text-xs text-ink mt-1">${escapeHtml(fillTemplate(stateText, { owner }))}</p>`;
 }
@@ -163,11 +168,18 @@ export function renderMyRequestsPanel() {
         let actions = "";
         if (state === "waiting" && book?.status === "Available") actions = myActionBtn("request-now", id, "my_btn_request_now", true);
         if (state === "with_me" && book?.tier === "pass-along") actions = myActionBtn("pass-on", id, "my_btn_pass_on", true);
+        // A Lend book with me: tell the owner I've returned it (only they can
+        // mark it returned); while that message is open, show that it's sent.
+        if (state === "with_me" && book?.tier !== "pass-along") {
+          actions = myOpenReportFor(id)
+            ? `<button type="button" disabled class="book-btn-secondary is-waiting">${escapeHtml(t("my_btn_return_reported"))}</button>`
+            : myActionBtn("return-it", id, "my_btn_return_it", true);
+        }
         return `
         <article class="my-card" data-my-req="${escapeHtml(id)}">
           ${head}
           ${myRequestLine(x)}
-          ${book ? `<div class="mt-3">${progressStepsHtml(book)}</div>` : ""}
+          ${book ? `<div class="mt-3">${state === "ended" ? myRoundProgress(book, reqTime(r)).html : progressStepsHtml(book)}</div>` : ""}
           ${myReportsHtml(id)}
           ${actions ? `<div class="book-actions mt-3">${actions}</div>` : ""}
           ${myCancelHtml(x)}
@@ -186,9 +198,33 @@ function myReportsHtml(bookId) {
     .filter(Boolean)
     .sort((a, b) => (b.messages?.[0]?.at || 0) - (a.messages?.[0]?.at || 0));
   if (!mine.length) return "";
-  return `<div class="my-reports mt-3"><p class="text-[11px] uppercase tracking-wider text-sepia font-semibold">${escapeHtml(t("my_reports_title"))}</p>${mine
-    .map((rep) => reportCardHtml(rep, "member"))
-    .join("")}</div>`;
+  return reportFoldHtml(mine, "member", `req-${bookId}`);
+}
+// "I've returned it": a status message to the owner (they mark it returned);
+// added to my open message about the book if there is one.
+export async function tellOwnerReturned(bookId) {
+  const book = bookById(bookId);
+  if (!book || !currentMember) return;
+  if (isOffline()) {
+    showToast(t("my_err_title"), t("err_offline"));
+    return;
+  }
+  const text = t("ret_msg");
+  const open = myOpenReportFor(bookId);
+  try {
+    if (open) {
+      await withTimeout(updateDoc(doc(db, "artifacts", appId, "public", "data", "reports", String(open.id)), {
+        messages: arrayUnion({ from: "member", text, at: Date.now() }),
+        updatedAt: serverTimestamp()
+      }));
+    } else {
+      const result = await applyStatusChange({ book, action: "flag-checkin", member: currentMember, note: text });
+      if (!result.ok) throw result.err || new Error(result.error);
+    }
+    showToast(t("my_status_updated"), fillTemplate(t("ret_sent"), { owner: book.owner || t("rep_owner") }));
+  } catch (err) {
+    showToast(t("my_err_title"), saveErrorText(err));
+  }
 }
 
 // Cancel my live request (book back to Available, the owner is told), leave

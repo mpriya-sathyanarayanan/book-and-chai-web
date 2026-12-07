@@ -35,6 +35,25 @@ function statusLine(p, viewer) {
   return viewer === "member" ? t("rep_status_waiting_member") : t("rep_status_waiting_you");
 }
 
+// Which fold-outs are open (My page redraws on every change). "toggle"
+// doesn't bubble, so it's listened to while capturing (initReports).
+export const openReportLists = new Set();
+
+/**
+ * One fold-out line for status messages: the title with the count and where
+ * the latest stands; the conversations inside. Closed until opened.
+ */
+export function reportFoldHtml(reports, viewer, key, titleKey = "my_reports_title") {
+  if (!reports.length) return "";
+  const latest = reportProgress(reports[0]);
+  const chip = t(latest.status === "resolved" ? "rep_chip_fixed" : latest.status === "replied" ? "rep_chip_replied" : "rep_chip_waiting");
+  const open = openReportLists.has(String(key)) ? " open" : "";
+  return `<details class="my-reports"${open} data-reports-for="${escapeHtml(String(key))}">
+      <summary><span>${escapeHtml(t(titleKey))} (${reports.length})</span><span class="rep-chip rep-chip-${latest.status}">${escapeHtml(chip)}</span></summary>
+      ${reports.map((rep) => reportCardHtml(rep, viewer)).join("")}
+    </details>`;
+}
+
 /** The whole card for one status message, for viewer "member" or "owner". */
 export function reportCardHtml(rep, viewer) {
   if (!rep?.id) return "";
@@ -116,11 +135,30 @@ export function markReportsSeenByOwner(reports) {
   }
 }
 
+/** The owner changed the book's status: close its open messages (best effort). */
+export function closeReportsForBook(reports) {
+  for (const rep of reports) {
+    updateDoc(reportRef(rep.id), { state: "resolved", resolvedAt: serverTimestamp(), resolvedBy: "owner", updatedAt: serverTimestamp() }).catch((err) =>
+      console.warn("Could not close the status message:", err?.code || err)
+    );
+  }
+}
+
 /** Wire the reply / resolve buttons (once, on page start). */
 let wired = false;
 export function initReports() {
   if (wired) return;
   wired = true;
+  document.addEventListener(
+    "toggle",
+    (e) => {
+      const el = e.target;
+      if (!(el instanceof HTMLDetailsElement) || !el.dataset.reportsFor) return;
+      if (el.open) openReportLists.add(el.dataset.reportsFor);
+      else openReportLists.delete(el.dataset.reportsFor);
+    },
+    true
+  );
   document.addEventListener("click", (e) => {
     const btn = e.target.closest?.("[data-report-action]");
     if (btn) onReportAction(btn);

@@ -1,6 +1,6 @@
 ---
 name: deploy
-description: Ship Book & Chai changes end to end without stopping to ask. Runs the tests, publishes Firestore rules to both projects when they changed, deploys and checks the test site (book-and-chai-test.web.app), commits to a branch, opens a pull request, waits for GitHub's tests, merges, watches the automatic production deploy (book-and-chai.web.app) and checks it live. Use when the user says deploy, ship, release, publish, put it live, push to production or /deploy. Also handles "redeploy production" (re-runs the production deploy from main) and "deploy test only".
+description: Ship Book & Chai changes end to end without stopping to ask. Runs the tests, publishes Firestore rules to both projects when they changed, deploys and checks the test site (book-and-chai-test.web.app), commits to a branch, opens a pull request, waits for GitHub's tests, merges, watches the automatic production deploy (book-and-chai.web.app), checks it live, then deletes the branch locally and on GitHub. Use when the user says deploy, ship, release, publish, put it live, push to production or /deploy. Also handles "redeploy production" (re-runs the production deploy from main) and "deploy test only".
 ---
 
 # Deploy Book & Chai
@@ -89,7 +89,7 @@ gh pr checks <number> --watch --interval 20
 gh pr merge <number> --merge
 ```
 
-Only merge when every check passed. Use a merge commit (`--merge`), as the repo's history does. Then `git checkout main && git pull`.
+Only merge when every check passed. Use a merge commit (`--merge`), as the repo's history does. Then `git checkout main && git pull`. (The branch is deleted in step 9, after the live check.)
 
 ## 7. Watch the production deploy
 
@@ -112,10 +112,24 @@ curl -sL https://mpriya-sathyanarayanan.github.io/book-and-chai-web/ | grep -o '
 
 Don't compare the script's file name with a local build: CI builds with the GitHub Actions variables and the laptop with `.env`, so the hashes differ even for the same code (e.g. a laptop `.env` without `VITE_MAIL_HELPER_URL` drops the mail helper code). Instead, download the live script (`curl -s https://book-and-chai.web.app/assets/main-….js`) and check it contains a string this change added (a new message, a new option such as `keepalive`), and that the workflow run's head commit is the merge commit (`gh run view "$RID" --json headSha`). Firebase Hosting can take a minute to switch: if the string is missing, wait about a minute (use a Monitor until-loop, not sleep) and check again once before calling it a failure.
 
-## 9. Report
+## 9. Delete the branch (local and GitHub)
+
+Only after step 8 passed, so the change is merged and live. If anything stopped earlier, keep the branch.
+
+```bash
+git checkout main && git pull -q
+git branch -d <branch>                 # -d, not -D: refuses if the branch isn't merged
+git push origin --delete <branch>
+git fetch -q --prune
+```
+
+Never delete `main`. If `git branch -d` refuses (the branch has commits that aren't on `main`), don't force it: leave the branch and say so in the report.
+
+## 10. Report
 
 A short summary for the user:
 - PR number and link, merged or not
+- the branch deleted (local and GitHub), or kept and why
 - what went live: test site, production, rules (each: yes / skipped and why)
 - the live checks that passed
 - anything left for the user to do by hand (Firebase console settings, mail helper `SITE_URL` in Apps Script, EmailJS template settings), only if this change needs it
@@ -123,6 +137,6 @@ A short summary for the user:
 ## Variants
 
 - **"Deploy test only"**: steps 1–4, no commit, no PR. Say the change is only on the test site and not committed.
-- **"Redeploy production"** (nothing changed, site needs a refresh): `gh workflow run deploy.yml --ref main`, then steps 7–8.
-- **Rules-only change**: steps 1–3, then 5–9 as usual (CI redeploys the same site, which is harmless).
+- **"Redeploy production"** (nothing changed, site needs a refresh): `gh workflow run deploy.yml --ref main`, then steps 7–8 (no branch to delete).
+- **Rules-only change**: steps 1–3, then 5–10 as usual (CI redeploys the same site, which is harmless).
 - **Emergency rollback**: don't redeploy from a laptop. Revert the bad merge with `git revert -m 1 <merge-sha>` on a branch, PR, merge (steps 5–8). If rules were part of it, publish the previous rules with `npm run deploy:rules` from the reverted tree first.

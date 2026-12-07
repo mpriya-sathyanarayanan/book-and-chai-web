@@ -17,7 +17,7 @@ import {
 import { t } from "./i18n";
 import { renderMemberNav } from "./login";
 import { currentMember, loadMemberSession, memberData, requesterEmail } from "./member";
-import { cancelMyRequest, myRequestsSorted, renderMyRequestsPanel } from "./myrequests";
+import { cancelMyRequest, myRequestsSorted, renderMyRequestsPanel, tellOwnerReturned } from "./myrequests";
 import {
   getNotifSeen,
   isNewNotification,
@@ -29,7 +29,7 @@ import {
 import { openRequestModal } from "./requests";
 import { bookById, pagerHtml, renderBooks } from "./shelf";
 import { appState } from "./state";
-import { markReportsSeenByOwner, reportCardHtml } from "./reports";
+import { closeReportsForBook, markReportsSeenByOwner, reportFoldHtml } from "./reports";
 import { applyStatusChange } from "./status";
 import { closeModal, openModal, showToast } from "./ui";
 import {
@@ -206,9 +206,7 @@ export function myActionBtn(action, bookId, labelKey, primary = false) {
 let confirmDeleteId = "";
 function myDeleteHtml(book) {
   const id = String(book.id);
-  if (book.status !== "Available") {
-    return `<p class="my-delete-row text-[11px] text-sepia">${escapeHtml(t("my_delete_when_available"))}</p>`;
-  }
+  if (book.status !== "Available") return ""; // Delete appears once it's Available again
   if (confirmDeleteId === id) {
     return `<div class="my-delete-row my-delete-confirm" role="alert">
         <p class="text-xs text-ink">${escapeHtml(fillTemplate(t("my_delete_confirm"), { title: book.title }))}</p>
@@ -275,7 +273,7 @@ ${requesterEmail(req) ? ` · <a class="text-link" href="mailto:${escapeHtml(requ
       } else if (book.status === "Borrowed" && book.tier !== "pass-along") {
         actions = myActionBtn("returned", id, "my_btn_returned", true);
       } else if (book.status === "Borrowed") {
-        actions = `<p class="text-[11px] text-sepia">${escapeHtml(t("my_hint_pass_borrowed"))}</p>`;
+        actions = ""; // passed along: nothing for the giver to do
       }
       return `
         <article class="my-card" data-my-book="${escapeHtml(id)}">
@@ -353,7 +351,7 @@ function statusNotificationActions(n) {
     return `<div class="book-actions mt-2">${myActionBtn("handed-over", id, "my_btn_handed_over", true)}${myActionBtn("fell-through", id, "my_btn_fell_through")}</div>`;
   }
   if (n.kind !== "checkin") return "";
-  return checkinStatusHtml(n, book, id) + (n.report ? reportCardHtml(n.report, "owner") : "");
+  return checkinStatusHtml(n, book, id) + (n.report ? reportFoldHtml([n.report], "owner", `notif-${n.report.id}`, "rep_conversation") : "");
 }
 
 function checkinStatusHtml(n, book, id) {
@@ -523,6 +521,10 @@ export async function loginExpired() {
 
 // Buttons on My page: the logged-in member changes a book's status.
 export async function onMyPageAction(action, bookId) {
+  if (action === "return-it") {
+    await tellOwnerReturned(bookId);
+    return;
+  }
   if (action === "my-req") {
     showMyTab("requests", bookId);
     return;
@@ -656,5 +658,12 @@ export async function onMyPageAction(action, bookId) {
     t("my_status_updated"),
     fillTemplate(t("my_updated_msg"), { title: book.title, status: statusLabel(book.status) })
   );
+  // The status changed, so the book's open status messages are dealt with:
+  // close them (the member sees "Fixed" and gets a notification).
+  if (memberData.bookIds.has(String(bookId))) {
+    closeReportsForBook(
+      [...memberData.ownerReports.values()].filter((r) => String(r.bookId) === String(bookId) && r.state !== "resolved")
+    );
+  }
 }
 

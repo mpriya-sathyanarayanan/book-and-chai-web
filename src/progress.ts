@@ -1,9 +1,12 @@
 // Works out a book's progress timeline from its history entries
 // (books/{id}/events) and its current status.
 //
-// The timeline has four steps: listed, requested, handed over, and finally
-// returned (Lend) or passed along (Pass Along). After the last step the book
-// is back on the shelf, and the next request starts a new round.
+// Lend: four steps, listed, requested, handed over, returned.
+// Pass Along: three steps, listed, requested, passed along. Handing a Pass
+// Along book over IS passing it along (the reader keeps it, and later lists
+// it again as its holder), so there is no separate "handed over" step.
+// After the last step the book is back on the shelf, and the next request
+// starts a new round.
 
 export type BookEvent = { type: string; at: number };
 
@@ -103,8 +106,9 @@ export function bookProgress(book: BookLike, events: BookEvent[]): Progress {
     round = { listed: round.finished, requested: null, contacted: null, handed_over: null, finished: null };
   }
 
-  const times = [round.listed, round.requested, round.handed_over, round.finished];
-  const keys: StepKey[] = ["listed", "requested", "handed_over", finalKey];
+  const passAlong = book.tier === "pass-along";
+  const times = passAlong ? [round.listed, round.requested, round.handed_over] : [round.listed, round.requested, round.handed_over, round.finished];
+  const keys: StepKey[] = passAlong ? ["listed", "requested", "passed_along"] : ["listed", "requested", "handed_over", finalKey];
   return {
     completed: Boolean(lastRound),
     ...(lastRound ? { lastRound } : {}),

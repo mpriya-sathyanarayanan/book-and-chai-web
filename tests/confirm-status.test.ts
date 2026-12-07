@@ -239,3 +239,68 @@ describe("One open status message per book", () => {
     expect(link()).not.toBeNull();
   });
 });
+
+describe("Returning a borrowed Lend book", () => {
+  beforeEach(loadSite);
+
+  it("borrower says I've returned it; the owner marks it returned and the message closes itself", async () => {
+    const { putDoc, pathOf } = await import("./fakes");
+    fill({
+      "req-book-id": "lend-1", "req-member-id": VARUN.id, "req-member-name": VARUN.name, "req-contact": VARUN.email,
+      "req-handoff": "Local Station Handoff (Free)", "req-station": "Shibuya"
+    });
+    await submit("submitBookRequest", "#req-form");
+    // Priya handed it over (request step and handover at server time).
+    const at = Number((writesTo("requests")[0].data as { createdAt: number }).createdAt);
+    const step = writesTo("events").find((w) => (w.data as { type?: string }).type === "requested")!;
+    putDoc(step.path, { type: "requested", at });
+    putDoc(pathOf("books", "lend-1/events/ho"), { type: "handed_over", at: at + 1 });
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Borrowed", lastEvent: "borrowed", lastEventAt: at + 1 });
+    await settle();
+
+    (window as any).openMyPage("requests");
+    await settle();
+    const btn = () => document.querySelector('#my-panel [data-my-action="return-it"][data-book-id="lend-1"]');
+    expect(btn()?.textContent).toContain("I've returned it");
+    btn()!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await settle();
+
+    const repPath = [...fake.store.keys()].find((k) => k.includes("/reports/"))!;
+    expect((fake.store.get(repPath)?.messages as { text: string }[])[0].text).toContain("I've returned the book");
+    (window as any).openMyPage("requests");
+    expect(document.querySelector('#my-panel [data-my-req="lend-1"]')?.textContent).toContain("Return reported");
+
+    // The owner marks it returned on My page: the book is back, the message closes.
+    await logIn(PRIYA);
+    (window as any).openMyPage("books");
+    await settle();
+    document.querySelector('#my-panel [data-my-action="returned"][data-book-id="lend-1"]')!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await settle();
+    expect(fake.store.get(pathOf("books", "lend-1"))?.status).toBe("Available");
+    expect(fake.store.get(repPath)).toMatchObject({ state: "resolved", resolvedBy: "owner" });
+
+    // The borrower's card shows THEIR round, complete, not the book listed again.
+    await logIn(VARUN);
+    (window as any).openMyPage("requests");
+    await settle();
+    const card = document.querySelector('#my-panel [data-my-req="lend-1"]');
+    expect(card?.textContent).toContain("You returned it");
+    const steps = [...card!.querySelectorAll(".progress-steps li")].map((li) => li.className);
+    expect(steps).toEqual(["is-done", "is-done", "is-done", "is-current"]); // Listed, Requested, Handed over, Returned
+    expect(card?.textContent).not.toContain("listed again for the next reader");
+  });
+
+  it("status messages fold out from one line with the count and the latest state", async () => {
+    fill({
+      "req-book-id": "lend-1", "req-member-id": VARUN.id, "req-member-name": VARUN.name, "req-contact": VARUN.email,
+      "req-handoff": "Local Station Handoff (Free)", "req-station": "Shibuya"
+    });
+    await submit("submitBookRequest", "#req-form");
+    await report("lend-1", "Any news?");
+    (window as any).openMyPage("requests");
+    const details = document.querySelector('#my-panel details.my-reports') as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(details.querySelector("summary")?.textContent).toContain("Your status messages (1)");
+    expect(details.querySelector("summary")?.textContent).toContain("Waiting for a reply");
+  });
+});
