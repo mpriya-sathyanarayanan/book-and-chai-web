@@ -5,6 +5,7 @@ import { initializeApp } from "firebase/app";
 import { getAuth, onAuthStateChanged, signInAnonymously, signInWithCustomToken } from "firebase/auth";
 import { collection, getFirestore, onSnapshot } from "firebase/firestore";
 import { MANUAL_FIREBASE_CONFIG, appId, hasEnvConfig, hasManualConfig } from "./config";
+import { watchEmailSwitches } from "./emailSwitches";
 import { loadMemberSession } from "./member";
 import { renderMyPage } from "./mypage";
 import { renderBooks, withShownTitle } from "./shelf";
@@ -42,6 +43,9 @@ export async function initCloudSync() {
   }
 
   if (!currentUser) return;
+
+  // Read the email switches once now, so forms don't wait for them later.
+  watchEmailSwitches();
 
   // If the visitor gets signed out (e.g. by another tab), sign in again so
   // saves don't fail with permission-denied.

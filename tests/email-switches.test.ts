@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { EMAIL_OFF_NOTE, EMAIL_SWITCHES, defaultSwitch } from "../src/emailSwitchList";
 import { fake, fill, loadSite, submit, writesTo } from "./site";
+import { putDoc } from "./fakes";
 
 const SWITCHES = "artifacts/book-and-chai-japan/public/data/meta/email_switches";
-const switchesOff = (...keys: string[]) =>
-  fake.store.set(SWITCHES, Object.fromEntries(keys.map((k) => [k, false])));
+const switchesOff = (...keys: string[]) => putDoc(SWITCHES, Object.fromEntries(keys.map((k) => [k, false])));
 
 const newPerson = {
   "inv-name": "Kenji Tanaka",
@@ -35,7 +35,7 @@ describe("Email switches (admin page)", () => {
   });
 
   it("Join the Circle: sends the welcome email when switched on", async () => {
-    fake.store.set(SWITCHES, { join_welcome: true });
+    putDoc(SWITCHES, { join_welcome: true });
     fill(newPerson);
     await submit("submitInviteRequest", "#inv-form");
 

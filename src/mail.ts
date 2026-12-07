@@ -23,7 +23,10 @@ export async function callMailHelper(action, data) {
       fetch(MAIL_HELPER_URL, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ action, idToken, ...data })
+        body: JSON.stringify({ action, idToken, ...data }),
+        // Forms show "done" before the helper answers; keepalive lets the call
+        // finish even if the member closes the tab right away.
+        keepalive: true
       }),
       30000
     );

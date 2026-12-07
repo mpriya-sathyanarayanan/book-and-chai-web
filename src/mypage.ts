@@ -614,7 +614,14 @@ export async function onMyPageAction(action, bookId) {
     return;
   }
   document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = true));
-  const result = await applyStatusChange({ book, action: map.action, member: currentMember, recipientEmail: map.recipientEmail || "" });
+  const result = await applyStatusChange({
+    book,
+    action: map.action,
+    member: currentMember,
+    recipientEmail: map.recipientEmail || "",
+    // Arrives a moment later, once the mail helper has sent the emails.
+    onWaitlistEmailed: (n) => showToast(t("my_status_updated"), fillTemplate(t("my_waitlist_emailed"), { n: String(n) }))
+  });
   document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = false));
   if (!result.ok) {
     const denied = result.err?.code === "permission-denied";
@@ -631,7 +638,6 @@ export async function onMyPageAction(action, bookId) {
   }
   showToast(
     t("my_status_updated"),
-    fillTemplate(t("my_updated_msg"), { title: book.title, status: statusLabel(book.status) }) +
-      (result.waitlistNotified ? ` ${fillTemplate(t("my_waitlist_emailed"), { n: String(result.waitlistNotified) })}` : "")
+    fillTemplate(t("my_updated_msg"), { title: book.title, status: statusLabel(book.status) })
   );
 }

@@ -83,28 +83,31 @@ export async function submitNewBook(event) {
     return;
   }
 
-  if (FORMSPREE_ENDPOINT && (await emailOn("fs_addbook"))) {
-    try {
-      await fetch(FORMSPREE_ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({
-          _subject: `[Book & Chai] New Book Added: ${title}`,
-          memberId,
-          title,
-          author,
-          tier,
-          city,
-          owner,
-          ownerEmail,
-          note
-        })
-      });
-    } catch (err) {
-      console.error("Formspree new book error:", err);
-    }
-  }
-
   event.target.reset();
   showSharePanel(bookId, title);
+
+  // The circle-inbox copy goes after the share panel is up, so it never delays it.
+  void (async () => {
+    if (FORMSPREE_ENDPOINT && (await emailOn("fs_addbook"))) {
+      try {
+        await fetch(FORMSPREE_ENDPOINT, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({
+            _subject: `[Book & Chai] New Book Added: ${title}`,
+            memberId,
+            title,
+            author,
+            tier,
+            city,
+            owner,
+            ownerEmail,
+            note
+          })
+        });
+      } catch (err) {
+        console.error("Formspree new book error:", err);
+      }
+    }
+  })();
 }

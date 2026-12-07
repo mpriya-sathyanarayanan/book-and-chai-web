@@ -80,7 +80,10 @@ async function notifyWaitlist(book) {
   return res?.ok ? Number(res.sent) || 0 : 0;
 }
 
-export async function applyStatusChange({ book, action, member, recipientEmail = "", note = "" }) {
+// onWaitlistEmailed(n): called later, when the mail helper has emailed the
+// waitlist of a book that just became Available. The change itself is
+// reported as done without waiting for that (the helper can take seconds).
+export async function applyStatusChange({ book, action, member, recipientEmail = "", note = "", onWaitlistEmailed = null }) {
   const isCheckInFlag = action === "flag-checkin";
   const isLendBook = book.tier !== "pass-along";
   // The member's email was already checked against their ID. Only the
@@ -116,7 +119,6 @@ export async function applyStatusChange({ book, action, member, recipientEmail =
   if (!isCheckInFlag && updated.status === book.status) {
     return { ok: false, error: "same_status" };
   }
-  let waitlistNotified = 0;
 
   const nowTs = Date.now();
   const confId = `${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
@@ -187,10 +189,19 @@ export async function applyStatusChange({ book, action, member, recipientEmail =
       console.error("Cloud confirmation log error:", err?.code, err?.message, err);
     }
     if (becameAvailable) {
-      waitlistNotified = await notifyWaitlist(book);
+      notifyWaitlist(book).then((n) => {
+        if (n && onWaitlistEmailed) onWaitlistEmailed(n);
+      });
     }
   }
 
+  // The circle-inbox copy goes in the background too.
+  logStatusToFormspree({ book, member, recipientEmail });
+
+  return { ok: true, isCheckInFlag };
+}
+
+async function logStatusToFormspree({ book, member, recipientEmail }) {
   if (FORMSPREE_ENDPOINT && (await emailOn("fs_status"))) {
     try {
       await fetch(FORMSPREE_ENDPOINT, {
@@ -209,6 +220,4 @@ export async function applyStatusChange({ book, action, member, recipientEmail =
       console.error("Formspree status log error:", err);
     }
   }
-
-  return { ok: true, isCheckInFlag, waitlistNotified };
 }
