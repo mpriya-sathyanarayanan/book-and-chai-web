@@ -28,6 +28,12 @@ const FORMSPREE_ENDPOINT = import.meta.env.VITE_FORMSPREE_ENDPOINT || "";
 const ENABLE_FORMSPREE_OTHER_FORMS = import.meta.env.VITE_ENABLE_FORMSPREE_OTHER_FORMS === "true";
 
 const CIRCLE_EMAIL = import.meta.env.VITE_CIRCLE_EMAIL;
+// The circle's mail helper (a Google Apps Script web app run from the circle
+// Gmail, see mail-helper/). It looks up member addresses privately and sends
+// the emails that need someone else's address: request and waitlist alerts
+// to the owner, and "available again" to the waitlist. Browsers never get
+// those addresses. Empty = those emails aren't sent (My page still shows them).
+const MAIL_HELPER_URL = import.meta.env.VITE_MAIL_HELPER_URL || "";
 const STORAGE_LANG_KEY = "book_and_chai_lang_v1";
 const EMAILJS_PUBLIC_KEY = import.meta.env.VITE_EMAILJS_PUBLIC_KEY;
 const EMAILJS_SERVICE_ID = import.meta.env.VITE_EMAILJS_SERVICE_ID;
@@ -252,21 +258,43 @@ async function recordMemberSession(memberId, email) {
   await withTimeout(setDoc(ref, { memberId, email, verifiedAt: serverTimestamp() }));
 }
 
-// A book's private owner record: { ownerMemberId, ownerEmail }. Needs a
-// verified session (see recordMemberSession). Books listed before owner
-// details were made private may still carry them until the organizer's admin
-// page moves them, so fall back to those.
-async function getBookContacts(book) {
+// Is the logged-in member this book's owner (or Pass Along holder)? Only the
+// owner can read a book's private record (book_contacts), so a refusal means
+// "not yours". Returns true, false, or null if the database couldn't be reached.
+async function ownsBook(book, member) {
+  if (memberData.bookIds.has(String(book.id))) return true;
   try {
     const snap = await withTimeout(getDoc(doc(db, "artifacts", appId, "public", "data", "book_contacts", String(book.id))));
-    if (snap.exists()) return snap.data();
+    return snap.exists() && String(snap.data().ownerMemberId || "").toUpperCase() === member.id;
   } catch (err) {
-    console.error("Book contact lookup error:", err?.code, err?.message, err);
+    if (err?.code === "permission-denied") return false;
+    console.error("Book owner check error:", err?.code, err?.message, err);
+    return null;
   }
-  if (book.ownerEmail || book.ownerMemberId) {
-    return { ownerEmail: book.ownerEmail || "", ownerMemberId: book.ownerMemberId || "" };
+}
+
+// Ask the circle's mail helper to send an email that needs another member's
+// address. It checks this member's login and the database itself, so it only
+// sends what the database shows really happened. Best effort: returns the
+// helper's answer ({ ok, sent }) or null.
+async function callMailHelper(action, data) {
+  if (!MAIL_HELPER_URL || !auth?.currentUser?.getIdToken) return null;
+  try {
+    const idToken = await auth.currentUser.getIdToken();
+    // text/plain keeps it a "simple" request, which Apps Script accepts.
+    const res = await withTimeout(
+      fetch(MAIL_HELPER_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action, idToken, ...data })
+      }),
+      30000
+    );
+    return await res.json();
+  } catch (err) {
+    console.error("Mail helper error:", err?.code, err?.message, err);
+    return null;
   }
-  return null;
 }
 
 async function verifyExistingMember(memberIdInput, emailInput = "") {
@@ -316,7 +344,12 @@ const SESSION_DAYS = 30;
 const SESSION_MAX_MS = SESSION_DAYS * 24 * 60 * 60 * 1000;
 let currentMember = null; // { id, email, name }
 let memberUnsubs = [];
-const memberData = { bookIds: new Set(), ownerRequests: [], myRequests: [], ownerConfirmations: [], favorites: new Map(), loaded: false };
+const memberData = { bookIds: new Set(), ownerRequests: [], myRequests: [], requesterEmails: new Map(), checkins: [], favorites: new Map(), loaded: false };
+// Live lists of requests for each of my books (owner_requests: names and
+// handoff only), one per book, as the rules allow.
+let ownerRequestUnsubs = new Map(); // bookId -> unsubscribe
+const ownerRequestsByBook = new Map(); // bookId -> rows
+const checkinsByBook = new Map(); // bookId -> status reports (checkin_notes)
 let myTab = "notifications";
 let notifSeenBefore = 0;
 const NOTIF_SEEN_KEY = "bc_notif_seen_v1";
@@ -379,30 +412,119 @@ function startMemberListeners() {
   };
   listen(query(dataCol("book_contacts"), where("ownerMemberId", "==", me)), (rows) => {
     memberData.bookIds = new Set(rows.map((r) => String(r.id)));
+    syncOwnerRequestListeners();
     renderBooks();
   }, "books");
-  listen(query(dataCol("requests"), where("ownerMemberId", "==", me)), (rows) => {
-    memberData.ownerRequests = rows;
-  }, "requests for my books");
   listen(query(dataCol("requests"), where("requesterMemberId", "==", me)), (rows) => {
     memberData.myRequests = rows;
   }, "my requests");
-  listen(query(dataCol("confirmations"), where("ownerMemberId", "==", me)), (rows) => {
-    memberData.ownerConfirmations = rows;
-  }, "status updates");
   listen(query(dataCol("favorites"), where("memberId", "==", me)), (rows) => {
     memberData.favorites = new Map(rows.map((r) => [String(r.bookId), toMillis(r.createdAt) || Date.now()]));
     renderBooks();
   }, "favourites");
 }
 
+// Requests for my books: one live list per book I own or hold. Check-ins
+// on my books come from each book's public history.
+function syncOwnerRequestListeners() {
+  for (const [bookId, unsub] of ownerRequestUnsubs) {
+    if (memberData.bookIds.has(bookId)) continue;
+    unsub();
+    ownerRequestUnsubs.delete(bookId);
+    ownerRequestsByBook.delete(bookId);
+    checkinsByBook.delete(bookId);
+  }
+  for (const bookId of memberData.bookIds) {
+    if (ownerRequestUnsubs.has(bookId)) continue;
+    // The book's history, live: check-ins (a member asked the circle to
+    // check its status) don't change the book itself.
+    const unsubEvents = onSnapshot(
+      collection(db, "artifacts", appId, "public", "data", "books", bookId, "events"),
+      (snap) => {
+        const events = [];
+        snap.forEach((d) => {
+          const e = d.data();
+          events.push({ type: e.type, at: toMillis(e.at) });
+        });
+        const book = bookById(bookId);
+        eventCache.set(bookId, { stamp: book ? eventStamp(book) : "", events, loading: false });
+        renderMemberNav();
+        renderMyPage();
+      },
+      (err) => console.error("My page history error:", err?.code, err?.message, err)
+    );
+    const unsubRequests = onSnapshot(
+      query(dataCol("owner_requests"), where("bookId", "==", bookId)),
+      (snap) => {
+        const rows = [];
+        snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
+        ownerRequestsByBook.set(bookId, rows);
+        memberData.ownerRequests = [...ownerRequestsByBook.values()].flat();
+        loadRequesterEmails();
+        renderMemberNav();
+        renderMyPage();
+      },
+      (err) => console.error("My page requests error:", err?.code, err?.message, err)
+    );
+    // Status reports on this book, with the reporter's note (no name or ID).
+    const unsubCheckins = onSnapshot(
+      query(dataCol("checkin_notes"), where("bookId", "==", bookId)),
+      (snap) => {
+        const rows = [];
+        snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
+        checkinsByBook.set(bookId, rows);
+        memberData.checkins = [...checkinsByBook.values()].flat();
+        renderMemberNav();
+        renderMyPage();
+      },
+      (err) => console.error("My page status reports error:", err?.code, err?.message, err)
+    );
+    ownerRequestUnsubs.set(bookId, () => {
+      unsubEvents();
+      unsubRequests();
+      unsubCheckins();
+    });
+  }
+  memberData.ownerRequests = [...ownerRequestsByBook.values()].flat();
+}
+
+// The email of the member whose request is live on each of my Requested
+// books (the rules let me read only that one), for the Email button.
+function loadRequesterEmails() {
+  for (const book of myBooks()) {
+    if (book.status !== "Requested") continue;
+    const req = latestRequestFor(book.id);
+    if (!req || memberData.requesterEmails.has(req.id)) continue;
+    memberData.requesterEmails.set(req.id, "");
+    getDoc(doc(db, "artifacts", appId, "public", "data", "request_contacts", req.id))
+      .then((snap) => {
+        if (!snap.exists()) return;
+        memberData.requesterEmails.set(req.id, snap.data().requesterContact || "");
+        renderMyPage();
+      })
+      .catch((err) => {
+        // Refused once the request is no longer live: nothing to show.
+        if (err?.code !== "permission-denied") memberData.requesterEmails.delete(req.id);
+      });
+  }
+}
+
+function requesterEmail(req) {
+  return (req && memberData.requesterEmails.get(req.id)) || "";
+}
+
 function stopMemberListeners() {
   memberUnsubs.forEach((fn) => fn());
   memberUnsubs = [];
+  ownerRequestUnsubs.forEach((fn) => fn());
+  ownerRequestUnsubs = new Map();
+  ownerRequestsByBook.clear();
+  checkinsByBook.clear();
+  memberData.checkins = [];
   memberData.bookIds = new Set();
   memberData.ownerRequests = [];
   memberData.myRequests = [];
-  memberData.ownerConfirmations = [];
+  memberData.requesterEmails = new Map();
   memberData.favorites = new Map();
   memberData.loaded = false;
 }
@@ -698,7 +820,6 @@ function myNotifications() {
   if (!currentMember) return [];
   const items = [];
   for (const r of memberData.ownerRequests) {
-    if (r.requesterMemberId === currentMember.id) continue;
     items.push({ kind: r.type === "Waitlist" ? "waitlist" : "request", at: reqTime(r), bookId: String(r.bookId), title: r.bookTitle, request: r, book: bookById(r.bookId) });
     // The member cancelled their request (My requests): it's Available again.
     const cancelledAt = r.type !== "Waitlist" ? toMillisOrNull(r.cancelledAt) : null;
@@ -706,10 +827,12 @@ function myNotifications() {
       items.push({ kind: "request_cancelled", at: cancelledAt, bookId: String(r.bookId), title: r.bookTitle, request: r, book: bookById(r.bookId), followUp: true });
     }
   }
-  for (const c of memberData.ownerConfirmations) {
-    if (c.actionType !== "checkin_flag" || c.memberId === currentMember.id) continue;
-    const note = c.followUpNote && c.followUpNote !== "Admin needs to follow up" ? c.followUpNote : "";
-    items.push({ kind: "checkin", at: Number(c.confirmedAt) || 0, bookId: String(c.bookId), title: c.bookTitle, book: bookById(c.bookId), note });
+  // A member reported that one of my books' status looks wrong (with their
+  // note, if any). Who reported it stays with the organizer.
+  for (const c of memberData.checkins) {
+    const book = bookById(c.bookId);
+    if (!book || !memberData.bookIds.has(String(c.bookId))) continue;
+    items.push({ kind: "checkin", at: toMillis(c.at), bookId: String(c.bookId), title: book.title, book, note: c.note || "" });
   }
   // After I emailed the requester: "Did you hand it over?" until the book moves on.
   for (const book of myBooks()) {
@@ -1013,12 +1136,14 @@ function myBookHead(book, withWaitlist = true) {
 
 // Members waiting for one of my books: each member's latest entry for the
 // book is a waitlist entry (a later request of theirs takes them off).
+// Owners see names only, so members are told apart by name.
 function waitlistFor(bookId) {
   const latest = new Map();
   for (const r of memberData.ownerRequests) {
     if (String(r.bookId) !== String(bookId)) continue;
-    const prev = latest.get(r.requesterMemberId);
-    if (!prev || reqTime(r) > reqTime(prev)) latest.set(r.requesterMemberId, r);
+    const who = String(r.requesterName || r.id).trim().toLowerCase();
+    const prev = latest.get(who);
+    if (!prev || reqTime(r) > reqTime(prev)) latest.set(who, r);
   }
   // A member who left the waitlist (My requests) isn't waiting any more.
   return [...latest.values()].filter((r) => r.type === "Waitlist" && !r.cancelledAt);
@@ -1101,7 +1226,7 @@ function renderMyBooksPanel() {
       const req = book.status !== "Available" ? latestRequestFor(id) : null;
       const reqInfo = req
         ? `<p class="text-[11px] text-ink mt-3">${escapeHtml(fillTemplate(t("my_requested_by"), { name: req.requesterName || t("member_fallback") }))}
-             · <a class="text-link" href="mailto:${escapeHtml(req.requesterContact)}">${escapeHtml(req.requesterContact)}</a></p>
+${requesterEmail(req) ? ` · <a class="text-link" href="mailto:${escapeHtml(requesterEmail(req))}">${escapeHtml(requesterEmail(req))}</a>` : ""}</p>
            <p class="text-[11px] text-sepia mt-0.5">${escapeHtml(req.handoff || "")}${req.station ? ` · ${escapeHtml(req.station)}` : ""}</p>`
         : "";
       let actions = "";
@@ -1144,7 +1269,7 @@ function requesterMailto(book, req) {
     handoff: req.handoff || "",
     station: req.station && req.station !== "Japan Post Mail" ? ` (${req.station})` : ""
   };
-  return `mailto:${encodeURIComponent(req.requesterContact || "")}?subject=${encodeURIComponent(fillTemplate(t("mail_req_subject"), vars))}&body=${encodeURIComponent(fillTemplate(t("mail_req_body"), vars))}`;
+  return `mailto:${encodeURIComponent(requesterEmail(req))}?subject=${encodeURIComponent(fillTemplate(t("mail_req_subject"), vars))}&body=${encodeURIComponent(fillTemplate(t("mail_req_body"), vars))}`;
 }
 
 let emailAskBookId = ""; // the book whose "Did you send it?" question is showing
@@ -1172,6 +1297,9 @@ function requestNotificationActions(n) {
         <p class="text-[11px] text-sepia mt-1.5">${escapeHtml(t("my_email_note"))}</p>
       </div>`;
   }
+  // The requester's email is readable only while their request is live; it
+  // loads just after the request shows up.
+  if (!requesterEmail(req)) return "";
   return `<div class="flex flex-wrap items-center gap-3 mt-2">
       <a href="${escapeHtml(requesterMailto(book, req))}" data-my-action="email" data-book-id="${id}" class="book-btn-primary my-email-btn cursor-pointer">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>${escapeHtml(fillTemplate(t("my_email_btn"), { name: req.requesterName || t("member_fallback") }))}</a>
@@ -1358,9 +1486,13 @@ async function cancelMyRequest(bookId) {
   const kind = state === "live" ? "cancel" : state === "waiting" ? "leave" : "remove";
   const reqRef = doc(db, "artifacts", appId, "public", "data", "requests", String(r.id));
   document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = true));
-  try {
+  // The owner's view of the request (names only) is marked too, so it drops
+  // off their list. Requests from before the private layout may not have
+  // one until the organizer's admin page adds it: then cancel without it.
+  const save = async (withOwnerView) => {
     const batch = writeBatch(db);
     batch.update(reqRef, { cancelledAt: serverTimestamp() });
+    if (withOwnerView) batch.update(doc(db, "artifacts", appId, "public", "data", "owner_requests", String(r.id)), { cancelledAt: serverTimestamp() });
     if (state === "live" && book) {
       // All in one batch (the rules check it): the book is Available again,
       // its history gets a "cancelled" step, and request_cancels/{bookId}
@@ -1379,6 +1511,14 @@ async function cancelMyRequest(bookId) {
       addBookEvent(batch, book.id, "cancelled");
     }
     await withTimeout(batch.commit());
+  };
+  try {
+    try {
+      await save(true);
+    } catch (err) {
+      if (err?.code !== "not-found") throw err;
+      await save(false);
+    }
   } catch (err) {
     console.error("Cancel request error:", err?.code, err?.message, err);
     document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = false));
@@ -1399,45 +1539,14 @@ async function cancelMyRequest(bookId) {
   renderMyPage();
   const title = book?.title || r.bookTitle || "";
   showToast(t(`my_req_${kind}_done_title`), fillTemplate(t(`my_req_${kind}_done_msg`), { title, owner: book?.owner || r.owner || "" }));
-  if (state === "live" && book) emailOwnerCancelled(book, r);
+  if (state === "live" && book) emailOwnerCancelled(book);
 }
 
-// Tell the owner by email that the request was cancelled (best effort; it is
-// also on their My page). Waiting members see "available again" on My page.
-async function emailOwnerCancelled(book, r) {
-  const templateId = EMAILJS_REQUEST_TEMPLATE_ID || EMAILJS_TEMPLATE_ID;
-  if (!emailjs || !EMAILJS_PUBLIC_KEY || !EMAILJS_SERVICE_ID || !templateId) return;
-  const contacts = await getBookContacts(book);
-  const ownerEmail = String(contacts?.ownerEmail || "").trim();
-  if (!ownerEmail.includes("@")) return;
-  const name = r.requesterName || currentMember?.name || t("member_fallback");
-  try {
-    await emailjs.send(
-      EMAILJS_SERVICE_ID,
-      templateId,
-      {
-        to_name: book.owner,
-        to_email: ownerEmail,
-        email_intro: `${name} cancelled their request for your book "${book.title}". It's back on the shelf as Available.`,
-        ...mailExtras({
-          subject: `Request cancelled: "${book.title}"`,
-          rows: [["Book", book.title], ["Cancelled by", name], ["Status now", "Available"]],
-          footer: `Nothing to do: members on the waitlist see it's available again on their My page. ${siteUrl()}`
-        }),
-        book_title: book.title,
-        owner_name: book.owner,
-        owner_email: ownerEmail,
-        requester_name: name,
-        requester_contact: "",
-        handoff_method: "",
-        station_or_city: "",
-        reply_to: CIRCLE_EMAIL || ""
-      },
-      { publicKey: EMAILJS_PUBLIC_KEY }
-    );
-  } catch (err) {
-    console.error("Cancel email to owner error:", err);
-  }
+// Tell the owner by email that the request was cancelled, and the waitlist
+// that the book is available again (best effort; both are also on My page).
+// The circle's mail helper sends them: only it can see their addresses.
+async function emailOwnerCancelled(book) {
+  await callMailHelper("cancelled", { bookId: String(book.id) });
 }
 
 // Favourites: the books I starred that are still on the shelf, newest star
@@ -1487,7 +1596,7 @@ function renderNotificationsPanel() {
       const title = fillTemplate(t(`my_notif_${n.kind}`), { name: n.request?.requesterName || t("member_fallback"), title: n.title || "", owner: n.book?.owner || "" });
       const r = n.followUp ? null : n.request;
       const details = r
-        ? `<p class="text-[11px] text-sepia mt-0.5">${[r.handoff, r.station].filter(Boolean).map((x) => `${escapeHtml(x)} · `).join("")}<a class="text-link" href="mailto:${escapeHtml(r.requesterContact)}">${escapeHtml(r.requesterContact)}</a></p>`
+        ? `<p class="text-[11px] text-sepia mt-0.5">${[r.handoff, r.station, requesterEmail(r)].filter(Boolean).map((x) => escapeHtml(x)).join(" · ")}</p>`
         : "";
       return `<li class="${isNew ? "is-new" : ""}">
           <div class="flex items-start justify-between gap-3">
@@ -1663,7 +1772,7 @@ async function onMyPageAction(action, bookId) {
     return;
   }
   const map = {
-    "handed-over": { action: "mark-borrowed", recipientEmail: latestRequestFor(bookId)?.requesterContact || "" },
+    "handed-over": { action: "mark-borrowed", recipientEmail: requesterEmail(latestRequestFor(bookId)) },
     "fell-through": { action: "mark-available" },
     returned: { action: "mark-available" },
     "pass-on": { action: "mark-available" }
@@ -1967,7 +2076,7 @@ const I18N = {
     req_btn_request: "Submit Book Request",
     req_btn_waitlist: "Join Waitlist",
     req_sent_badge: "Request Logged · Check Your Inbox",
-    req_sent_hint: "We’ve sent a copy of your request details to your email—please check your inbox (and spam folder just in case) and communicate further to arrange the handover of the book.",
+    req_sent_hint: "We’ve sent a copy of your request details to your email—please check your inbox (and spam folder just in case). The owner will email you to arrange the handover of the book.",
     req_btn_done: "Done",
     add_eyebrow: "Share With Circle",
     add_title: "Add a Book to the Shelf",
@@ -2060,7 +2169,7 @@ const I18N = {
     conf_checkin_logged: "Thanks. The owner and the organizer will check this book's status.",
     conf_checkin_title: "Report sent",
     req_toast_request_title: "Request sent",
-    req_toast_request_msg: "Your request for “{title}” is with the owner. Check your email for a copy and reply to it to arrange the handoff.",
+    req_toast_request_msg: "Your request for “{title}” is with the owner. They'll email you to arrange the handoff.",
     req_toast_waitlist_title: "Added to the waitlist",
     req_toast_waitlist_msg: "You're on the waitlist for “{title}”. We'll email you when it's available again.",
     req_email_failed: "Note: the automatic email couldn't be sent ({reason}). Your request is saved.",
@@ -2363,7 +2472,7 @@ const I18N = {
     req_btn_request: "リクエストを送信",
     req_btn_waitlist: "順番待ちに登録",
     req_sent_badge: "リクエスト受付完了 · 受信トレイを確認",
-    req_sent_hint: "ご登録のメールアドレス宛にリクエスト内容をお送りしました。受信トレイ（念のため迷惑メールフォルダも）をご確認のうえ、今後のやり取りで本の受け渡しを進めてください。",
+    req_sent_hint: "ご登録のメールアドレス宛にリクエスト内容をお送りしました。受信トレイ（念のため迷惑メールフォルダも）をご確認ください。本の受け渡しについては、持ち主からメールが届きます。",
     req_btn_done: "閉じる",
     add_eyebrow: "本棚に追加",
     add_title: "本をシェアする",
@@ -2456,7 +2565,7 @@ const I18N = {
     conf_checkin_logged: "ありがとうございます。持ち主と主催者がこの本のステータスを確認します。",
     conf_checkin_title: "報告を送りました",
     req_toast_request_title: "リクエストを送信しました",
-    req_toast_request_msg: "「{title}」のリクエストを持ち主に送りました。控えのメールに返信して、受け渡しの相談をしてください。",
+    req_toast_request_msg: "「{title}」のリクエストを持ち主に送りました。受け渡しについて持ち主からメールが届きます。",
     req_toast_waitlist_title: "順番待ちに登録しました",
     req_toast_waitlist_msg: "「{title}」の順番待ちに登録しました。貸出可になったらメールでお知らせします。",
     req_email_failed: "注：自動メールを送信できませんでした（{reason}）。リクエストは保存されています。",
@@ -3123,113 +3232,107 @@ async function submitBookRequest(event) {
   const book = books.find((b) => String(b.id) === bookId);
   if (!book) return;
 
-  const contacts = await getBookContacts(book);
-  const ownerEmail = (contacts?.ownerEmail || CIRCLE_EMAIL || "").trim();
   const wasAvailable = book.status === "Available";
   const nowTs = Date.now();
 
-  // Reserve the book in the database before emailing anyone.
   if (!db || !currentUser) {
     showInlineError("req-id-error", "req-id-error-text", t("err_save_failed"), false);
     return;
   }
-  if (wasAvailable) {
-    try {
-      const bookRef = doc(db, "artifacts", appId, "public", "data", "books", String(book.id));
-      const batch = writeBatch(db);
-      batch.update(bookRef, { status: "Requested", lastEvent: "requested", lastEventAt: serverTimestamp() });
+  // One batch: the book move (for a Request), its history step and the
+  // request's three records: the full one (only the requester and the
+  // organizer can read it), the owner's view (name and handoff, no email or
+  // Member ID) and, for a Request, the email the owner may use while it's
+  // live. The owner's email is never looked up here.
+  const reqId = `${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
+  const type = wasAvailable ? "Request" : "Waitlist";
+  const fields = { bookId: String(book.id), bookTitle: book.title, type, requesterName: memberName, handoff, station, createdAt: nowTs, requestedAt: serverTimestamp() };
+  try {
+    const batch = writeBatch(db);
+    if (wasAvailable) {
+      batch.update(doc(db, "artifacts", appId, "public", "data", "books", String(book.id)), { status: "Requested", lastEvent: "requested", lastEventAt: serverTimestamp() });
       addBookEvent(batch, book.id, "requested");
-      await withTimeout(batch.commit());
-    } catch (err) {
-      console.error("Cloud status update error:", err?.code, err?.message, err);
-      // The rules refuse a second request for a book that was just requested.
-      const taken = err?.code === "permission-denied" && (await bookWasTaken(book.id));
-      showInlineError("req-id-error", "req-id-error-text", taken ? t("req_err_just_taken") : saveErrorText(err), false);
-      return;
+    } else {
+      // Joining a waitlist doesn't change the book: its history step goes
+      // with the waitlist request (same ID, the rules check it).
+      addBookEvent(batch, book.id, "waitlisted", reqId);
+      eventCache.delete(String(book.id));
     }
+    batch.set(doc(db, "artifacts", appId, "public", "data", "requests", reqId), {
+      ...fields,
+      tier: book.tier || "lend",
+      owner: book.owner || "",
+      requesterMemberId,
+      requesterContact: contact
+    });
+    batch.set(doc(db, "artifacts", appId, "public", "data", "owner_requests", reqId), fields);
+    if (wasAvailable) {
+      batch.set(doc(db, "artifacts", appId, "public", "data", "request_contacts", reqId), {
+        bookId: String(book.id),
+        requesterContact: contact,
+        requestedAt: serverTimestamp()
+      });
+    }
+    await withTimeout(batch.commit());
+  } catch (err) {
+    console.error("Cloud request save error:", err?.code, err?.message, err);
+    // The rules refuse a second request for a book that was just requested.
+    const taken = wasAvailable && err?.code === "permission-denied" && (await bookWasTaken(book.id));
+    showInlineError("req-id-error", "req-id-error-text", taken ? t("req_err_just_taken") : saveErrorText(err), false);
+    return;
+  }
+  if (wasAvailable) {
     book.status = "Requested";
     renderBooks();
   }
-  // Joining a waitlist doesn't change the book: its history step is saved
-  // with the waitlist request below (same ID, the rules check it).
 
+  // The owner's alert goes through the circle's mail helper (it knows the
+  // owner's address; this page doesn't). The requester's own copy is sent
+  // from here: it only needs their own address.
+  const helper = await callMailHelper("request", { requestId: reqId });
+  const ownerAlerted = Boolean(helper?.ok && helper.sent);
   let directEmailSent = false;
   let emailErrorReason = "";
   const requestTemplateId = EMAILJS_REQUEST_TEMPLATE_ID || EMAILJS_TEMPLATE_ID;
-  if (emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && requestTemplateId && ownerEmail) {
+  if (emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && requestTemplateId && contact.includes("@")) {
     try {
       await emailjs.send(
         EMAILJS_SERVICE_ID,
         requestTemplateId,
         {
-          to_name: book.owner,
-          to_email: ownerEmail,
+          to_name: memberName,
+          to_email: contact,
           email_intro: wasAvailable
-            ? `${memberName} just requested your book "${book.title}" on Book & Chai!`
-            : `${memberName} joined the waitlist for your book "${book.title}" on Book & Chai.`,
+            ? `Your request for "${book.title}" has been sent to ${book.owner}. Here are your handoff details:`
+            : `You're on the waitlist for "${book.title}". We'll email you when it's available again.`,
           ...mailExtras({
-            subject: wasAvailable ? `New request for "${book.title}"` : `Waitlist: ${memberName} is waiting for "${book.title}"`,
-            rows: [["Book", book.title], ["Requested by", `${memberName} · ${contact}`], ["Handoff", handoff], ["Station / City", station]],
+            subject: wasAvailable ? `Your request for "${book.title}"` : `You're on the waitlist for "${book.title}"`,
+            rows: [["Book", book.title], ["Shared by", book.owner], ["Handoff", handoff], ["Station / City", station]],
             footer: wasAvailable
-              ? `Reply to this email to arrange the handoff with ${memberName}. It's also on your My page, where you can mark it as handed over.`
-              : `${memberName} will be emailed when the book is available again. You can see your waitlist on My page.`
+              ? `${book.owner} will email you to arrange the handoff. You can follow it on your My page.`
+              : `First come, first served: when it's back, tap Request now on your My page.`
           }),
           book_title: book.title,
           owner_name: book.owner,
-          owner_email: ownerEmail,
+          owner_email: "",
           requester_name: memberName,
           requester_contact: contact,
           handoff_method: handoff,
           station_or_city: station,
-          reply_to: contact.includes("@") ? contact : CIRCLE_EMAIL
+          reply_to: CIRCLE_EMAIL || contact
         },
         { publicKey: EMAILJS_PUBLIC_KEY }
       );
       directEmailSent = true;
     } catch (err) {
-      console.error("EmailJS direct owner send error:", err);
+      console.error("EmailJS requester confirmation error:", err);
       emailErrorReason = err?.text || err?.message || "EmailJS delivery blocked";
-    }
-
-    if (contact.includes("@") && contact.toLowerCase() !== ownerEmail.toLowerCase()) {
-      try {
-        await emailjs.send(
-          EMAILJS_SERVICE_ID,
-          requestTemplateId,
-          {
-            to_name: memberName,
-            to_email: contact,
-            email_intro: wasAvailable
-              ? `Your request for "${book.title}" has been sent to ${book.owner}. Here are your handoff details:`
-              : `You're on the waitlist for "${book.title}". We'll email you when it's available again.`,
-            ...mailExtras({
-              subject: wasAvailable ? `Your request for "${book.title}"` : `You're on the waitlist for "${book.title}"`,
-              rows: [["Book", book.title], ["Shared by", book.owner], ["Handoff", handoff], ["Station / City", station]],
-              footer: wasAvailable
-                ? `Reply to this email to reach ${book.owner} directly and arrange the handoff.`
-                : `First come, first served: when it's back, tap Request now on your My page.`
-            }),
-            book_title: book.title,
-            owner_name: book.owner,
-            owner_email: ownerEmail,
-            requester_name: memberName,
-            requester_contact: contact,
-            handoff_method: handoff,
-            station_or_city: station,
-            reply_to: ownerEmail
-          },
-          { publicKey: EMAILJS_PUBLIC_KEY }
-        );
-      } catch (err) {
-        console.error("EmailJS requester confirmation error:", err);
-      }
     }
   }
 
-  let formspreeLogged = false;
   if (ENABLE_FORMSPREE_OTHER_FORMS && FORMSPREE_ENDPOINT) {
     try {
-      const res = await fetch(FORMSPREE_ENDPOINT, {
+      await fetch(FORMSPREE_ENDPOINT, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({
@@ -3238,57 +3341,18 @@ async function submitBookRequest(event) {
           bookTitle: book.title,
           bookAuthor: book.author,
           owner: book.owner,
-          ownerEmail,
           requesterMemberId,
           requesterName: memberName,
           requesterContact: contact,
           handoffMethod: handoff,
-          stationOrCity: station
+          stationOrCity: station,
+          ownerAlerted
         })
       });
-      formspreeLogged = res.ok;
     } catch (err) {
       console.error("Formspree request log error:", err);
     }
   }
-
-  let requestLogFailed = false;
-  {
-    try {
-      const reqId = `${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
-      const reqRef = doc(db, "artifacts", appId, "public", "data", "requests", reqId);
-      const batch = writeBatch(db);
-      batch.set(reqRef, {
-        bookId: String(book.id),
-        bookTitle: book.title,
-        tier: book.tier || "lend",
-        owner: book.owner || "",
-        ownerEmail,
-        // Shows the request to the owner on My page (the rules check it).
-        ...(contacts?.ownerMemberId ? { ownerMemberId: contacts.ownerMemberId } : {}),
-        requesterMemberId,
-        requesterName: memberName,
-        requesterContact: contact,
-        handoff,
-        station,
-        type: wasAvailable ? "Request" : "Waitlist",
-        requestEmailSent: directEmailSent,
-        requestEmailError: emailErrorReason,
-        formspreeLogged,
-        createdAt: nowTs,
-        requestedAt: serverTimestamp()
-      });
-      if (!wasAvailable) {
-        addBookEvent(batch, book.id, "waitlisted", reqId);
-        eventCache.delete(String(book.id));
-      }
-      await withTimeout(batch.commit());
-    } catch (err) {
-      console.error("Cloud request log error:", err?.code, err?.message, err);
-      requestLogFailed = true;
-    }
-  }
-
   const reqForm = document.getElementById("req-form");
   const reqSentBox = document.getElementById("req-sent-box");
   const reqSentStatus = document.getElementById("req-sent-status");
@@ -3316,15 +3380,6 @@ async function submitBookRequest(event) {
           ? `✓ 「${book.title}」のリクエストを受け付けました。`
           : `✓ Request submitted for "${book.title}".`;
     }
-  }
-
-  if (requestLogFailed && reqSentStatus) {
-    reqSentStatus.append(" " + t("req_warn_log_failed"));
-    appendContactLink(reqSentStatus, {
-      name: memberName,
-      email: contact.includes("@") ? contact : "",
-      message: fillTemplate(t("contact_prefill_request_log"), { title: book.title, id: requesterMemberId })
-    });
   }
 
   if (reqSentBox) {
@@ -3891,77 +3946,33 @@ function siteUrl() {
   return `${location.origin}${location.pathname}`.replace(/index\.html$/, "");
 }
 
-// The book is back on the shelf: email everyone on its waitlist (first come,
-// first served; they request it from My page). Best effort. The rules let
-// only the book's current owner or holder read its waitlist.
-async function notifyWaitlist(book, member, exclude = []) {
-  const templateId = EMAILJS_REQUEST_TEMPLATE_ID || EMAILJS_TEMPLATE_ID;
-  if (!db || !emailjs || !EMAILJS_PUBLIC_KEY || !EMAILJS_SERVICE_ID || !templateId) return 0;
-  let rows = [];
-  try {
-    const snap = await withTimeout(getDocs(query(dataCol("requests"), where("bookId", "==", String(book.id)), where("type", "==", "Waitlist"))));
-    snap.forEach((d) => rows.push(d.data()));
-  } catch (err) {
-    console.error("Waitlist read error:", err?.code, err?.message, err);
-    return 0;
-  }
-  const latest = new Map();
-  for (const r of rows) {
-    const prev = latest.get(r.requesterMemberId);
-    if (!prev || reqTime(r) > reqTime(prev)) latest.set(r.requesterMemberId, r);
-  }
-  let sent = 0;
-  for (const r of latest.values()) {
-    if (r.requesterMemberId === member.id || exclude.includes(r.requesterMemberId) || r.cancelledAt) continue;
-    if (!String(r.requesterContact || "").includes("@")) continue;
-    try {
-      await emailjs.send(
-        EMAILJS_SERVICE_ID,
-        templateId,
-        {
-          to_name: r.requesterName || t("member_fallback"),
-          to_email: r.requesterContact,
-          email_intro: `Good news: "${book.title}" is available again on Book & Chai. You were on its waitlist.`,
-          ...mailExtras({
-            subject: `"${book.title}" is available again`,
-            rows: [["Book", book.title], ["Shared by", book.owner], ["Your handoff choice", [r.handoff, r.station].filter(Boolean).join(" · ")]],
-            footer: `First come, first served: Log in at ${siteUrl()} and tap "Request now" on My page.`
-          }),
-          book_title: book.title,
-          owner_name: book.owner,
-          owner_email: "",
-          requester_name: r.requesterName || "",
-          requester_contact: r.requesterContact,
-          handoff_method: r.handoff || "",
-          station_or_city: r.station || "",
-          reply_to: CIRCLE_EMAIL || member.email
-        },
-        { publicKey: EMAILJS_PUBLIC_KEY }
-      );
-      sent++;
-    } catch (err) {
-      console.error("Waitlist email error:", err);
-    }
-  }
-  return sent;
+// The book is back on the shelf: the circle's mail helper emails everyone on
+// its waitlist (first come, first served; they request it from My page).
+// Only the helper can see waitlisters' addresses; it checks that this member
+// owns the book and that it really just became Available. Best effort:
+// returns how many were emailed.
+async function notifyWaitlist(book) {
+  const res = await callMailHelper("available", { bookId: String(book.id) });
+  return res?.ok ? Number(res.sent) || 0 : 0;
 }
 
 async function applyStatusChange({ book, action, member, recipientEmail = "", note = "" }) {
   const isCheckInFlag = action === "flag-checkin";
   const isLendBook = book.tier !== "pass-along";
-  // The member's email was already checked against their ID, so the owner
-  // check only needs the Member ID from the private owner record.
-  const contacts = await getBookContacts(book);
-  const isOwner = (contacts?.ownerMemberId || "").trim().toUpperCase() === member.id;
+  // The member's email was already checked against their ID. Only the
+  // owner can read the book's private record, so that read is the owner check.
+  const owns = await ownsBook(book, member);
+  const isOwner = owns === true;
 
   if (!isCheckInFlag && isLendBook && !isOwner) {
-    return { ok: false, error: contacts ? "lend_owner_only" : "connection" };
+    return { ok: false, error: owns === false ? "lend_owner_only" : "connection" };
   }
 
   // Work out the new values without touching the shelf until they're saved.
   // Borrower emails are recorded only in the admin-only confirmation.
   const updated = { status: book.status, owner: book.owner };
-  if (action !== "mark-borrowed") recipientEmail = "";
+  // Only the owner records the borrower's email (organizer-only record).
+  if (action !== "mark-borrowed" || !isOwner) recipientEmail = "";
   // Pass Along handover: whoever marks the book Available again becomes its holder.
   let handover = false;
   let eventType = "";
@@ -3981,7 +3992,6 @@ async function applyStatusChange({ book, action, member, recipientEmail = "", no
   if (!isCheckInFlag && updated.status === book.status) {
     return { ok: false, error: "same_status" };
   }
-  const ownerAfter = handover ? member.id : contacts?.ownerMemberId || "";
   let waitlistNotified = 0;
 
   const nowTs = Date.now();
@@ -4006,8 +4016,6 @@ async function applyStatusChange({ book, action, member, recipientEmail = "", no
     recipientEmail,
     confirmedAt: nowTs
   };
-  // Lets the book's owner see it on My page (the rules check it).
-  if (ownerAfter) confirmation.ownerMemberId = ownerAfter;
   const confRef = doc(db, "artifacts", appId, "public", "data", "confirmations", confId);
 
   if (isCheckInFlag) {
@@ -4015,6 +4023,12 @@ async function applyStatusChange({ book, action, member, recipientEmail = "", no
     try {
       const batch = writeBatch(db);
       batch.set(confRef, confirmation);
+      // What the owner sees on My page: the note, not who sent it.
+      batch.set(doc(db, "artifacts", appId, "public", "data", "checkin_notes", confId), {
+        bookId: String(book.id),
+        note,
+        at: serverTimestamp()
+      });
       addBookEvent(batch, book.id, "checkin", confId);
       await withTimeout(batch.commit());
     } catch (err) {
@@ -4039,8 +4053,6 @@ async function applyStatusChange({ book, action, member, recipientEmail = "", no
       return failed(err, "Cloud status sync error:");
     }
     const becameAvailable = updated.status === "Available" && book.status !== "Available";
-    // The Lend borrower who just returned it isn't waiting for it.
-    const returnedBy = isLendBook && book.status === "Borrowed" ? latestRequestFor(book.id)?.requesterMemberId : "";
     Object.assign(book, updated);
     renderBooks();
     renderMyPage();
@@ -4051,7 +4063,7 @@ async function applyStatusChange({ book, action, member, recipientEmail = "", no
       console.error("Cloud confirmation log error:", err?.code, err?.message, err);
     }
     if (becameAvailable) {
-      waitlistNotified = await notifyWaitlist(book, member, [returnedBy].filter(Boolean));
+      waitlistNotified = await notifyWaitlist(book);
     }
   }
 

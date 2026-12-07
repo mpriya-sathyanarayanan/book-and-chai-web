@@ -35,8 +35,12 @@ describe("Report status", () => {
     expect(writesTo("books")).toHaveLength(0);
     expect(writesTo("confirmations")[0].data).toMatchObject({
       actionType: "checkin_flag", followUpRequired: true, followUpNote: "I think it was lent out last week.",
-      memberId: VARUN.id, verifiedByEmail: VARUN.email, ownerMemberId: PRIYA.id
+      memberId: VARUN.id, verifiedByEmail: VARUN.email
     });
+    // The organizer's record names nobody else; the owner gets the note alone.
+    expect(JSON.stringify(writesTo("confirmations")[0].data)).not.toContain(PRIYA.id);
+    expect(writesTo("checkin_notes")[0].data).toEqual({ bookId: "lend-1", note: "I think it was lent out last week.", at: { __serverTimestamp: true } });
+    expect(JSON.stringify(writesTo("checkin_notes")[0].data)).not.toContain(VARUN.id);
     // The check-in shows on the book's progress, under the same id as the report.
     const confId = writesTo("confirmations")[0].path.split("/").pop();
     expect(writesTo("events")[0]).toMatchObject({ path: expect.stringContaining(`/books/lend-1/events/${confId}`), data: { type: "checkin" } });

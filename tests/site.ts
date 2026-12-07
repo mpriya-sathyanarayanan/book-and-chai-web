@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { emailKey } from "../src/emailKey";
-import { fake, pathOf, resetFake, collectionOf } from "./fakes";
+import { fake, pathOf, putDoc, resetFake, collectionOf } from "./fakes";
 
 const html = readFileSync(resolve(__dirname, "../index.html"), "utf8");
 const body = html.slice(html.indexOf("<body"), html.lastIndexOf("</body>") + 7).replace(/<script[\s\S]*?<\/script>/g, "");
@@ -86,3 +86,25 @@ export const savedWrites = () => fake.writes.filter((w) => collectionOf(w.path) 
 export const text = (id: string) => document.getElementById(id)?.textContent?.trim() || "";
 export const isHidden = (id: string) => document.getElementById(id)?.classList.contains("hidden") ?? true;
 export { fake };
+
+/**
+ * Save a request the way the request form does: the full record (requester
+ * only), the owner's view (name and handoff) and, for a Request, the
+ * requester's email record. Owner fields in older test data are dropped.
+ */
+export function putRequest(id: string, data: Record<string, unknown>) {
+  const { ownerEmail, ownerMemberId, ...full } = data;
+  void ownerEmail;
+  void ownerMemberId;
+  putDoc(pathOf("requests", id), full);
+  const view: Record<string, unknown> = {
+    bookId: full.bookId, bookTitle: full.bookTitle, type: full.type, requesterName: full.requesterName,
+    handoff: full.handoff || "", station: full.station || "", createdAt: full.createdAt
+  };
+  if (full.requestedAt) view.requestedAt = full.requestedAt;
+  if (full.cancelledAt) view.cancelledAt = full.cancelledAt;
+  putDoc(pathOf("owner_requests", id), view);
+  if (full.type === "Request") {
+    putDoc(pathOf("request_contacts", id), { bookId: full.bookId, requesterContact: full.requesterContact, requestedAt: full.requestedAt || full.createdAt });
+  }
+}

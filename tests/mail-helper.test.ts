@@ -1,0 +1,227 @@
+// The circle's mail helper (mail-helper/Code.js, a Google Apps Script). It
+// runs here in a sandbox with stand-ins for Apps Script's UrlFetchApp,
+// MailApp and friends, and an in-memory Firestore behind the REST URLs.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import vm from "node:vm";
+import { beforeEach, describe, expect, it } from "vitest";
+
+const code = readFileSync(resolve(__dirname, "../mail-helper/Code.js"), "utf8");
+const FS = "https://firestore.googleapis.com/v1/projects/book-and-chai/databases/(default)/documents";
+const DATA = "artifacts/book-and-chai-japan/public/data";
+const PRIYA = { id: "BC-PRIY-001", email: "priya@example.com" };
+const VARUN = { id: "BC-VARU-002", email: "varun@example.com" };
+const AIKO = { id: "BC-AIKO-003", email: "aiko@example.com" };
+
+type Doc = Record<string, unknown>;
+let store: Map<string, Doc>;
+let sent: Record<string, string>[];
+let calls: { url: string; auth: string }[];
+
+const iso = (msAgo = 0) => new Date(Date.now() - msAgo).toISOString();
+const ts = (msAgo = 0) => ({ __ts: iso(msAgo) });
+
+function toValue(v: unknown): unknown {
+  if (v && typeof v === "object" && "__ts" in (v as Doc)) return { timestampValue: (v as { __ts: string }).__ts };
+  if (typeof v === "string") return { stringValue: v };
+  if (typeof v === "number") return { integerValue: String(v) };
+  if (typeof v === "boolean") return { booleanValue: v };
+  return { nullValue: null };
+}
+const toDoc = (path: string, d: Doc) => ({
+  name: `${FS}/${path}`,
+  fields: Object.fromEntries(Object.entries(d).map(([k, v]) => [k, toValue(v)]))
+});
+const put = (path: string, d: Doc) => store.set(`${DATA}/${path}`, d);
+// A Firebase ID token: only the payload matters here (Firestore checks the rest).
+const token = (uid: string, aud = "book-and-chai") =>
+  `x.${Buffer.from(JSON.stringify({ aud, user_id: uid })).toString("base64url")}.sig`;
+
+function response(code: number, body: unknown) {
+  return { getResponseCode: () => code, getContentText: () => JSON.stringify(body) };
+}
+
+const UrlFetchApp = {
+  fetch(url: string, opts: { method?: string; headers?: Record<string, string>; payload?: string }) {
+    const auth = opts.headers?.Authorization || "";
+    calls.push({ url, auth });
+    const admin = auth === "Bearer admin-oauth";
+    const rest = url.slice(FS.length + 1);
+    if (!admin) {
+      // A member's own token may only read their own session (like the rules).
+      const m = rest.match(/member_sessions\/([^/?]+)$/);
+      const uid = auth.startsWith("Bearer x.") ? JSON.parse(Buffer.from(auth.split(".")[1], "base64url").toString()).user_id : "";
+      if (!m || m[1] !== uid) return response(403, { error: "denied" });
+    }
+    if (rest.endsWith(":runQuery")) {
+      const q = JSON.parse(opts.payload!).structuredQuery;
+      const col = `${DATA}/${q.from[0].collectionId}/`;
+      const f = q.where.fieldFilter;
+      const rows = [...store.entries()]
+        .filter(([p, d]) => p.startsWith(col) && !p.slice(col.length).includes("/") && d[f.field.fieldPath] === f.value.stringValue)
+        .map(([p, d]) => ({ document: toDoc(p, d) }));
+      return response(200, rows.length ? rows : [{ readTime: iso() }]);
+    }
+    if (opts.method === "post") {
+      const [colPath, qs] = rest.split("?");
+      const id = decodeURIComponent(qs.replace("documentId=", ""));
+      if (store.has(`${colPath}/${id}`)) return response(409, { error: "ALREADY_EXISTS" });
+      store.set(`${colPath}/${id}`, { sentAt: iso() });
+      return response(200, {});
+    }
+    const d = store.get(rest);
+    return d ? response(200, toDoc(rest, d)) : response(404, {});
+  }
+};
+
+function run(body: Doc) {
+  const ctx = vm.createContext({
+    UrlFetchApp,
+    MailApp: { sendEmail: (m: Record<string, string>) => sent.push(m), getRemainingDailyQuota: () => 100 },
+    ScriptApp: { getOAuthToken: () => "admin-oauth" },
+    Utilities: {
+      base64DecodeWebSafe: (s: string) => [...Buffer.from(s.replace(/=+$/, ""), "base64url")],
+      newBlob: (bytes: number[]) => ({ getDataAsString: () => Buffer.from(bytes).toString("utf8") }),
+      formatDate: (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "")
+    },
+    ContentService: {
+      MimeType: { JSON: "json" },
+      createTextOutput: (s: string) => ({ setMimeType: () => JSON.parse(s) })
+    },
+    console
+  });
+  vm.runInContext(code, ctx);
+  return (ctx.doPost as (e: unknown) => Doc)({ postData: { contents: JSON.stringify(body) } });
+}
+
+const login = (uid: string, m: { id: string; email: string }, msAgo = 0) =>
+  put(`member_sessions/${uid}`, { memberId: m.id, email: m.email, verifiedAt: ts(msAgo) });
+
+beforeEach(() => {
+  store = new Map();
+  sent = [];
+  calls = [];
+  put("books/lend-1", { id: "lend-1", title: "The Psychology of Money", owner: "Priya", status: "Requested", lastEvent: "requested", lastEventAt: ts() });
+  put("book_contacts/lend-1", { ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email });
+  put("requests/r1", { bookId: "lend-1", bookTitle: "The Psychology of Money", type: "Request", requesterMemberId: VARUN.id, requesterName: "Varun", requesterContact: VARUN.email, handoff: "Station", station: "Shibuya", requestedAt: ts(), createdAt: Date.now() });
+  login("u-varun", VARUN);
+  login("u-priya", PRIYA);
+});
+
+describe("mail helper: request alerts", () => {
+  it("emails the owner about a member's new request, with Reply going to the requester", () => {
+    expect(run({ action: "request", idToken: token("u-varun"), requestId: "r1" })).toEqual({ ok: true, sent: 1 });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ to: PRIYA.email, replyTo: VARUN.email, subject: 'Book & Chai: New request for "The Psychology of Money"', name: "Book & Chai" });
+    expect(sent[0].htmlBody).toContain("Varun just requested your book");
+    expect(sent[0].htmlBody).not.toContain(VARUN.id);
+    // Database reads are made as the circle Gmail; the session read with the member's token.
+    expect(calls[0]).toMatchObject({ url: expect.stringContaining("member_sessions/u-varun"), auth: `Bearer ${token("u-varun")}` });
+  });
+
+  it("sends each alert once", () => {
+    run({ action: "request", idToken: token("u-varun"), requestId: "r1" });
+    expect(run({ action: "request", idToken: token("u-varun"), requestId: "r1" })).toMatchObject({ ok: true, sent: 0 });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("refuses someone else's request, an old one, or no login", () => {
+    expect(run({ action: "request", idToken: token("u-priya"), requestId: "r1" })).toMatchObject({ ok: false });
+    expect(run({ action: "request", idToken: token("u-nobody"), requestId: "r1" })).toMatchObject({ ok: false, error: "not_logged_in" });
+    expect(run({ action: "request", idToken: token("u-varun", "other-project"), requestId: "r1" })).toMatchObject({ ok: false, error: "not_logged_in" });
+    expect(run({ action: "request", requestId: "r1" })).toMatchObject({ ok: false, error: "not_logged_in" });
+    put("requests/r1", { ...store.get(`${DATA}/requests/r1`), requestedAt: ts(60 * 60000) });
+    expect(run({ action: "request", idToken: token("u-varun"), requestId: "r1" })).toMatchObject({ ok: false, error: "too_late" });
+    expect(sent).toHaveLength(0);
+  });
+
+  it("refuses an expired login", () => {
+    login("u-old", VARUN, 31 * 86400000);
+    expect(run({ action: "request", idToken: token("u-old"), requestId: "r1" })).toMatchObject({ ok: false, error: "not_logged_in" });
+  });
+
+  it("waitlist alerts don't share the waitlister's address, and come at most once a day per member and book", () => {
+    login("u-aiko", AIKO);
+    put("requests/w1", { bookId: "lend-1", type: "Waitlist", requesterMemberId: AIKO.id, requesterName: "Aiko", requesterContact: AIKO.email, requestedAt: ts() });
+    put("requests/w2", { bookId: "lend-1", type: "Waitlist", requesterMemberId: AIKO.id, requesterName: "Aiko", requesterContact: AIKO.email, requestedAt: ts() });
+    expect(run({ action: "request", idToken: token("u-aiko"), requestId: "w1" })).toEqual({ ok: true, sent: 1 });
+    expect(run({ action: "request", idToken: token("u-aiko"), requestId: "w2" })).toMatchObject({ sent: 0 });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toBe(PRIYA.email);
+    expect(sent[0].replyTo).toBeUndefined();
+    expect(JSON.stringify(sent[0])).not.toContain(AIKO.email);
+  });
+
+  it("escapes what members typed", () => {
+    put("requests/r1", { ...store.get(`${DATA}/requests/r1`), requesterName: "<b>Varun</b>" });
+    run({ action: "request", idToken: token("u-varun"), requestId: "r1" });
+    expect(sent[0].htmlBody).toContain("&lt;b&gt;Varun&lt;/b&gt;");
+  });
+});
+
+describe("mail helper: available again", () => {
+  beforeEach(() => {
+    put("books/lend-1", { id: "lend-1", title: "The Psychology of Money", owner: "Priya", status: "Available", lastEvent: "available", lastEventAt: ts() });
+    put("requests/w1", { bookId: "lend-1", type: "Waitlist", requesterMemberId: AIKO.id, requesterName: "Aiko", requesterContact: AIKO.email, handoff: "Mail", requestedAt: ts(5000) });
+    put("requests/w2", { bookId: "lend-1", type: "Waitlist", requesterMemberId: "BC-KENJ-004", requesterName: "Kenji", requesterContact: "kenji@example.com", requestedAt: ts(4000) });
+    // Varun waited, then borrowed it (his later Request takes him off the list).
+    put("requests/w0", { bookId: "lend-1", type: "Waitlist", requesterMemberId: VARUN.id, requesterContact: VARUN.email, requestedAt: ts(90000) });
+    put("requests/r1", { ...store.get(`${DATA}/requests/r1`), requestedAt: ts(60000) });
+  });
+
+  it("emails everyone still waiting, once", () => {
+    expect(run({ action: "available", idToken: token("u-priya"), bookId: "lend-1" })).toEqual({ ok: true, sent: 2 });
+    expect(sent.map((m) => m.to).sort()).toEqual([AIKO.email, "kenji@example.com"]);
+    expect(sent[0].subject).toBe('Book & Chai: "The Psychology of Money" is available again');
+    expect(sent[0].htmlBody).toContain("Request now");
+    for (const m of sent) expect(JSON.stringify(m)).not.toMatch(/BC-[A-Z]{4}-\d{3}/);
+    expect(run({ action: "available", idToken: token("u-priya"), bookId: "lend-1" })).toMatchObject({ sent: 0 });
+    expect(sent).toHaveLength(2);
+  });
+
+  it("only for the book's owner, and only right after it became Available", () => {
+    expect(run({ action: "available", idToken: token("u-varun"), bookId: "lend-1" })).toMatchObject({ ok: false, error: "not_owner" });
+    put("books/lend-1", { ...store.get(`${DATA}/books/lend-1`), lastEventAt: ts(60 * 60000) });
+    expect(run({ action: "available", idToken: token("u-priya"), bookId: "lend-1" })).toMatchObject({ ok: false });
+    put("books/lend-1", { ...store.get(`${DATA}/books/lend-1`), status: "Borrowed", lastEvent: "borrowed", lastEventAt: ts() });
+    expect(run({ action: "available", idToken: token("u-priya"), bookId: "lend-1" })).toMatchObject({ ok: false });
+    expect(sent).toHaveLength(0);
+  });
+
+  it("skips members who left the waitlist", () => {
+    put("requests/w1", { ...store.get(`${DATA}/requests/w1`), cancelledAt: ts(1000) });
+    expect(run({ action: "available", idToken: token("u-priya"), bookId: "lend-1" })).toEqual({ ok: true, sent: 1 });
+    expect(sent.map((m) => m.to)).toEqual(["kenji@example.com"]);
+  });
+
+  it("refuses unknown actions", () => {
+    expect(run({ action: "anything", idToken: token("u-priya"), to: "x@y.z" })).toMatchObject({ ok: false, error: "unknown_action" });
+  });
+});
+
+describe("mail helper: a requester cancelled", () => {
+  beforeEach(() => {
+    const at = ts();
+    put("books/lend-1", { id: "lend-1", title: "The Psychology of Money", owner: "Priya", status: "Available", lastEvent: "available", lastEventAt: at });
+    put("requests/r1", { ...store.get(`${DATA}/requests/r1`), cancelledAt: at });
+    put("request_cancels/lend-1", { bookId: "lend-1", reqId: "r1", requesterName: "Varun", cancelledAt: at });
+    put("requests/w1", { bookId: "lend-1", type: "Waitlist", requesterMemberId: AIKO.id, requesterName: "Aiko", requesterContact: AIKO.email, requestedAt: ts(500) });
+  });
+
+  it("emails the owner and the waitlist, once", () => {
+    expect(run({ action: "cancelled", idToken: token("u-varun"), bookId: "lend-1" })).toEqual({ ok: true, sent: 2 });
+    expect(sent.map((m) => m.to)).toEqual([PRIYA.email, AIKO.email]);
+    expect(sent[0].subject).toBe('Book & Chai: Request cancelled: "The Psychology of Money"');
+    expect(sent[0].htmlBody).toContain("Varun cancelled their request");
+    expect(sent[0].replyTo).toBeUndefined();
+    expect(run({ action: "cancelled", idToken: token("u-varun"), bookId: "lend-1" })).toMatchObject({ sent: 0 });
+    expect(sent).toHaveLength(2);
+  });
+
+  it("only for the member who cancelled, right when they did", () => {
+    expect(run({ action: "cancelled", idToken: token("u-priya"), bookId: "lend-1" })).toMatchObject({ ok: false });
+    put("books/lend-1", { ...store.get(`${DATA}/books/lend-1`), lastEventAt: ts(-0) , lastEvent: "borrowed", status: "Borrowed" });
+    expect(run({ action: "cancelled", idToken: token("u-varun"), bookId: "lend-1" })).toMatchObject({ ok: false });
+    expect(sent).toHaveLength(0);
+  });
+});

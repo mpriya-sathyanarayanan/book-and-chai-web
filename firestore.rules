@@ -78,6 +78,12 @@ service cloud.firestore {
     function requestPath(reqId) {
       return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/requests/$(reqId);
     }
+    function ownerRequestPath(reqId) {
+      return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/owner_requests/$(reqId);
+    }
+    function requestContactPath(reqId) {
+      return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/request_contacts/$(reqId);
+    }
     function confirmationPath(confId) {
       return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/confirmations/$(confId);
     }
@@ -265,12 +271,11 @@ service cloud.firestore {
 
     // ---------- book contacts (private) ----------
     // The owner's (or Pass Along holder's) email and Member ID for each book.
-    // Anonymous visitors can't read it. A verified member can read one book's
-    // record at a time, so the site can email the owner about a request.
+    // Only that owner (and the organizer) can read it: other members never
+    // see an owner's email or Member ID. The rules still use it (get() in
+    // rules isn't limited by these read rules) to know who owns a book.
     match /artifacts/book-and-chai-japan/public/data/book_contacts/{bookId} {
-      allow get: if isAdmin() || hasSession();
-      // My page: a member can list the books they own or hold.
-      allow list: if isAdmin()
+      allow get, list: if isAdmin()
         || (hasSession() && resource.data.ownerMemberId == sessionMember());
 
       // Only in the same batch that lists the book, and only naming yourself.
@@ -350,29 +355,45 @@ service cloud.firestore {
     }
 
     // ---------- requests ----------
-    // ownerMemberId (the book's owner when it was requested) must match the
-    // private book record; it lets the owner see requests for their books on
-    // My page. The requester can see their own requests.
+    // Three records per request, written together in one batch, so nobody
+    // sees more than they need:
+    //   requests/{id}         the full record (Member ID, email): only the
+    //                         requester and the organizer can read it.
+    //   owner_requests/{id}   what the book's owner sees on My page: name,
+    //                         handoff and station, never an email or ID.
+    //   request_contacts/{id} the requester's email, for a Request (not a
+    //                         waitlist): the owner can read it only while
+    //                         that request is the book's live one, to email
+    //                         the requester about the handoff.
+    // Owner emails and Member IDs are never copied onto a request.
+    function isText(d, k, max) {
+      return !(k in d) || str(d[k], max);
+    }
     match /artifacts/book-and-chai-japan/public/data/requests/{reqId} {
-      allow create: if isSignedIn()
+      allow create: if hasSession()
         && request.resource.data.keys().hasOnly([
-             'bookId', 'bookTitle', 'tier', 'owner', 'ownerEmail', 'ownerMemberId', 'requesterMemberId',
-             'requesterName', 'requesterContact', 'handoff', 'station', 'type',
-             'requestEmailSent', 'requestEmailError', 'formspreeLogged', 'createdAt', 'requestedAt'])
-        // requestedAt (when present) is the server's clock, so My page can
-        // compare a request with the book's server-stamped changes.
-        && (!('requestedAt' in request.resource.data) || request.resource.data.requestedAt == request.time)
-        && isMember(request.resource.data.requesterMemberId)
-        && emailMatches(request.resource.data.requesterMemberId, request.resource.data.requesterContact)
-        && (!('ownerMemberId' in request.resource.data)
-            || request.resource.data.ownerMemberId == bookOwnerId(request.resource.data.bookId));
+             'bookId', 'bookTitle', 'tier', 'owner', 'requesterMemberId', 'requesterName',
+             'requesterContact', 'handoff', 'station', 'type', 'createdAt', 'requestedAt'])
+        && request.resource.data.requesterMemberId == sessionMember()
+        && request.resource.data.requesterContact == sessionEmail()
+        && request.resource.data.requestedAt == request.time
+        && request.resource.data.type in ['Request', 'Waitlist']
+        && request.resource.data.bookId is string
+        && exists(bookPath(request.resource.data.bookId))
+        && isText(request.resource.data, 'requesterName', 100)
+        && isText(request.resource.data, 'handoff', 100)
+        && isText(request.resource.data, 'station', 200)
+        && isText(request.resource.data, 'bookTitle', 200)
+        && isText(request.resource.data, 'owner', 100)
+        && existsAfter(ownerRequestPath(reqId))
+        // A Request moves the book to Requested in the same batch and
+        // leaves its email for the owner; a waitlist entry doesn't.
+        && (request.resource.data.type == 'Waitlist'
+            || (getAfter(bookPath(request.resource.data.bookId)).data.status == 'Requested'
+                && getAfter(bookPath(request.resource.data.bookId)).data.lastEventAt == request.time
+                && existsAfter(requestContactPath(reqId))));
       allow read: if isAdmin() || (hasSession()
-        && (resource.data.ownerMemberId == sessionMember()
-            || resource.data.requesterMemberId == sessionMember()
-            // A book's current owner or Pass Along holder may read its
-            // waitlist, to tell those members it is available again.
-            || (resource.data.type == 'Waitlist'
-                && bookOwnerId(resource.data.bookId) == sessionMember())));
+        && resource.data.requesterMemberId == sessionMember());
       // My requests: the member who asked can cancel (cancelledAt, once).
       // A waitlist entry any time. A Request that is still the book's live
       // one only in the same batch that puts the book back to Available
@@ -416,21 +437,71 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    match /artifacts/book-and-chai-japan/public/data/owner_requests/{reqId} {
+      // Must copy the new full record (same ID, same batch) field by field.
+      // The organizer's admin page also creates them for older requests.
+      allow create: if isAdmin() || hasSession()
+        && request.resource.data.keys().hasOnly([
+             'bookId', 'bookTitle', 'type', 'requesterName', 'handoff', 'station', 'createdAt', 'requestedAt'])
+        && !exists(requestPath(reqId))
+        && getAfter(requestPath(reqId)).data.requesterMemberId == sessionMember()
+        && request.resource.data.bookId == getAfter(requestPath(reqId)).data.bookId
+        && request.resource.data.type == getAfter(requestPath(reqId)).data.type
+        && request.resource.data.requestedAt == request.time
+        && str(request.resource.data.bookTitle, 200)
+        && str(request.resource.data.requesterName, 100)
+        && isText(request.resource.data, 'handoff', 100)
+        && isText(request.resource.data, 'station', 200);
+      // The book's current owner or Pass Along holder (My page lists these
+      // one book at a time).
+      allow read: if isAdmin() || (hasSession()
+        && bookOwnerId(resource.data.bookId) == sessionMember());
+      // A cancel (My requests) marks the owner's view too, in the same batch
+      // as the full request, so the owner's list drops it.
+      allow update: if isAdmin() || (hasSession()
+        && get(requestPath(reqId)).data.requesterMemberId == sessionMember()
+        && !('cancelledAt' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cancelledAt'])
+        && request.resource.data.cancelledAt == request.time
+        && getAfter(requestPath(reqId)).data.cancelledAt == request.time);
+      allow delete: if isAdmin();
+    }
+
+    match /artifacts/book-and-chai-japan/public/data/request_contacts/{reqId} {
+      allow create: if isAdmin() || hasSession()
+        && request.resource.data.keys().hasOnly(['bookId', 'requesterContact', 'requestedAt'])
+        && !exists(requestPath(reqId))
+        && getAfter(requestPath(reqId)).data.requesterMemberId == sessionMember()
+        && getAfter(requestPath(reqId)).data.type == 'Request'
+        && request.resource.data.bookId == getAfter(requestPath(reqId)).data.bookId
+        && request.resource.data.requesterContact == sessionEmail()
+        && request.resource.data.requestedAt == request.time;
+      // Only the owner, only one at a time, and only while this is the
+      // book's live request (the book is Requested and its last change is
+      // this request).
+      allow get: if isAdmin() || (hasSession()
+        && bookOwnerId(resource.data.bookId) == sessionMember()
+        && get(bookPath(resource.data.bookId)).data.status == 'Requested'
+        && get(bookPath(resource.data.bookId)).data.lastEventAt == resource.data.requestedAt);
+      allow list, update, delete: if isAdmin();
+    }
+
     // ---------- status confirmations ----------
+    // Who confirmed (Member ID, email) and the borrower's email: organizer
+    // only. Owners learn about a check-in from the book's public history.
     match /artifacts/book-and-chai-japan/public/data/confirmations/{confId} {
-      allow create: if isSignedIn()
+      allow create: if hasSession()
         && request.resource.data.keys().hasOnly([
              'bookId', 'bookTitle', 'tier', 'actionType', 'followUpRequired', 'followUpNote',
-             'newStatus', 'verifiedByEmail', 'memberId', 'ownerMemberId', 'recipientEmail', 'confirmedAt'])
-        && isMember(request.resource.data.memberId)
-        && emailMatches(request.resource.data.memberId, request.resource.data.verifiedByEmail)
-        && (!('ownerMemberId' in request.resource.data)
-            || request.resource.data.ownerMemberId == bookOwnerId(request.resource.data.bookId));
-      // The book's owner (on My page) and the member who sent it can read it.
-      allow read: if isAdmin() || (hasSession()
-        && (resource.data.ownerMemberId == sessionMember()
-            || resource.data.memberId == sessionMember()));
-      allow update, delete: if isAdmin();
+             'newStatus', 'verifiedByEmail', 'memberId', 'recipientEmail', 'confirmedAt'])
+        && request.resource.data.memberId == sessionMember()
+        && request.resource.data.verifiedByEmail == sessionEmail()
+        && request.resource.data.bookId is string
+        // A borrower email is only recorded by the book's owner.
+        && (!('recipientEmail' in request.resource.data)
+            || request.resource.data.recipientEmail == ''
+            || bookOwnerId(request.resource.data.bookId) == sessionMember());
+      allow read, update, delete: if isAdmin();
     }
 
     // ---------- favourites ----------
@@ -447,6 +518,24 @@ service cloud.firestore {
         && exists(bookPath(request.resource.data.bookId))
         && request.resource.data.createdAt == request.time;
       allow delete: if isAdmin() || (hasSession() && resource.data.memberId == sessionMember());
+    }
+
+    // ---------- status reports, as the owner sees them ----------
+    // One per Report status (same ID as its confirmation, same batch): the
+    // book and the reporter's note, never who sent it. The book's current
+    // owner reads them on My page, one book at a time.
+    match /artifacts/book-and-chai-japan/public/data/checkin_notes/{confId} {
+      allow create: if isAdmin() || (hasSession()
+        && request.resource.data.keys().hasOnly(['bookId', 'note', 'at'])
+        && request.resource.data.at == request.time
+        && str(request.resource.data.note, 500)
+        && !exists(confirmationPath(confId))
+        && getAfter(confirmationPath(confId)).data.memberId == sessionMember()
+        && getAfter(confirmationPath(confId)).data.actionType == 'checkin_flag'
+        && getAfter(confirmationPath(confId)).data.bookId == request.resource.data.bookId);
+      allow read: if isAdmin() || (hasSession()
+        && bookOwnerId(resource.data.bookId) == sessionMember());
+      allow update, delete: if isAdmin();
     }
 
     // ---------- deletion audit log ----------
