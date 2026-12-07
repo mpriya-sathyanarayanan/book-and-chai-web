@@ -637,10 +637,10 @@
 
       <form id="confirm-form" onsubmit="submitConfirmStatus(event)" class="mt-4 space-y-3.5">
         <input type="hidden" id="confirm-book-id" />
-        <p data-i18n="conf_intro" class="text-xs text-ink leading-relaxed">Does this book's status look wrong? Let the owner and the organizer know, and they'll check it.</p>
+        <p data-i18n="conf_intro" class="text-xs text-ink leading-relaxed">Write to the owner and the organizer about this book's status. You can follow your message on My page → Requests.</p>
         <div>
-          <label for="confirm-note" data-i18n="conf_note_label" class="block text-xs font-medium text-ink mb-1">What looks wrong? (optional)</label>
-          <textarea id="confirm-note" rows="3" maxlength="500" data-i18n-placeholder="conf_note_ph" placeholder="For example: it says Available, but I think Aiko lent it out last week." class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink"></textarea>
+          <label for="confirm-note" data-i18n="conf_note_label" class="block text-xs font-medium text-ink mb-1">Your message</label>
+          <textarea id="confirm-note" rows="4" maxlength="500" required data-i18n-placeholder="conf_note_ph" placeholder="For example: it says Available, but I think Aiko lent it out last week." class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink"></textarea>
         </div>
 
         <div id="confirm-error" class="hidden text-[11px] text-terracotta leading-relaxed" role="alert">
@@ -693,7 +693,7 @@
   <!-- MY PAGE                                    -->
   <!-- ========================================== -->
   <div id="my-page-modal" class="fixed inset-0 z-50 hidden items-start justify-center bg-black/45 p-4 overflow-y-auto">
-    <div class="bg-cream rounded-sm max-w-2xl w-full p-6 sm:p-7 border border-hairline shadow-xl relative my-8">
+    <div class="my-page-box bg-cream rounded-sm w-full p-6 sm:p-7 border border-hairline shadow-xl relative my-8">
       <button onclick="closeModal('my-page-modal')" class="absolute top-4 right-4 text-sepia hover:text-ink text-sm cursor-pointer" aria-label="Close">✕</button>
       <p data-i18n="my_eyebrow" class="text-[11px] uppercase tracking-widest text-terracotta">My page</p>
       <h3 id="my-name" class="font-editorial text-2xl text-ink mt-1"></h3>
@@ -707,7 +707,7 @@
         <button type="button" role="tab" data-my-tab="requests" class="cursor-pointer"><span data-i18n="my_tab_requests">Requests</span> <span id="my-req-count" class="my-tab-count hidden">0</span></button>
         <button type="button" role="tab" data-my-tab="favorites" class="cursor-pointer"><svg viewBox="0 0 24 24" fill="currentColor" class="w-3.5 h-3.5 text-[#E0A526]" aria-hidden="true"><path d="M12 2.8l2.85 5.78 6.38.93-4.62 4.5 1.09 6.35L12 17.36l-5.7 3 1.09-6.35-4.62-4.5 6.38-.93z"/></svg><span data-i18n="my_tab_favorites">Favourites</span> <span id="my-fav-count" class="my-tab-count hidden">0</span></button>
       </div>
-      <div id="my-panel" class="mt-4" role="tabpanel"></div>
+      <div id="my-panel" class="mt-4" role="tabpanel" tabindex="-1"></div>
     </div>
   </div>
 

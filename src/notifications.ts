@@ -1,6 +1,7 @@
 // @ts-nocheck  -- migrated from the single-file site; remove this line and add types gradually
 // Notifications shown on My page (the emails still go out separately).
 
+import { lastMessageNotFrom, reportMs } from "./reportThread";
 import { NOTIF_SEEN_KEY, currentMember, memberData } from "./member";
 import { contactedAtFor, latestRequestFor, myBooks, myBorrowing } from "./mypage";
 import { bookById } from "./shelf";
@@ -40,7 +41,15 @@ export function myNotifications() {
   for (const c of memberData.checkins) {
     const book = bookById(c.bookId);
     if (!book || !memberData.bookIds.has(String(c.bookId))) continue;
-    items.push({ kind: "checkin", at: toMillis(c.at), bookId: String(c.bookId), title: book.title, book, note: c.note || "" });
+    // Its conversation, if any: newer when the member writes again.
+    const report = memberData.ownerReports.get(String(c.id)) || null;
+    const lastFromMember = report ? lastMessageNotFrom(report, "owner") : null;
+    const at = Math.max(toMillis(c.at), lastFromMember?.from === "member" ? lastFromMember.at : 0);
+    items.push({ kind: "checkin", at, bookId: String(c.bookId), title: book.title, book, note: c.note || "", report });
+    // The organizer fixed it and closed it: tell me.
+    if (report?.state === "resolved" && report.resolvedBy === "admin") {
+      items.push({ kind: report.fixedStatus ? "report_fixed" : "report_closed", at: reportMs(report.resolvedAt) ?? Date.now(), bookId: String(c.bookId), title: book.title, book, report });
+    }
   }
   // After I emailed the requester: "Did you hand it over?" until the book moves on.
   for (const book of myBooks()) {
@@ -48,6 +57,15 @@ export function myNotifications() {
     const req = latestRequestFor(book.id);
     const contactedAt = req ? contactedAtFor(book.id, req) : null;
     if (contactedAt) items.push({ kind: "handover_check", at: contactedAt, bookId: String(book.id), title: book.title, book, request: req, followUp: true });
+  }
+  // My status messages: a reply from the owner or the organizer, and closing.
+  for (const rep of memberData.reportThreads.values()) {
+    const reply = lastMessageNotFrom(rep, "member");
+    const title = rep.bookTitle || bookById(rep.bookId)?.title || "";
+    if (reply) items.push({ kind: "report_reply", at: reply.at, bookId: String(rep.bookId), title, book: bookById(rep.bookId), report: rep, who: reply.from });
+    if (rep.state === "resolved" && rep.resolvedBy !== "member") {
+      items.push({ kind: rep.fixedStatus ? "report_fixed_mine" : "report_resolved", at: reportMs(rep.resolvedAt) ?? Date.now(), bookId: String(rep.bookId), title, book: bookById(rep.bookId), report: rep, who: rep.resolvedBy });
+    }
   }
   // Books I asked for: my request (my own action, never "new"), and what
   // happened to the book after it (handed over / available again).

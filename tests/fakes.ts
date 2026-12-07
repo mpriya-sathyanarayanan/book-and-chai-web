@@ -94,7 +94,17 @@ function write(op: "set" | "update", path: string, data: Record<string, unknown>
     err.code = "not-found";
     throw err;
   }
-  fake.store.set(path, op === "update" || merge ? { ...existing, ...data } : { ...data });
+  // arrayUnion: append to the stored list (like Firestore, skipping equal items).
+  const resolved = Object.fromEntries(
+    Object.entries(data).map(([k, v]) => {
+      const add = (v as { __arrayUnion?: unknown[] })?.__arrayUnion;
+      if (!add) return [k, v];
+      const list = Array.isArray(existing?.[k]) ? [...(existing![k] as unknown[])] : [];
+      for (const item of add) if (!list.some((x) => JSON.stringify(x) === JSON.stringify(item))) list.push(item);
+      return [k, list];
+    })
+  );
+  fake.store.set(path, op === "update" || merge ? { ...existing, ...resolved } : { ...resolved });
   fake.writes.push({ op, path, data: structuredClone(data) });
 }
 
@@ -198,6 +208,7 @@ export const firestoreModule = {
   },
   deleteField: () => ({ __deleteField: true }),
   serverTimestamp: () => ({ __serverTimestamp: true }),
+  arrayUnion: (...items: unknown[]) => ({ __arrayUnion: items }),
   onSnapshot: (ref: Ref, cb: (snap: unknown) => void) => {
     const l = { path: ref.path, filters: ref.filters || [], cb };
     fake.listeners.push(l);

@@ -262,3 +262,48 @@ describe("Waitlist: one entry per round", () => {
     expect(card("lend-1")?.querySelector(".is-waiting")?.textContent).toContain("On waitlist");
   });
 });
+
+describe("Requested book on the shelf card", () => {
+  beforeEach(loadSite);
+
+  const card = (id: string) => document.querySelector(`[data-book-card="${id}"]`);
+
+  it("shows ✓ Requested to the requester, and Waitlist to everyone else", async () => {
+    fill(asVarun("lend-1"));
+    await submit("submitBookRequest", FORM);
+    expect(fake.store.get(pathOf("books", "lend-1"))?.status).toBe("Requested");
+
+    // The requester: no Request / Waitlist button, just "✓ Requested".
+    const mine = card("lend-1")?.querySelector(".is-waiting") as HTMLButtonElement | null;
+    expect(mine?.textContent).toContain("Requested");
+    expect(mine?.disabled).toBe(true);
+    expect(card("lend-1")?.querySelector('[data-book-action="request"]')).toBeNull();
+
+    // Sending the form again saves nothing.
+    fill(asVarun("lend-1"));
+    await submit("submitBookRequest", FORM);
+    expect(writesTo("requests")).toHaveLength(1);
+    expect(text("req-id-error-text")).toContain("already requested");
+
+    // Anyone else sees the Waitlist button.
+    await (window as unknown as Record<string, () => Promise<void>>).logoutMember();
+    await settle();
+    expect(card("lend-1")?.querySelector(".is-waiting")).toBeNull();
+    expect(card("lend-1")?.querySelector('[data-book-action="request"]')?.textContent).toContain("Waitlist");
+  });
+
+  it("shows ✓ With you once the owner has handed it over", async () => {
+    fill(asVarun("lend-1"));
+    await submit("submitBookRequest", FORM);
+    // In Firestore the request and its "requested" step get the same server
+    // time (one save); the fake keeps a placeholder, so set it here.
+    const at = Number((writesTo("requests")[0].data as { createdAt: number }).createdAt);
+    const step = writesTo("events").find((w) => (w.data as { type?: string }).type === "requested")!;
+    putDoc(step.path, { type: "requested", at });
+    putDoc(pathOf("books", "lend-1/events/ho"), { type: "handed_over", at: at + 1000 });
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Borrowed", lastEvent: "borrowed", lastEventAt: at + 1000 });
+    await settle();
+
+    expect(card("lend-1")?.querySelector(".is-waiting")?.textContent).toContain("With you");
+  });
+});

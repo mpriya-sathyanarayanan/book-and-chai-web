@@ -553,6 +553,91 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // A status message as its sender sees it (My page → Requests): saved
+    // with its confirmations record (same ID, same batch), readable only by
+    // the member who wrote it (and the organizer).
+    match /artifacts/book-and-chai-japan/public/data/my_reports/{confId} {
+      allow create: if hasSession()
+        && request.resource.data.keys().hasOnly(['bookId', 'bookTitle', 'memberId', 'note', 'at'])
+        && request.resource.data.memberId == sessionMember()
+        && request.resource.data.at == request.time
+        && str(request.resource.data.bookTitle, 300)
+        && str(request.resource.data.note, 500) && request.resource.data.note.size() > 0
+        && !exists(confirmationPath(confId))
+        && getAfter(confirmationPath(confId)).data.memberId == sessionMember()
+        && getAfter(confirmationPath(confId)).data.actionType == 'checkin_flag'
+        && getAfter(confirmationPath(confId)).data.bookId == request.resource.data.bookId;
+      allow read: if isAdmin() || (hasSession() && resource.data.memberId == sessionMember());
+      allow update, delete: if isAdmin();
+    }
+
+    // Status message conversation: the member who sent it, the book's owner
+    // and the organizer. No Member ID in it, so the owner never learns who
+    // the member is. Created with the member's my_reports/{id} (same ID, same
+    // batch). While open, the member and the owner may each add one message
+    // of their own at a time (appended, never edited), mark it fixed, and the
+    // owner may stamp it seen. The organizer may do anything.
+    match /artifacts/book-and-chai-japan/public/data/reports/{id} {
+      function myReportPath() {
+        return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/my_reports/$(id);
+      }
+      function isReporter() {
+        return exists(myReportPath()) && get(myReportPath()).data.memberId == sessionMember();
+      }
+      function reportRole() {
+        return bookOwnerId(resource.data.bookId) == sessionMember() ? 'owner'
+          : isReporter() ? 'member' : '';
+      }
+      function validMsg(m, role) {
+        return m is map && m.keys().hasOnly(['from', 'text', 'at'])
+          && m.from == role && m.text is string && m.text.size() > 0 && m.text.size() <= 1000
+          && m.at is int;
+      }
+      function messagesOk(role) {
+        let before = resource.data.messages;
+        let after = request.resource.data.messages;
+        return after == before
+          || (after.size() == before.size() + 1
+              && after[0:before.size()] == before
+              && validMsg(after[before.size()], role));
+      }
+      function stateOk(role) {
+        return request.resource.data.state == 'open'
+          || (request.resource.data.state == 'resolved'
+              && request.resource.data.resolvedAt == request.time
+              && request.resource.data.resolvedBy == role);
+      }
+      function seenOk(role) {
+        return !('seenByOwnerAt' in request.resource.data.diff(resource.data).affectedKeys())
+          || (role == 'owner' && request.resource.data.seenByOwnerAt == request.time);
+      }
+
+      allow create: if hasSession()
+        && request.resource.data.keys().hasOnly(['bookId', 'bookTitle', 'state', 'messages', 'createdAt', 'updatedAt'])
+        && request.resource.data.state == 'open'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && str(request.resource.data.bookTitle, 300)
+        && request.resource.data.messages is list
+        && request.resource.data.messages.size() == 1
+        && validMsg(request.resource.data.messages[0], 'member')
+        && !exists(myReportPath())
+        && getAfter(myReportPath()).data.memberId == sessionMember()
+        && getAfter(myReportPath()).data.bookId == request.resource.data.bookId;
+      allow read: if isAdmin() || (hasSession()
+        && (bookOwnerId(resource.data.bookId) == sessionMember() || isReporter()));
+      allow update: if isAdmin() || (hasSession()
+        && resource.data.state == 'open'
+        && reportRole() != ''
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['messages', 'updatedAt', 'state', 'resolvedAt', 'resolvedBy', 'seenByOwnerAt'])
+        && request.resource.data.updatedAt == request.time
+        && messagesOk(reportRole())
+        && stateOk(reportRole())
+        && seenOk(reportRole()));
+      allow delete: if isAdmin();
+    }
+
     // ---------- deletion audit log ----------
     // Organizer-only, except that a member deleting their own book from My
     // page writes its entry ({bookId}_owner) in the same batch.

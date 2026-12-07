@@ -518,7 +518,8 @@ describe("Login required for member actions", () => {
     expect(cardBtn("request").classList.contains("is-locked")).toBe(true);
     expect(cardBtn("request").getAttribute("aria-disabled")).toBe("true");
     expect(cardBtn("request").dataset.tip).toBe("Log in to use this");
-    expect(cardBtn("confirm").classList.contains("is-locked")).toBe(true);
+    // Report status is only for members who requested or waitlisted the book.
+    expect(cardBtn("confirm")).toBeNull();
     expect(cardBtn("progress")).toBeNull();
   });
 
@@ -559,11 +560,18 @@ describe("Login required for member actions", () => {
     expect(btn.dataset.tip).toBeUndefined();
   });
 
-  it("Report status asks to log in first too", async () => {
-    click(cardBtn("confirm"));
-    expect(document.getElementById("lock-pop")?.textContent).toContain("report a book's status");
-    click(document.querySelector("#lock-pop button"));
-    await logIn(PRIYA);
+  it("Report status shows only for a book the member requested or is waiting for", async () => {
+    const link = () => document.querySelector('[data-book-action="confirm"][data-book-id="lend-1"]');
+    expect(link()).toBeNull(); // logged out
+    await logIn(VARUN);
+    expect(link()).toBeNull(); // logged in, but not asked for it
+    fill({
+      "req-book-id": "lend-1", "req-member-id": VARUN.id, "req-member-name": VARUN.name, "req-contact": VARUN.email,
+      "req-handoff": "Local Station Handoff (Free)", "req-station": "Shibuya"
+    });
+    await submit("submitBookRequest", "#req-form");
+    expect(link()).not.toBeNull(); // requested: they can report its status
+    click(link());
     expect(isHidden("confirm-status-modal")).toBe(false);
   });
 
@@ -1254,5 +1262,27 @@ describe("My requests", () => {
     expect(document.querySelector('[data-my-tab="requests"]')?.textContent).toContain("リクエスト");
     expect(card("lend-1")?.textContent).toContain("リクエストを取り消す");
     (window as any).setLanguage("en");
+  });
+});
+
+describe("Notifications list", () => {
+  beforeEach(loadSite);
+
+  it("lists every notification, newest first, in its own scroll area", async () => {
+    // Twelve waitlist joins for Priya's book: more than fit on screen.
+    for (let i = 1; i <= 12; i++) {
+      putRequest(`w${i}`, {
+        bookId: "lend-1", bookTitle: "The Psychology of Money", requesterMemberId: `BC-TEST-${String(i).padStart(3, "0")}`,
+        requesterName: `Reader ${i}`, requesterContact: `r${i}@example.com`, type: "Waitlist", createdAt: Date.now() - (20 - i) * 60000
+      });
+    }
+    await logIn(PRIYA);
+    tab("notifications");
+
+    const list = document.querySelector("#my-panel .my-notifs-scroll");
+    expect(list).not.toBeNull();
+    expect(list?.querySelectorAll("li")).toHaveLength(12);
+    expect(panel()).toContain("(12 in all, newest first)");
+    expect(list?.querySelector("li")?.textContent).toContain("Reader 12"); // newest first
   });
 });

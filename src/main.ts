@@ -2,6 +2,7 @@
 // Entry point: loads every module, exposes the handlers that index.html
 // calls (onclick="..."), and starts the page.
 
+import { initReports } from "./reports";
 import "./style.css";
 import { submitNewBook } from "./addbook";
 import { submitContactForm } from "./contact";
@@ -71,6 +72,7 @@ window.addEventListener("click", (e) => {
 });
 
 window.addEventListener("DOMContentLoaded", () => {
+  initReports();
   appState.memberChecked = false;
   document.getElementById("share-add-another")?.addEventListener("click", hideSharePanel);
   document.getElementById("shelf-more")?.addEventListener("click", (e) => {

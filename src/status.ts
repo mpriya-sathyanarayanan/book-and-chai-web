@@ -48,6 +48,10 @@ export async function submitConfirmStatus(event) {
     requireLogin("login_reason_confirm", () => openConfirmStatusModal(bookId));
     return;
   }
+  if (!note) {
+    showInlineError("confirm-error", "confirm-error-text", t("conf_err_note_required"), false);
+    return;
+  }
   if (isOffline()) {
     showInlineError("confirm-error", "confirm-error-text", t("err_offline"), false);
     return;
@@ -154,6 +158,23 @@ export async function applyStatusChange({ book, action, member, recipientEmail =
         bookId: String(book.id),
         note,
         at: serverTimestamp()
+      });
+      // The sender's own copy, listed on their My page → Requests.
+      batch.set(doc(db, "artifacts", appId, "public", "data", "my_reports", confId), {
+        bookId: String(book.id),
+        bookTitle: book.title,
+        memberId: member.id,
+        note,
+        at: serverTimestamp()
+      });
+      // The conversation (member, owner, organizer), with no Member ID in it.
+      batch.set(doc(db, "artifacts", appId, "public", "data", "reports", confId), {
+        bookId: String(book.id),
+        bookTitle: book.title,
+        state: "open",
+        messages: [{ from: "member", text: note, at: Date.now() }],
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
       });
       addBookEvent(batch, book.id, "checkin", confId);
       await withTimeout(batch.commit());

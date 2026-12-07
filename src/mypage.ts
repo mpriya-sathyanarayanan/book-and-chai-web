@@ -29,6 +29,7 @@ import {
 import { openRequestModal } from "./requests";
 import { bookById, pagerHtml, renderBooks } from "./shelf";
 import { appState } from "./state";
+import { markReportsSeenByOwner, reportCardHtml } from "./reports";
 import { applyStatusChange } from "./status";
 import { closeModal, openModal, showToast } from "./ui";
 import {
@@ -77,6 +78,9 @@ function showMyTab(tab, focusBookId = "") {
   }
   myFocusId = id;
   clearTimeout(myFocusTimer);
+  // A new tab starts at the top of the (scrolling) panel.
+  const panel = document.getElementById("my-panel");
+  if (panel) panel.scrollTop = 0;
   renderMyPage();
   if (!id) return;
   focusedMyCard()?.scrollIntoView?.({ block: "center" });
@@ -349,6 +353,10 @@ function statusNotificationActions(n) {
     return `<div class="book-actions mt-2">${myActionBtn("handed-over", id, "my_btn_handed_over", true)}${myActionBtn("fell-through", id, "my_btn_fell_through")}</div>`;
   }
   if (n.kind !== "checkin") return "";
+  return checkinStatusHtml(n, book, id) + (n.report ? reportCardHtml(n.report, "owner") : "");
+}
+
+function checkinStatusHtml(n, book, id) {
   // Done once the book changed, or I confirmed it, after the check was asked for.
   const changedAt = toMillisOrNull(book.lastEventAt) || 0;
   const confirmedAt = Math.max(0, ...cachedEvents(id).filter((e) => e.type === "confirmed").map((e) => e.at));
@@ -374,6 +382,10 @@ function statusNotificationActions(n) {
 function notificationActions(n) {
   if (n.kind === "request") return requestNotificationActions(n);
   if (n.kind === "handover_check" || n.kind === "checkin") return statusNotificationActions(n);
+  // About my status message: open it under the book in Requests.
+  if (n.kind === "report_reply" || n.kind === "report_resolved" || n.kind === "report_fixed_mine") {
+    return `<div class="book-actions mt-2">${myActionBtn("my-req", n.bookId, "rep_btn_open")}</div>`;
+  }
   if (!n.kind.startsWith("my_") || !n.book) return "";
   if (n.kind === "my_waitlist_available" && n.book.status === "Available") {
     return `<div class="flex flex-wrap items-center gap-3 mt-2">
@@ -429,12 +441,16 @@ function renderNotificationsPanel() {
   // History is needed only for my books a notification is about (emailed the
   // requester, status checks) and for books that are asked for.
   const notifIds = new Set(items.map((n) => String(n.bookId)));
+  // Opening the list counts as "seen" for status messages about my books (In progress).
+  markReportsSeenByOwner(items.filter((n) => n.kind === "checkin" && n.report).map((n) => n.report));
   ensureEvents(myBooks().filter((b) => b.status === "Requested" || notifIds.has(String(b.id))), renderMyPage);
   if (!items.length) return `<div class="my-empty"><p>${escapeHtml(t("my_notif_empty"))}</p></div>`;
-  return `<p class="text-[11px] text-sepia mb-3">${escapeHtml(t("my_notif_email_note"))}</p><ul class="my-notifs">${items
+  // All notifications, newest first, in their own scroll area so the tabs stay in view.
+  return `<p class="text-[11px] text-sepia mb-3">${escapeHtml(t("my_notif_email_note"))} ${escapeHtml(fillTemplate(t("my_notif_count"), { n: String(items.length) }))}</p><ul class="my-notifs my-notifs-scroll" tabindex="0" aria-label="${escapeHtml(t("my_tab_notifications"))}">${items
     .map((n) => {
       const isNew = isNewNotification(n, appState.notifSeenBefore);
-      const title = fillTemplate(t(`my_notif_${n.kind}`), { name: n.request?.requesterName || t("member_fallback"), title: n.title || "", owner: n.book?.owner || "" });
+      const whoName = n.who === "owner" ? t("rep_owner") : n.who === "admin" ? t("rep_admin") : "";
+      const title = fillTemplate(t(`my_notif_${n.kind}`), { name: n.request?.requesterName || t("member_fallback"), title: n.title || "", owner: n.book?.owner || "", who: whoName, status: n.report?.fixedStatus ? statusLabel(n.report.fixedStatus) : "" });
       const r = n.followUp ? null : n.request;
       const details = r
         ? `<p class="text-[11px] text-sepia mt-0.5">${[r.handoff, r.station, requesterEmail(r)].filter(Boolean).map((x) => escapeHtml(x)).join(" · ")}</p>`
@@ -641,3 +657,4 @@ export async function onMyPageAction(action, bookId) {
     fillTemplate(t("my_updated_msg"), { title: book.title, status: statusLabel(book.status) })
   );
 }
+

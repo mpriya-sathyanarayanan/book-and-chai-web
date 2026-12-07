@@ -6,7 +6,7 @@ import { favButton } from "./favorites";
 import { t } from "./i18n";
 import { currentMember, memberData } from "./member";
 import { highlightSharedBook, sharedBookId, sharedBookShown, sharedHighlightUntil } from "./share";
-import { onWaitlistFor } from "./myrequests";
+import { myRequestOn, onWaitlistFor } from "./myrequests";
 import { appState } from "./state";
 import { activityHtml, escapeHtml, fillTemplate } from "./util";
 
@@ -197,6 +197,10 @@ export function renderBooks() {
       const isMine = isMyBook(book);
       const primaryAction = isMine
         ? `<button data-book-action="mine" data-book-id="${safeId}" class="book-btn-secondary cursor-pointer">${escapeHtml(t("card_manage_mine"))}</button>`
+        : myRequestOn(book) === "live"
+        ? `<button type="button" disabled data-book-id="${safeId}" class="book-btn-secondary is-waiting" data-tip="${escapeHtml(t("action_requested_tip"))}" title="${escapeHtml(t("action_requested_tip"))}">${escapeHtml(t("action_requested"))}</button>`
+        : myRequestOn(book) === "with_me"
+        ? `<button type="button" disabled data-book-id="${safeId}" class="book-btn-secondary is-waiting" data-tip="${escapeHtml(t("action_with_you_tip"))}" title="${escapeHtml(t("action_with_you_tip"))}">${escapeHtml(t("action_with_you"))}</button>`
         : isAvailable
         ? `<button data-book-action="request" data-book-id="${safeId}" class="book-btn-primary${lockCls} cursor-pointer"${lockAttrs}>${lockIcon}${escapeHtml(t("action_request"))}</button>`
         : onWaitlistFor(book)
@@ -233,7 +237,7 @@ export function renderBooks() {
             <button data-book-action="share" data-book-id="${safeId}" class="book-btn-share cursor-pointer" title="${escapeHtml(t("share_card_btn"))}" aria-label="${escapeHtml(t("share_card_btn"))}: ${escapeHtml(book.title)}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg>
             </button>
-            ${isMine ? "" : `<button data-book-action="confirm" data-book-id="${safeId}" class="book-btn-link${lockCls} cursor-pointer"${lockAttrs}>${escapeHtml(t("action_confirm"))}</button>`}
+            ${!isMine && (myRequestOn(book) || onWaitlistFor(book)) ? `<button data-book-action="confirm" data-book-id="${safeId}" class="book-btn-link cursor-pointer">${escapeHtml(t("action_confirm"))}</button>` : ""}
           </div>
         </article>
       `;
