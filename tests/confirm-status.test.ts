@@ -201,12 +201,11 @@ describe("Fixed by the organizer", () => {
     (window as any).openMyPage("notifications");
     expect(panel()).toContain("The organizer changed the status of “The Psychology of Money” to Available");
 
-    // My request has clearly ended, with no progress bar: request it again.
+    // My request has clearly ended: request it again.
     (window as any).openMyPage("requests");
     const reqCard = document.querySelector('#my-panel [data-my-req="lend-1"]')!;
     expect(reqCard.textContent).toContain("The organizer changed this book's status to Available.");
     expect(reqCard.textContent).toContain("Your request has ended. The book is available again");
-    expect(reqCard.querySelector(".progress-steps")).toBeNull();
     expect(reqCard.querySelector('[data-my-action="request-now"]')?.textContent).toBe("Request again");
     expect(reqCard.querySelector(".rep-status")?.textContent).toBe("The organizer changed the status to Available.");
 

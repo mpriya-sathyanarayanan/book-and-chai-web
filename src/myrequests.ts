@@ -244,7 +244,7 @@ export function renderMyRequestsPanel() {
         <article class="my-card" data-my-req="${escapeHtml(id)}">
           ${head}
           ${myRequestLine(x)}
-          ${book && !again ? `<div class="mt-3">${state === "ended" ? myRoundProgress(book, reqTime(r)).html : progressStepsHtml(book)}</div>` : ""}
+          ${book ? `<div class="mt-3">${state === "ended" ? myRoundProgress(book, reqTime(r)).html : progressStepsHtml(book)}</div>` : ""}
           ${actions ? `<div class="book-actions mt-3">${actions}</div>` : ""}
           ${myReportsHtml(id)}
           ${myCancelHtml(x)}
