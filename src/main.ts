@@ -166,6 +166,16 @@ const COVER_PALETTES = [
 const COVER_PASS = "bg-gradient-to-br from-[#2C3D66] via-[#1E2A4A] to-[#121A2E]";
 const COVER_LEND = "bg-gradient-to-br from-[#C56A45] via-[#B4532F] to-[#6E2E18]";
 
+// The organizer's test books are stored as "[TEST] Title" (so the admin page
+// can find and remove them), but the site shows just "Title": it reads
+// naturally and the cover lookup finds the real book's cover. storedTitle
+// keeps the saved title for writes the rules compare with it.
+const TEST_TITLE_PREFIX = /^\[TEST\]\s*/;
+function withShownTitle(book) {
+  if (typeof book.title !== "string" || !TEST_TITLE_PREFIX.test(book.title)) return book;
+  return { ...book, storedTitle: book.title, title: book.title.replace(TEST_TITLE_PREFIX, "") };
+}
+
 async function initCloudSync() {
   if (!db || !auth) return;
 
@@ -208,7 +218,7 @@ async function initCloudSync() {
     (snapshot) => {
       const liveBooks = [];
       snapshot.forEach((docSnap) => {
-        liveBooks.push({ id: docSnap.id, ...docSnap.data() });
+        liveBooks.push(withShownTitle({ id: docSnap.id, ...docSnap.data() }));
       });
       liveBooks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       books = liveBooks;
@@ -1202,7 +1212,7 @@ async function deleteMyBook(book) {
   const batch = writeBatch(db);
   batch.set(doc(db, "artifacts", appId, "public", "data", "deletions", `${id}_owner`), {
     bookId: id,
-    title: book.title || "",
+    title: book.storedTitle ?? book.title ?? "",
     author: book.author || "",
     tier: book.tier || "",
     owner: book.owner || "",

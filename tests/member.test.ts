@@ -679,6 +679,28 @@ describe("My own books", () => {
     expect(fake.store.has(pathOf("books", "pass-1"))).toBe(true);
   });
 
+  it("shows a test book without its [TEST] prefix, and deletes it with the stored title", async () => {
+    putDoc(pathOf("books", "test-001"), {
+      id: "test-001", title: "[TEST] Atomic Habits", author: "James Clear", tier: "lend", city: "Tokyo",
+      owner: PRIYA.name, status: "Available", note: "", createdAt: 3, isTest: true
+    });
+    putDoc(pathOf("book_contacts", "test-001"), { ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email, updatedAt: 3 });
+    await settle();
+    const shelfCard = document.querySelector('[data-book-action][data-book-id="test-001"]')?.closest("article, .book-card, li, div[data-id]") as HTMLElement | null;
+    expect(document.body.textContent).toContain("Atomic Habits");
+    expect(document.body.textContent).not.toContain("[TEST]");
+    expect(shelfCard).not.toBeNull();
+
+    await logIn(PRIYA);
+    tab("books");
+    expect(panel()).toContain("Atomic Habits");
+    expect(panel()).not.toContain("[TEST]");
+    click(document.querySelector('[data-my-action="delete"][data-book-id="test-001"]'));
+    click(document.querySelector('[data-my-action="delete-yes"]'));
+    await settle();
+    expect(fake.store.get(pathOf("deletions", "test-001_owner"))).toMatchObject({ bookId: "test-001", title: "[TEST] Atomic Habits" });
+  });
+
   it("offers Delete only while the book is Available", async () => {
     seedRequest();
     await logIn(PRIYA);
