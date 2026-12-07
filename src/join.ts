@@ -8,7 +8,6 @@ import {
   EMAILJS_PUBLIC_KEY,
   EMAILJS_SERVICE_ID,
   EMAILJS_TEMPLATE_ID,
-  ENABLE_FORMSPREE_OTHER_FORMS,
   FORMSPREE_ENDPOINT,
   appId
 } from "./config";
@@ -20,6 +19,8 @@ import { currentMember } from "./member";
 import { appState } from "./state";
 import { closeModal, openModal, showToast } from "./ui";
 import { fillTemplate, isOffline, withTimeout } from "./util";
+import { emailOn } from "./emailSwitches";
+import { EMAIL_OFF_NOTE } from "./emailSwitchList";
 
 export let lastIssuedMemberId = "";
 export let lastIssuedEmail = "";
@@ -228,7 +229,9 @@ export async function submitInviteRequest(event) {
   // 2) Send the welcome email with the now-active ID.
   let autoEmailSent = false;
   let autoEmailErr = "";
-  if (emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && EMAILJS_TEMPLATE_ID) {
+  const welcomeOn = await emailOn("join_welcome");
+  if (!welcomeOn) autoEmailErr = EMAIL_OFF_NOTE;
+  if (welcomeOn && emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && EMAILJS_TEMPLATE_ID) {
     try {
       await emailjs.send(
         EMAILJS_SERVICE_ID,
@@ -249,7 +252,7 @@ export async function submitInviteRequest(event) {
   }
 
   let formspreeLogged = false;
-  if (ENABLE_FORMSPREE_OTHER_FORMS && FORMSPREE_ENDPOINT) {
+  if (FORMSPREE_ENDPOINT && (await emailOn("fs_join"))) {
     try {
       const res = await fetch(FORMSPREE_ENDPOINT, {
         method: "POST",

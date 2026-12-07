@@ -2,6 +2,8 @@
 import "./admin.css";
 import { emailKey } from "./emailKey";
 import { adminDbEnv, firebaseConfigFor, switchAdminDb } from "./environments";
+import { setupEmailSwitches } from "./adminEmailSwitches";
+import { EMAIL_OFF_NOTE } from "./emailSwitchList";
     import { initializeApp } from "firebase/app";
     import {
       getAuth,
@@ -95,7 +97,9 @@ import { adminDbEnv, firebaseConfigFor, switchAdminDb } from "./environments";
 
     function emailStatusBadge(sentFlag, errText, formspreeLogged) {
       let emailBadge = "";
-      if (sentFlag === true) {
+      if (sentFlag === false && errText === EMAIL_OFF_NOTE) {
+        emailBadge = `<span title="${esc(errText)}" class="badge-off inline-block px-2 py-0.5 rounded-full text-[10px] font-medium">Email off</span>`;
+      } else if (sentFlag === true) {
         emailBadge = `<span class="badge-sent inline-block px-2 py-0.5 rounded-full text-[10px] font-medium">EmailJS Sent ✓</span>`;
       } else if (sentFlag === false) {
         const titleAttr = errText ? ` title="${esc(errText)}"` : "";
@@ -1109,6 +1113,8 @@ import { adminDbEnv, firebaseConfigFor, switchAdminDb } from "./environments";
 
     document.getElementById("signout-btn").addEventListener("click", () => signOut(auth));
 
+    const emailSwitches = setupEmailSwitches({ dbEnv: DB_ENV, db, auth, provider, adminEmail: ADMIN_EMAIL, appId: APP_ID, esc });
+
     onAuthStateChanged(auth, async (user) => {
       const gate = document.getElementById("gate-screen");
       const dash = document.getElementById("dashboard");
@@ -1117,6 +1123,7 @@ import { adminDbEnv, firebaseConfigFor, switchAdminDb } from "./environments";
 
       if (!user) {
         stopListeners();
+        emailSwitches.stop();
         gate.classList.remove("hidden");
         dash.classList.add("hidden");
         controls.classList.add("hidden");
@@ -1136,4 +1143,5 @@ import { adminDbEnv, firebaseConfigFor, switchAdminDb } from "./environments";
       controls.classList.remove("hidden");
       switchTab(activeTab);
       startListeners();
+      emailSwitches.start();
     });

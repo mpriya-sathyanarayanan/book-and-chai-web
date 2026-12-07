@@ -5,13 +5,17 @@
 import { MAIL_HELPER_URL } from "./config";
 import { auth } from "./firebase";
 import { escapeHtml, withTimeout } from "./util";
+import { emailOn } from "./emailSwitches";
 
 // Ask the circle's mail helper to send an email that needs another member's
 // address. It checks this member's login and the database itself, so it only
 // sends what the database shows really happened. Best effort: returns the
 // helper's answer ({ ok, sent }) or null.
+const HELPER_SWITCH = { request: "helper_request", available: "helper_available", cancelled: "helper_cancelled" };
 export async function callMailHelper(action, data) {
   if (!MAIL_HELPER_URL || !auth?.currentUser?.getIdToken) return null;
+  // Each kind of helper email has a switch on the admin page (Email switches).
+  if (!(await emailOn(HELPER_SWITCH[action] || action))) return null;
   try {
     const idToken = await auth.currentUser.getIdToken();
     // text/plain keeps it a "simple" request, which Apps Script accepts.

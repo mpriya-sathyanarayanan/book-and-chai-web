@@ -1,9 +1,10 @@
 // @ts-nocheck  -- migrated from the single-file site; remove this line and add types gradually
 // The Contact us form, and links into it from error messages.
 
-import { FORMSPREE_ENDPOINT } from "./config";
+import { CIRCLE_EMAIL, FORMSPREE_ENDPOINT } from "./config";
 import { t } from "./i18n";
 import { ALL_MODAL_IDS, closeModal, openModal, showToast } from "./ui";
+import { emailOn } from "./emailSwitches";
 
 // Open the Contact form from an error message, pre-filled so the organizer
 // knows what went wrong and the person doesn't have to retype it.
@@ -37,7 +38,12 @@ export async function submitContactForm(event) {
   const topic = document.getElementById("contact-topic").value;
   const message = document.getElementById("contact-message").value.trim();
 
-  if (FORMSPREE_ENDPOINT) {
+  // Switched off on the admin page: say so instead of pretending it was sent.
+  if (!FORMSPREE_ENDPOINT || !(await emailOn("fs_contact"))) {
+    showToast("Not sent", `The contact form is turned off right now. Please email ${CIRCLE_EMAIL || "the circle"} instead.`);
+    return;
+  }
+  {
     try {
       await fetch(FORMSPREE_ENDPOINT, {
         method: "POST",
