@@ -57,7 +57,9 @@ Gmail that sends the emails needing another member's address (request alerts to 
 
 - Production builds from `.env` (or the GitHub **Variables**); test builds with `--mode staging`, which adds `.env.staging` (the test project's settings, emails off).
 - `npm run deploy:test` / `npm run deploy:prod` run the tests, build, and deploy the site and `firestore.rules` to that project (Firebase CLI logged in as the circle's admin account).
-- Push to `main`: `.github/workflows/deploy.yml` tests and builds, deploys production if the repo secret `FIREBASE_SERVICE_ACCOUNT` is set, and publishes `redirect/` to GitHub Pages, so the old address `mpriya-sathyanarayanan.github.io/book-and-chai-web/` sends people to the same page on book-and-chai.web.app.
+- Push to `main`: `.github/workflows/deploy.yml` tests and builds, deploys production if the repo secret `FIREBASE_SERVICE_ACCOUNT_BOOK_AND_CHAI` is set (made by `firebase init hosting:github`), and publishes `redirect/` to GitHub Pages, so the old address `mpriya-sathyanarayanan.github.io/book-and-chai-web/` sends people to the same page on book-and-chai.web.app.
+- The test build is hidden from search engines (`noindex`), its titles start with `[TEST]`, and the member site shows a TEST SITE bar linking to production (`vite.config.ts`). The admin page is `noindex` on both sites.
+- `npm run deploy:rules` publishes `firestore.rules` to both projects (test first, then production), so the two databases never run different rules. Use it after any rules change; `deploy:test` / `deploy:prod` also publish the rules to their own project.
 - Try changes on the test site first. Never add test books or test members to production.
 - The data that was on production until 2026-12-07 is all test data. It was copied to the test project, and production was emptied.
 

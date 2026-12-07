@@ -1,0 +1,50 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { EMAIL_OFF_NOTE, EMAIL_SWITCHES } from "../src/emailSwitchList";
+import { fake, settle } from "./site";
+
+const SWITCHES = "artifacts/book-and-chai-japan/public/data/meta/email_switches";
+const adminHtml = readFileSync(resolve(__dirname, "../admin.html"), "utf8");
+
+describe("Admin page: Email switches panel", () => {
+  beforeAll(async () => {
+    document.body.outerHTML = adminHtml
+      .slice(adminHtml.indexOf("<body"), adminHtml.lastIndexOf("</body>") + 7)
+      .replace(/<script[\s\S]*?<\/script>/g, "");
+    fake.store.clear();
+    fake.store.set(SWITCHES, { join_welcome: false });
+    fake.store.set("artifacts/book-and-chai-japan/public/data/members/BC-KENJ-003", {
+      memberId: "BC-KENJ-003", name: "Kenji", email: "kenji@example.com",
+      welcomeEmailSent: false, welcomeEmailError: EMAIL_OFF_NOTE, createdAt: 1
+    });
+    fake.adminUser = { uid: "admin", email: "circle@example.com", getIdToken: async () => "t" };
+    await import("../src/admin.ts");
+    await settle();
+  });
+
+  it("lists every email with a switch per site, showing saved values and defaults", () => {
+    const rows = document.querySelectorAll("#emailsw-table tbody tr");
+    expect(rows).toHaveLength(EMAIL_SWITCHES.length);
+    const box = (env: string, key: string) =>
+      document.querySelector<HTMLInputElement>(`[data-sw-env="${env}"][data-sw-key="${key}"]`);
+    expect(box("production", "join_welcome")?.checked).toBe(false); // saved off
+    expect(box("production", "request_copy")?.checked).toBe(true); // default on
+    expect(box("test", "join_welcome")?.checked).toBe(false); // test default off
+    expect(box("test", "helper_request")).toBeNull(); // mail helper: production only
+  });
+
+  it("saves a switch when it's flipped", async () => {
+    const box = document.querySelector<HTMLInputElement>('[data-sw-env="production"][data-sw-key="request_copy"]')!;
+    box.checked = false;
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(fake.store.get(SWITCHES)).toMatchObject({ join_welcome: false, request_copy: false });
+  });
+
+  it("shows a skipped welcome email as Email off, not Failed", () => {
+    const table = document.getElementById("table-body")?.textContent || "";
+    expect(table).toContain("Email off");
+    expect(table).not.toContain("EmailJS Failed");
+  });
+});

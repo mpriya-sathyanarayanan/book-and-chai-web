@@ -18,7 +18,9 @@ export const fake = {
   fetches: [] as { url: string; body: unknown }[],
   /** Calls to the circle's mail helper (Apps Script), and the emails it would send. */
   helperCalls: [] as { action: string; body: Record<string, unknown> }[],
-  helperEmails: [] as { to: string; kind: string; bookId: string }[]
+  helperEmails: [] as { to: string; kind: string; bookId: string }[],
+  /** Admin page tests: the Google account signed in there. */
+  adminUser: null as null | { uid: string; email: string; getIdToken: () => Promise<string> }
 };
 
 export const MAIL_HELPER_URL = "https://mail-helper.test/exec";
@@ -61,11 +63,18 @@ function childrenOf(colPath: string, filters: Filter[] = []) {
   return out;
 }
 
-function notifyAll() {
-  for (const l of fake.listeners) {
-    const docs = childrenOf(l.path, l.filters);
-    l.cb({ forEach: (fn: (d: unknown) => void) => docs.forEach((d) => fn({ id: d.id, data: () => structuredClone(d.data) })) });
+// A path with an even number of segments is a document, odd is a collection.
+function snapshotOf(path: string, filters: Filter[]) {
+  if (path.split("/").length % 2 === 0) {
+    const data = fake.store.get(path);
+    return { id: path.split("/").pop(), exists: () => Boolean(data), data: () => (data ? structuredClone(data) : undefined) };
   }
+  const docs = childrenOf(path, filters);
+  return { forEach: (fn: (d: unknown) => void) => docs.forEach((d) => fn({ id: d.id, data: () => structuredClone(d.data) })) };
+}
+
+function notifyAll() {
+  for (const l of fake.listeners) l.cb(snapshotOf(l.path, l.filters));
 }
 
 function denied() {
@@ -192,8 +201,7 @@ export const firestoreModule = {
   onSnapshot: (ref: Ref, cb: (snap: unknown) => void) => {
     const l = { path: ref.path, filters: ref.filters || [], cb };
     fake.listeners.push(l);
-    const docs = childrenOf(ref.path, l.filters);
-    cb({ forEach: (fn: (d: unknown) => void) => docs.forEach((d) => fn({ id: d.id, data: () => structuredClone(d.data) })) });
+    cb(snapshotOf(ref.path, l.filters));
     return () => {
       fake.listeners = fake.listeners.filter((x) => x !== l);
     };
@@ -212,7 +220,15 @@ export const authModule = {
     auth.currentUser = user("token-test");
     return { user: auth.currentUser };
   },
-  onAuthStateChanged: () => () => {}
+  // The member site signs in anonymously and never waits for this. The admin
+  // page does: tests set fake.adminUser to be signed in there with Google.
+  onAuthStateChanged: (_auth: unknown, cb: (u: unknown) => void) => {
+    if (fake.adminUser) setTimeout(() => cb(fake.adminUser), 0);
+    return () => {};
+  },
+  GoogleAuthProvider: class { setCustomParameters() {} },
+  signInWithPopup: async () => ({ user: fake.adminUser }),
+  signOut: async () => {}
 };
 
 export const appModule = { initializeApp: () => ({ name: "[DEFAULT]" }) };

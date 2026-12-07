@@ -143,6 +143,19 @@ service cloud.firestore {
     // Anyone signed in may only bump the counter by exactly 1, stamped with the
     // server clock (bumpedAt == request.time), and at most once every 3 seconds
     // so a script can't run the member numbers up.
+    // Email switches (admin page): which emails and Formspree copies the site
+    // sends. The site reads them before each send; only the admin changes them.
+    // Keys: src/emailSwitchList.ts.
+    match /artifacts/book-and-chai-japan/public/data/meta/email_switches {
+      allow read: if isSignedIn();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly([
+             'join_welcome', 'request_copy', 'helper_request', 'helper_available',
+             'helper_cancelled', 'fs_contact', 'fs_join', 'fs_addbook', 'fs_request',
+             'fs_status', 'updatedAt', 'updatedBy']);
+      allow delete: if isAdmin();
+    }
+
     match /artifacts/book-and-chai-japan/public/data/meta/circle_stats {
       allow read: if isSignedIn();
       allow create: if isSignedIn()

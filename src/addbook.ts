@@ -2,7 +2,7 @@
 // Adding a book to the shelf.
 
 import { doc, serverTimestamp, writeBatch } from "firebase/firestore";
-import { ENABLE_FORMSPREE_OTHER_FORMS, FORMSPREE_ENDPOINT, appId } from "./config";
+import { FORMSPREE_ENDPOINT, appId } from "./config";
 import { currentUser, db } from "./firebase";
 import { addBookEvent } from "./history";
 import { t } from "./i18n";
@@ -12,6 +12,7 @@ import { COVER_PALETTES } from "./shelf";
 import { appState } from "./state";
 import { hideInlineError, showInlineError } from "./ui";
 import { isOffline, saveErrorText, withTimeout } from "./util";
+import { emailOn } from "./emailSwitches";
 
 export async function submitNewBook(event) {
   event.preventDefault();
@@ -82,7 +83,7 @@ export async function submitNewBook(event) {
     return;
   }
 
-  if (ENABLE_FORMSPREE_OTHER_FORMS && FORMSPREE_ENDPOINT) {
+  if (FORMSPREE_ENDPOINT && (await emailOn("fs_addbook"))) {
     try {
       await fetch(FORMSPREE_ENDPOINT, {
         method: "POST",

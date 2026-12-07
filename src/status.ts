@@ -3,7 +3,7 @@
 // telling the waitlist when it is back.
 
 import { doc, serverTimestamp, setDoc, writeBatch } from "firebase/firestore";
-import { ENABLE_FORMSPREE_OTHER_FORMS, FORMSPREE_ENDPOINT, appId } from "./config";
+import { FORMSPREE_ENDPOINT, appId } from "./config";
 import { currentUser, db } from "./firebase";
 import { addBookEvent } from "./history";
 import { t } from "./i18n";
@@ -15,6 +15,7 @@ import { isMyBook, renderBooks } from "./shelf";
 import { appState } from "./state";
 import { closeModal, hideInlineError, openModal, showInlineError, showToast } from "./ui";
 import { fillTemplate, isOffline, saveErrorText, withTimeout } from "./util";
+import { emailOn } from "./emailSwitches";
 
 // Report status: a logged-in member tells the owner and the organizer that
 // a book's status looks wrong (a check-in, with an optional note). Owners
@@ -190,7 +191,7 @@ export async function applyStatusChange({ book, action, member, recipientEmail =
     }
   }
 
-  if (ENABLE_FORMSPREE_OTHER_FORMS && FORMSPREE_ENDPOINT) {
+  if (FORMSPREE_ENDPOINT && (await emailOn("fs_status"))) {
     try {
       await fetch(FORMSPREE_ENDPOINT, {
         method: "POST",

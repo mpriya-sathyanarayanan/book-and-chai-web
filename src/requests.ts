@@ -9,7 +9,6 @@ import {
   EMAILJS_REQUEST_TEMPLATE_ID,
   EMAILJS_SERVICE_ID,
   EMAILJS_TEMPLATE_ID,
-  ENABLE_FORMSPREE_OTHER_FORMS,
   FORMSPREE_ENDPOINT,
   appId
 } from "./config";
@@ -24,6 +23,8 @@ import { isMyBook, renderBooks } from "./shelf";
 import { appState } from "./state";
 import { hideInlineError, openModal, showInlineError, showToast } from "./ui";
 import { fillTemplate, isOffline, saveErrorText, withTimeout } from "./util";
+import { emailOn } from "./emailSwitches";
+import { EMAIL_OFF_NOTE } from "./emailSwitchList";
 
 export function openRequestModal(bookId) {
   const book = appState.books.find((b) => String(b.id) === String(bookId));
@@ -193,7 +194,9 @@ export async function submitBookRequest(event) {
   let directEmailSent = false;
   let emailErrorReason = "";
   const requestTemplateId = EMAILJS_REQUEST_TEMPLATE_ID || EMAILJS_TEMPLATE_ID;
-  if (emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && requestTemplateId && contact.includes("@")) {
+  const copyOn = await emailOn("request_copy");
+  if (!copyOn) emailErrorReason = EMAIL_OFF_NOTE;
+  if (copyOn && emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && requestTemplateId && contact.includes("@")) {
     try {
       await emailjs.send(
         EMAILJS_SERVICE_ID,
@@ -229,7 +232,7 @@ export async function submitBookRequest(event) {
     }
   }
 
-  if (ENABLE_FORMSPREE_OTHER_FORMS && FORMSPREE_ENDPOINT) {
+  if (FORMSPREE_ENDPOINT && (await emailOn("fs_request"))) {
     try {
       await fetch(FORMSPREE_ENDPOINT, {
         method: "POST",
