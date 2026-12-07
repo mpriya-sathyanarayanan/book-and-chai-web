@@ -186,17 +186,17 @@ export async function submitBookRequest(event) {
     renderBooks();
   }
 
-  // The owner's alert goes through the circle's mail helper (it knows the
-  // owner's address; this page doesn't). The requester's own copy is sent
-  // from here: it only needs their own address.
-  const helper = await callMailHelper("request", { requestId: reqId });
-  const ownerAlerted = Boolean(helper?.ok && helper.sent);
-  let directEmailSent = false;
-  let emailErrorReason = "";
-  const requestTemplateId = EMAILJS_REQUEST_TEMPLATE_ID || EMAILJS_TEMPLATE_ID;
-  const copyOn = await emailOn("request_copy");
-  if (!copyOn) emailErrorReason = EMAIL_OFF_NOTE;
-  if (copyOn && emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && requestTemplateId && contact.includes("@")) {
+  // Emails go out in the background, both at once, so the member sees the
+  // request as done as soon as it's saved. The owner's alert goes through the
+  // circle's mail helper (it knows the owner's address; this page doesn't).
+  // The requester's own copy is sent from here: it only needs their address.
+  const ownerAlert = callMailHelper("request", { requestId: reqId });
+  const requesterCopy = (async () => {
+    const requestTemplateId = EMAILJS_REQUEST_TEMPLATE_ID || EMAILJS_TEMPLATE_ID;
+    if (!(await emailOn("request_copy"))) return { sent: false, reason: EMAIL_OFF_NOTE };
+    if (!(emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && requestTemplateId && contact.includes("@"))) {
+      return { sent: false, reason: "" };
+    }
     try {
       await emailjs.send(
         EMAILJS_SERVICE_ID,
@@ -225,12 +225,58 @@ export async function submitBookRequest(event) {
         },
         { publicKey: EMAILJS_PUBLIC_KEY }
       );
-      directEmailSent = true;
+      return { sent: true, reason: "" };
     } catch (err) {
       console.error("EmailJS requester confirmation error:", err);
-      emailErrorReason = err?.text || err?.message || "EmailJS delivery blocked";
+      return { sent: false, reason: err?.text || err?.message || "EmailJS delivery blocked" };
     }
+  })();
+
+  const reqForm = document.getElementById("req-form");
+  const reqSentBox = document.getElementById("req-sent-box");
+  const reqSentStatus = document.getElementById("req-sent-status");
+
+  if (reqForm) {
+    reqForm.reset();
+    toggleRequestPostalNote();
+    reqForm.classList.add("hidden");
   }
+
+  // Shown at once; updated below when the requester's copy has gone out.
+  const setSentStatus = (copy) => {
+    if (!reqSentStatus) return;
+    if (copy?.sent) {
+      reqSentStatus.className = "text-xs text-forest font-medium mt-1.5 leading-relaxed";
+      reqSentStatus.textContent =
+        currentLang === "ja"
+          ? `✓ 「${book.title}」のリクエストメールを送信しました。`
+          : `✓ Email sent for "${book.title}".`;
+    } else if (copy?.reason) {
+      reqSentStatus.className = "text-xs text-terracotta font-medium mt-1.5 leading-relaxed";
+      reqSentStatus.textContent = fillTemplate(t("req_email_failed"), { reason: copy.reason });
+    } else {
+      reqSentStatus.className = "text-xs text-ink mt-1.5 leading-relaxed";
+      reqSentStatus.textContent =
+        currentLang === "ja"
+          ? `✓ 「${book.title}」のリクエストを受け付けました。`
+          : `✓ Request submitted for "${book.title}".`;
+    }
+  };
+  setSentStatus(null);
+
+  if (reqSentBox) {
+    reqSentBox.classList.remove("hidden");
+  }
+
+  showToast(
+    t(wasAvailable ? "req_toast_request_title" : "req_toast_waitlist_title"),
+    fillTemplate(t(wasAvailable ? "req_toast_request_msg" : "req_toast_waitlist_msg"), { title: book.title })
+  );
+
+  // Now wait for the emails (the screen already shows the request as done).
+  const [helper, copy] = await Promise.all([ownerAlert, requesterCopy]);
+  const ownerAlerted = Boolean(helper?.ok && helper.sent);
+  setSentStatus(copy);
 
   if (FORMSPREE_ENDPOINT && (await emailOn("fs_request"))) {
     try {
@@ -255,41 +301,4 @@ export async function submitBookRequest(event) {
       console.error("Formspree request log error:", err);
     }
   }
-  const reqForm = document.getElementById("req-form");
-  const reqSentBox = document.getElementById("req-sent-box");
-  const reqSentStatus = document.getElementById("req-sent-status");
-
-  if (reqForm) {
-    reqForm.reset();
-    toggleRequestPostalNote();
-    reqForm.classList.add("hidden");
-  }
-
-  if (reqSentStatus) {
-    if (directEmailSent) {
-      reqSentStatus.className = "text-xs text-forest font-medium mt-1.5 leading-relaxed";
-      reqSentStatus.textContent =
-        currentLang === "ja"
-          ? `✓ 「${book.title}」のリクエストメールを送信しました。`
-          : `✓ Email sent for "${book.title}".`;
-    } else if (emailErrorReason) {
-      reqSentStatus.className = "text-xs text-terracotta font-medium mt-1.5 leading-relaxed";
-      reqSentStatus.textContent = fillTemplate(t("req_email_failed"), { reason: emailErrorReason });
-    } else {
-      reqSentStatus.className = "text-xs text-ink mt-1.5 leading-relaxed";
-      reqSentStatus.textContent =
-        currentLang === "ja"
-          ? `✓ 「${book.title}」のリクエストを受け付けました。`
-          : `✓ Request submitted for "${book.title}".`;
-    }
-  }
-
-  if (reqSentBox) {
-    reqSentBox.classList.remove("hidden");
-  }
-
-  showToast(
-    t(wasAvailable ? "req_toast_request_title" : "req_toast_waitlist_title"),
-    fillTemplate(t(wasAvailable ? "req_toast_request_msg" : "req_toast_waitlist_msg"), { title: book.title })
-  );
 }

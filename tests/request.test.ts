@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { collectionsWritten, fake, fill, loadSite, PRIYA, savedWrites, setOffline, submit, text, VARUN, writesTo } from "./site";
-import { pathOf, putDoc } from "./fakes";
+import { collectionsWritten, fake, fill, loadSite, PRIYA, savedWrites, setOffline, settle, submit, text, VARUN, writesTo } from "./site";
+import { emailjsModule, pathOf, putDoc } from "./fakes";
 
 const FORM = "#req-form";
 const asVarun = (bookId: string) => ({
@@ -168,5 +168,38 @@ describe("Request / Waitlist form (submitBookRequest)", () => {
 
     expect(savedWrites()).toHaveLength(0);
     expect(text("req-id-error-text")).toMatch(/offline/);
+  });
+});
+
+describe("Request / Waitlist form: speed", () => {
+  beforeEach(loadSite);
+
+  it("shows the request as done once it's saved, before the emails have gone out", async () => {
+    // Hold the requester's copy until the test lets it go.
+    let release = () => {};
+    emailjsModule.default.send.mockImplementationOnce(
+      (serviceId: string, templateId: string, params: Record<string, unknown>) =>
+        new Promise((resolve) => {
+          release = () => {
+            fake.emails.push({ serviceId, templateId, params });
+            resolve({ status: 200, text: "OK" });
+          };
+        })
+    );
+    fill(asVarun("lend-1"));
+    const form = document.querySelector(FORM) as HTMLFormElement;
+    const pending = (window as unknown as Record<string, (e: unknown) => Promise<void>>).submitBookRequest({ preventDefault() {}, target: form });
+    await settle();
+
+    expect(writesTo("requests")).toHaveLength(1);
+    expect(document.getElementById("req-sent-box")?.classList.contains("hidden")).toBe(false);
+    expect(text("req-sent-status")).toContain("Request submitted");
+    expect(fake.helperCalls.map((c) => c.action)).toEqual(["request"]); // the owner's alert started at once
+    expect(fake.emails).toHaveLength(0);
+
+    release();
+    await pending;
+    expect(fake.emails).toHaveLength(1);
+    expect(text("req-sent-status")).toContain("Email sent");
   });
 });

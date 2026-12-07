@@ -226,12 +226,12 @@ export async function submitInviteRequest(event) {
     return;
   }
 
-  // 2) Send the welcome email with the now-active ID.
-  let autoEmailSent = false;
-  let autoEmailErr = "";
-  const welcomeOn = await emailOn("join_welcome");
-  if (!welcomeOn) autoEmailErr = EMAIL_OFF_NOTE;
-  if (welcomeOn && emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && EMAILJS_TEMPLATE_ID) {
+  // 2) Send the welcome email with the now-active ID, and the circle-inbox
+  //    copy, at the same time. The member record below saves whether the
+  //    welcome email went out, so this waits for both.
+  const sendWelcome = async () => {
+    if (!(await emailOn("join_welcome"))) return { sent: false, err: EMAIL_OFF_NOTE };
+    if (!(emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && EMAILJS_TEMPLATE_ID)) return { sent: false, err: "" };
     try {
       await emailjs.send(
         EMAILJS_SERVICE_ID,
@@ -244,15 +244,14 @@ export async function submitInviteRequest(event) {
         },
         { publicKey: EMAILJS_PUBLIC_KEY }
       );
-      autoEmailSent = true;
+      return { sent: true, err: "" };
     } catch (err) {
       console.error("EmailJS send error:", err);
-      autoEmailErr = err?.text || err?.message || "EmailJS delivery failed";
+      return { sent: false, err: err?.text || err?.message || "EmailJS delivery failed" };
     }
-  }
-
-  let formspreeLogged = false;
-  if (FORMSPREE_ENDPOINT && (await emailOn("fs_join"))) {
+  };
+  const logToFormspree = async () => {
+    if (!FORMSPREE_ENDPOINT || !(await emailOn("fs_join"))) return false;
     try {
       const res = await fetch(FORMSPREE_ENDPOINT, {
         method: "POST",
@@ -268,11 +267,15 @@ export async function submitInviteRequest(event) {
           bookIdea: bookIdea || "Not specified"
         })
       });
-      formspreeLogged = res.ok;
+      return res.ok;
     } catch (err) {
       console.error("Formspree invite log error:", err);
+      return false;
     }
-  }
+  };
+  const [welcome, formspreeLogged] = await Promise.all([sendWelcome(), logToFormspree()]);
+  const autoEmailSent = welcome.sent;
+  const autoEmailErr = welcome.err;
 
   // 3) Save the organizer's record, including whether the email went out.
   let cloudSaveErr = "";
