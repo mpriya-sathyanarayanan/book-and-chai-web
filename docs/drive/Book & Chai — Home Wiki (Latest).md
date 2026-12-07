@@ -1,6 +1,6 @@
 # ☕ Book & Chai — Circle Home Wiki (Latest)
 
-> **Last synced with main:** `c74ddf7` (2026-12-07, after PR #54 "My page tabs on one row, Favourites cards only Remove, no hero My page link for members")
+> **Last synced with main:** `45567ad` (2026-12-07, after PR #56 "My books filter on the shelf" and PR #57 "Figma design file plan")
 > This is the current wiki. The older *Home Wiki (Notion/Confluence Template)* is kept
 > for history. For full technical detail, see **Book & Chai — Technical Guide (Latest)**
 > in *01 — Architecture & Tech Stack*.
@@ -20,6 +20,7 @@
 | Formspree inbox | https://formspree.io | Contact form messages (other form logs are optional and off by default) |
 | Circle Gmail | bookandchai.circle@gmail.com | Central inbox with Book&Chai labels; also the only admin account |
 | Instagram | @bookandchai.circle | Community updates, book highlights, meetup invites |
+| Figma design file | https://www.figma.com/design/U8sVRtTpHokmJyVoVToyRc | Every screen and component of the website, named after the CSS classes; for newcomers. Plan and to-do: `docs/figma/FIGMA-PLAN.md` |
 | Design backups | GitHub tags `ui-v1-classic` (old green & cream) and `ui-v2-midnight-saffron` (current) | Either design can be restored with one pull request |
 
 ---
@@ -87,7 +88,7 @@ Available again on My page, and it becomes theirs to pass on. Other members can 
 4. **Request** (if Available) or **Waitlist** (if taken) → owner and requester get emails, and the owner sees it on My page (if someone else requested it a moment earlier, the site says so and offers the waitlist) → the owner taps **Email {name}**, then **Yes, I sent it** → arrange a handoff.
 5. **Mark as handed over**, then **Mark as returned** (Lend) or the reader passes it on (Pass Along), on My page. When a book is available again, its waitlist is emailed. A requester can **cancel** from My page → Requests until the book is handed over. Any member can **Report status** on another member's book if it looks wrong; it reaches the organizer and the owner's My page.
 
-Every book card shows recent activity, e.g. *"Added 3 days ago · Requested 2 hours ago"*. The shelf shows 6 books a page, with page numbers underneath (e.g. "Books 7–12 of 100").
+Every book card shows recent activity, e.g. *"Added 3 days ago · Requested 2 hours ago"*. The shelf shows 6 books a page, with page numbers underneath (e.g. "Books 7–12 of 100"). Logged-in members can also filter the shelf to **My books**, the books they listed.
 
 ### Organizer page: what's there
 - **Summary cards:** Members, Books, Requests & status updates, and **Needs follow-up** (red when something is open).
@@ -156,6 +157,8 @@ These services are prepaid by the sender (no cash-on-delivery), so the receiver 
 | Favourites, My requests (cancel / leave waitlist), Report status | 🟢 DONE | PRs #48, #50, #52, Dec 2026 |
 | Member emails and Member IDs private, emails via the mail helper | 🟢 DONE | PR #49, Dec 2026 |
 | Numbered pages on the shelf and My page; test books for the organizer | 🟢 DONE | PRs #47, #53, Dec 2026 |
+| "My books" filter on the shelf; filters on one row on phones | 🟢 DONE | PR #56, Dec 2026 |
+| Figma design file (Read me, colours & type, components, screens, flows) | 🟡 IN PROGRESS | Website in English; most screens done Dec 2026 (PR #57), the rest in Jan 2027 |
 | Member login, My page & book progress | 🟢 DONE | Log in, notifications, My books, timeline, own-book delete, waitlist "available again" emails; PRs #28–#35, review fixes in PRs #40, #42 and #44, Dec 2026 |
 | First 15 vouched members across Kanto & Kansai | 🟡 IN PROGRESS | Share invite link in local reader circles; share book links to grow the circle |
 | Book & Chai logo + link-preview image | ⚪ PLANNED | Needed for the `og:image` preview (1200×630) |
