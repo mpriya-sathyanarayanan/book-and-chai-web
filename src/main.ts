@@ -2117,6 +2117,11 @@ const I18N = {
     share_add_another: "Add another book",
     share_done: "Done",
     shelf_show_more: "Show {n} more · {total} books",
+    shelf_range: "Books {from}–{to} of {total}",
+    shelf_pages_label: "Bookshelf pages",
+    shelf_page_label: "Page {n}",
+    shelf_prev: "Previous page",
+    shelf_next: "Next page",
     share_card_btn: "Copy link to share",
     share_card_copied_title: "Link copied",
     share_card_copied_msg: "The book's link is copied to your clipboard. Paste it anywhere to share.",
@@ -2513,6 +2518,11 @@ const I18N = {
     share_add_another: "別の本を追加",
     share_done: "閉じる",
     shelf_show_more: "さらに{n}冊を表示 · 全{total}冊",
+    shelf_range: "全{total}冊中 {from}〜{to}冊目",
+    shelf_pages_label: "本棚のページ",
+    shelf_page_label: "{n}ページ目",
+    shelf_prev: "前のページ",
+    shelf_next: "次のページ",
     share_card_btn: "シェア用リンクをコピー",
     share_card_copied_title: "リンクをコピーしました",
     share_card_copied_msg: "本のリンクをクリップボードにコピーしました。好きな場所に貼り付けてシェアしてください。",
@@ -2688,7 +2698,7 @@ function switchFromRequestToInviteModal() {
 
 function setTierFilter(tier) {
   activeTierFilter = tier;
-  shelfVisible = SHELF_PAGE;
+  shelfPage = 1;
   document.querySelectorAll(".tier-btn").forEach((btn) => {
     btn.classList.toggle("is-active", btn.dataset.tier === tier);
   });
@@ -2922,18 +2932,52 @@ function showYouTubeLink() {
 }
 
 // ---------- Shelf paging ----------
-const SHELF_PAGE = 9;
-let shelfVisible = SHELF_PAGE;
+// 6 books a page, with numbered pages under the shelf (‹ 1 2 3 … 17 ›).
+const SHELF_PAGE = 6;
+let shelfPage = 1;
 
 // Search, status and tier changes start again from the first page.
 function onShelfFilterChange() {
-  shelfVisible = SHELF_PAGE;
+  shelfPage = 1;
   renderBooks();
 }
 
-function showMoreBooks() {
-  shelfVisible += SHELF_PAGE;
+function goToShelfPage(n) {
+  shelfPage = n;
   renderBooks();
+  document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// The page numbers to show: always the first and last, the current page and
+// its neighbours, and "…" for the gaps (1 … 4 5 6 … 17).
+function shelfPageList(current, total) {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const keep = new Set([1, total, current - 1, current, current + 1]);
+  if (current <= 3) [2, 3, 4].forEach((n) => keep.add(n));
+  if (current >= total - 2) [total - 3, total - 2, total - 1].forEach((n) => keep.add(n));
+  const nums = [...keep].filter((n) => n >= 1 && n <= total).sort((a, b) => a - b);
+  const out = [];
+  nums.forEach((n, i) => {
+    if (i && n - nums[i - 1] > 1) out.push("…");
+    out.push(n);
+  });
+  return out;
+}
+
+function shelfPagerHtml(total, count) {
+  const arrow = (n, label, glyph) =>
+    `<button type="button" class="shelf-page shelf-page-arrow" data-shelf-page="${n}" aria-label="${escapeHtml(label)}"${n < 1 || n > total ? " disabled" : ""}>${glyph}</button>`;
+  const nums = shelfPageList(shelfPage, total)
+    .map((n) =>
+      n === "…"
+        ? `<span class="shelf-page-gap" aria-hidden="true">…</span>`
+        : `<button type="button" class="shelf-page${n === shelfPage ? " is-current" : ""}" data-shelf-page="${n}"${n === shelfPage ? ' aria-current="page"' : ""} aria-label="${escapeHtml(fillTemplate(t("shelf_page_label"), { n: String(n) }))}">${n}</button>`
+    )
+    .join("");
+  const from = (shelfPage - 1) * SHELF_PAGE + 1;
+  const to = Math.min(shelfPage * SHELF_PAGE, count);
+  return `<nav class="shelf-pager" aria-label="${escapeHtml(t("shelf_pages_label"))}">${arrow(shelfPage - 1, t("shelf_prev"), "‹")}${nums}${arrow(shelfPage + 1, t("shelf_next"), "›")}</nav>
+    <p class="shelf-range">${escapeHtml(fillTemplate(t("shelf_range"), { from: String(from), to: String(to), total: String(count) }))}</p>`;
 }
 
 // ---------- Share a book from its card ----------
@@ -3037,18 +3081,19 @@ function renderBooks() {
 
   emptyEl.classList.add("hidden");
 
-  // A book opened from a shared link must be on the visible page.
+  const totalPages = Math.ceil(filtered.length / SHELF_PAGE);
+  // A book opened from a shared link must be on the page shown.
   if (sharedBookId && !sharedBookShown) {
     const idx = filtered.findIndex((b) => String(b.id) === sharedBookId);
-    if (idx >= shelfVisible) shelfVisible = Math.ceil((idx + 1) / SHELF_PAGE) * SHELF_PAGE;
+    if (idx >= 0) shelfPage = Math.floor(idx / SHELF_PAGE) + 1;
   }
-  const visible = filtered.slice(0, shelfVisible);
-  const remaining = filtered.length - visible.length;
-  const moreWrap = document.getElementById("shelf-more");
-  const moreBtn = document.getElementById("shelf-more-btn");
-  if (moreWrap && moreBtn) {
-    moreWrap.classList.toggle("hidden", remaining <= 0);
-    moreBtn.textContent = fillTemplate(t("shelf_show_more"), { n: String(Math.min(remaining, SHELF_PAGE)), total: String(filtered.length) });
+  // Books removed meanwhile: stay within the pages there are.
+  shelfPage = Math.min(Math.max(1, shelfPage), totalPages);
+  const visible = filtered.slice((shelfPage - 1) * SHELF_PAGE, shelfPage * SHELF_PAGE);
+  const pagerEl = document.getElementById("shelf-more");
+  if (pagerEl) {
+    pagerEl.classList.toggle("hidden", totalPages <= 1);
+    pagerEl.innerHTML = totalPages > 1 ? shelfPagerHtml(totalPages, filtered.length) : "";
   }
 
   listEl.innerHTML = visible
@@ -4188,7 +4233,11 @@ window.addEventListener("click", (e) => {
 window.addEventListener("DOMContentLoaded", () => {
   memberChecked = false;
   document.getElementById("share-add-another")?.addEventListener("click", hideSharePanel);
-  document.getElementById("shelf-more-btn")?.addEventListener("click", showMoreBooks);
+  document.getElementById("shelf-more")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-shelf-page]");
+    if (!btn || btn.disabled) return;
+    goToShelfPage(Number(btn.dataset.shelfPage));
+  });
   // Refresh relative times ("5 minutes ago") once a minute.
   setInterval(() => {
     renderBooks();
