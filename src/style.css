@@ -433,6 +433,9 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
 .member-btn:hover { border-color: var(--bc-ink); }
 .member-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 1.15rem; height: 1.15rem; padding: 0 .3rem; border-radius: 999px; background: var(--bc-rust); color: #fff; font-size: .68rem; font-weight: 700; line-height: 1; }
 .member-badge.hidden { display: none; }
+/* Book counts on the My books and Favourites tabs (quieter than the red "new" badge) */
+.my-tab-count { display: inline-flex; align-items: center; justify-content: center; min-width: 1.15rem; height: 1.15rem; padding: 0 .3rem; border-radius: 999px; background: var(--bc-soft); border: 1px solid var(--bc-line); color: var(--bc-ink); font-size: .68rem; font-weight: 700; line-height: 1; }
+.my-tab-count.hidden { display: none; }
 .book-actions { flex-wrap: wrap; }
 
 .my-tabs { display: flex; flex-wrap: wrap; gap: .4rem; border-bottom: 1px solid var(--bc-line); }
@@ -582,5 +585,6 @@ body.has-login-ticker .join-popup { bottom: calc(3.75rem + env(safe-area-inset-b
 /* Three My page tabs on one line on phones */
 @media (max-width: 480px) {
   .my-tabs { flex-wrap: nowrap; gap: 0; overflow-x: auto; scrollbar-width: none; }
-  .my-tabs button { flex-shrink: 0; padding: .55rem .6rem; gap: .3rem; }
+  .my-tabs button { flex-shrink: 0; padding: .55rem .45rem; gap: .25rem; font-size: .78rem; }
+  .my-tabs button > svg { display: none; }
 }

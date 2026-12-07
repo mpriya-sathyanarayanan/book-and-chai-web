@@ -1043,6 +1043,19 @@ describe("Favourites", () => {
     expect(panel()).toContain("No favourites yet");
   });
 
+  it("shows how many books are on the My books and Favourites tabs", async () => {
+    await logIn(PRIYA);
+    expect(text("my-books-count")).toBe("1");
+    expect(isHidden("my-books-count")).toBe(false);
+    expect(isHidden("my-fav-count")).toBe(true); // none yet
+    (window as any).closeModal("my-page-modal");
+    click(star("pass-1"));
+    await settle();
+    (window as any).openMyPage("books");
+    expect(text("my-fav-count")).toBe("1");
+    expect(isHidden("my-fav-count")).toBe(false);
+  });
+
   it("forgets the stars on log out", async () => {
     await logIn(PRIYA);
     click(star("pass-1"));
