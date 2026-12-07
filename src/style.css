@@ -443,6 +443,8 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
 .my-tabs button:hover { color: var(--bc-ink); }
 .my-tabs button.is-active { color: var(--bc-ink); border-bottom-color: var(--bc-gold); }
 .my-card { background: #fff; border: 1px solid var(--bc-line); border-radius: 12px; padding: 1rem 1.1rem; margin-bottom: .75rem; }
+.my-card.is-focus { border-color: var(--bc-gold); box-shadow: 0 0 0 3px rgba(224, 165, 38, .25); transition: box-shadow .3s, border-color .3s; }
+.my-req-state.is-live, .my-req-state.is-with_me { font-weight: 600; }
 .my-card .book-actions { margin-top: .75rem; padding-top: .75rem; justify-content: flex-start; }
 .my-empty { padding: 1.5rem 0; text-align: center; font-size: .85rem; color: var(--bc-muted); }
 .my-notifs { display: flex; flex-direction: column; gap: .5rem; }
@@ -582,9 +584,12 @@ body.has-login-ticker .join-popup { bottom: calc(3.75rem + env(safe-area-inset-b
 .book-fav.is-on { color: #E0A526; }
 .book-fav:active { transform: scale(.9); }
 #confirm-action:disabled, #confirm-status-modal button[type="submit"]:disabled { opacity: .5; cursor: not-allowed; }
-/* Three My page tabs on one line on phones */
+/* Four My page tabs on one line on phones: Favourites shows just its star
+   (the label stays for screen readers). */
 @media (max-width: 480px) {
   .my-tabs { flex-wrap: nowrap; gap: 0; overflow-x: auto; scrollbar-width: none; }
-  .my-tabs button { flex-shrink: 0; padding: .55rem .45rem; gap: .25rem; font-size: .78rem; }
+  .my-tabs button { flex-shrink: 0; padding: .55rem .32rem; gap: .2rem; font-size: .75rem; }
   .my-tabs button > svg { display: none; }
+  .my-tabs button[data-my-tab="favorites"] > svg { display: block; width: 1rem; height: 1rem; }
+  .my-tabs button[data-my-tab="favorites"] > [data-i18n] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
