@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { EMAIL_OFF_NOTE, EMAIL_SWITCHES, defaultSwitch } from "../src/emailSwitchList";
-import { fake, fill, loadSite, submit, writesTo } from "./site";
+import { fake, fill, loadSite, submit, text, VARUN, writesTo } from "./site";
 import { putDoc } from "./fakes";
 
 const SWITCHES = "artifacts/book-and-chai-japan/public/data/meta/email_switches";
@@ -32,6 +32,36 @@ describe("Email switches (admin page)", () => {
 
     expect(fake.emails).toHaveLength(0);
     expect(writesTo("members")[0].data).toMatchObject({ welcomeEmailSent: false, welcomeEmailError: EMAIL_OFF_NOTE });
+  });
+
+  it("Join the Circle: with the welcome email off, the box asks to copy the ID instead of 'check your inbox'", async () => {
+    switchesOff("join_welcome");
+    fill(newPerson);
+    await submit("submitInviteRequest", "#inv-form");
+
+    expect(text("inv-issued-note")).toContain("Copy your Member ID now");
+    expect(text("inv-issued-note")).not.toContain("check your inbox");
+    expect(text("inv-auto-email-status")).not.toContain("Turned off in admin");
+  });
+
+  it("Request: with the copy off, the member sees no admin wording and no 'check your inbox'", async () => {
+    switchesOff("request_copy");
+    fill({
+      "req-book-id": "lend-1",
+      "req-member-id": VARUN.id,
+      "req-member-name": VARUN.name,
+      "req-contact": VARUN.email,
+      "req-handoff": "Local Station Handoff (Free)",
+      "req-station": "Shibuya"
+    });
+    await submit("submitBookRequest", "#req-form");
+
+    expect(writesTo("requests")).toHaveLength(1);
+    expect(text("req-sent-badge")).toBe("Request Logged");
+    expect(text("req-sent-hint")).toContain("follow it on My page");
+    expect(text("req-sent-status")).toContain("Request submitted");
+    expect(text("req-sent-box")).not.toContain("Turned off in admin");
+    expect(text("req-sent-box")).not.toContain("check your inbox");
   });
 
   it("Join the Circle: sends the welcome email when switched on", async () => {

@@ -247,8 +247,19 @@ export async function submitBookRequest(event) {
     reqForm.classList.add("hidden");
   }
 
-  // Shown at once; updated below when the requester's copy has gone out.
+  // Shown at once; updated below when the requester's copy has gone out. A
+  // copy switched off on the admin page isn't a failure for the member: they
+  // just don't get the "check your inbox" wording.
+  const setText = (id, key) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.dataset.i18n = key;
+    el.textContent = t(key);
+  };
   const setSentStatus = (copy) => {
+    const failed = copy && !copy.sent && copy.reason && copy.reason !== EMAIL_OFF_NOTE;
+    setText("req-sent-badge", copy?.sent ? "req_sent_badge" : "req_sent_badge_plain");
+    setText("req-sent-hint", copy?.sent ? "req_sent_hint" : "req_sent_hint_no_copy");
     if (!reqSentStatus) return;
     if (copy?.sent) {
       reqSentStatus.className = "text-xs text-forest font-medium mt-1.5 leading-relaxed";
@@ -256,7 +267,7 @@ export async function submitBookRequest(event) {
         currentLang === "ja"
           ? `✓ 「${book.title}」のリクエストメールを送信しました。`
           : `✓ Email sent for "${book.title}".`;
-    } else if (copy?.reason) {
+    } else if (failed) {
       reqSentStatus.className = "text-xs text-terracotta font-medium mt-1.5 leading-relaxed";
       reqSentStatus.textContent = fillTemplate(t("req_email_failed"), { reason: copy.reason });
     } else {

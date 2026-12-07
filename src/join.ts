@@ -288,12 +288,18 @@ export async function submitInviteRequest(event) {
         currentLang === "ja"
           ? `✓ ${email} 宛にメールを送信しました。`
           : `✓ Email sent to ${email}.`;
-    } else if (autoEmailErr) {
+    } else if (autoEmailErr && autoEmailErr !== EMAIL_OFF_NOTE) {
       autoStatusEl.className = "text-[11px] text-terracotta font-medium mt-2";
       autoStatusEl.textContent = fillTemplate(t("inv_email_failed"), { reason: autoEmailErr });
     } else {
       autoStatusEl.textContent = "";
     }
+  }
+  // Without a welcome email (switched off or failed), don't say "we've sent it".
+  const issuedNote = document.getElementById("inv-issued-note");
+  if (issuedNote) {
+    issuedNote.dataset.i18n = autoEmailSent ? "inv_issued_note" : "inv_issued_note_no_email";
+    issuedNote.textContent = t(issuedNote.dataset.i18n);
   }
   if (cloudSaveErr && autoStatusEl) {
     autoStatusEl.className = "text-[11px] text-terracotta font-medium mt-2";
