@@ -57,6 +57,26 @@ function myRequestState(r, book) {
   return "ended";
 }
 
+// Am I on this book's waitlist right now? Once per round: my latest entry for
+// the book is a waitlist entry I haven't left, and the book hasn't been
+// Available since I joined (a request that fell through, a return, a
+// pass-along or a cancel makes it Available; then the round is over and I
+// can join the next waitlist). While true, the shelf shows "On waitlist"
+// instead of a Waitlist button, and the form refuses a second entry.
+const BACK_ON_SHELF = new Set(["available", "returned", "passed_along", "cancelled"]);
+export function onWaitlistFor(book) {
+  if (!currentMember || !book || book.status === "Available") return false;
+  const r = myBorrowing().find((x) => String(x.bookId) === String(book.id));
+  if (!r || r.type !== "Waitlist") return false;
+  const at = reqTime(r);
+  if (cachedEvents(book.id).some((e) => e.at > at && BACK_ON_SHELF.has(e.type))) return false;
+  // History not loaded yet: a book requested again after I joined must have
+  // been Available in between.
+  const changedAt = toMillisOrNull(book.lastEventAt);
+  if (book.lastEvent === "requested" && changedAt !== null && changedAt > at) return false;
+  return true;
+}
+
 const MY_REQ_ORDER = { live: 0, with_me: 1, waiting: 2, ended: 3, gone: 4 };
 export function myRequestsSorted() {
   if (!currentMember) return [];

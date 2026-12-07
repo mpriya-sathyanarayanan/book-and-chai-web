@@ -621,3 +621,7 @@ body.has-login-ticker .join-popup { bottom: calc(3.75rem + env(safe-area-inset-b
 #my-panel .shelf-pager { flex-wrap: nowrap; gap: .25rem; }
 #my-panel .shelf-page { min-width: 1.9rem; height: 1.9rem; padding: 0 .35rem; font-size: .78rem; }
 #my-panel .shelf-page-gap { min-width: .9rem; }
+
+/* Shelf: "✓ On waitlist" while I'm on a book's waitlist (one entry per round) */
+.book-btn-secondary.is-waiting { cursor: default; color: var(--bc-ink); background: var(--bc-paper-deep, #eef0f5); border-style: dashed; opacity: .85; }
+.book-btn-secondary.is-waiting:hover { border-color: var(--bc-line); }

@@ -6,7 +6,7 @@ import { emailKey } from "./emailKey";
 import { collection, doc, getDoc, onSnapshot, query, serverTimestamp, setDoc, where } from "firebase/firestore";
 import { appId } from "./config";
 import { currentUser, dataCol, db } from "./firebase";
-import { eventCache, eventStamp } from "./history";
+import { ensureEvents, eventCache, eventStamp } from "./history";
 import { renderMemberNav } from "./login";
 import { latestRequestFor, myBooks, renderMyPage } from "./mypage";
 import { bookById, renderBooks } from "./shelf";
@@ -152,6 +152,11 @@ function startMemberListeners() {
   }, "books");
   listen(query(dataCol("requests"), where("requesterMemberId", "==", me)), (rows) => {
     memberData.myRequests = rows;
+    // The shelf shows "On waitlist" for books I'm waiting for; their history
+    // tells whether that round has ended.
+    const waiting = rows.filter((r) => r.type === "Waitlist" && !r.cancelledAt).map((r) => bookById(r.bookId)).filter(Boolean);
+    ensureEvents(waiting, renderBooks);
+    renderBooks();
   }, "my requests");
   listen(query(dataCol("favorites"), where("memberId", "==", me)), (rows) => {
     memberData.favorites = new Map(rows.map((r) => [String(r.bookId), toMillis(r.createdAt) || Date.now()]));
