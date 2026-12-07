@@ -28,7 +28,8 @@ cat docs/drive/SYNC.md 2>/dev/null           # last synced commit, if any
 - Read any `CHANGES-*.md` in the repo root that is newer than the last sync
   (on the first run, read all of them).
 - Read the code on main, not the working tree: `git show origin/main:<path>`.
-  Key files: `src/main.ts`, `src/admin.ts`, `src/emailKey.ts`, `index.html`,
+  Key files: `src/main.ts` and the member site modules it imports (`src/*.ts`, listed
+  in README.md), `src/admin.ts`, `src/emailKey.ts`, `index.html`,
   `admin.html`, `firestore.rules`, `firebase.json`, `.env.example`,
   `.github/workflows/deploy.yml`, `package.json`, `README.md`.
 

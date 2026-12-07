@@ -1,0 +1,100 @@
+// @ts-nocheck  -- migrated from the single-file site; remove this line and add types gradually
+// Firebase: connecting, anonymous sign-in, and the live list of books.
+
+import { initializeApp } from "firebase/app";
+import { getAuth, onAuthStateChanged, signInAnonymously, signInWithCustomToken } from "firebase/auth";
+import { collection, getFirestore, onSnapshot } from "firebase/firestore";
+import { MANUAL_FIREBASE_CONFIG, appId, hasEnvConfig, hasManualConfig } from "./config";
+import { loadMemberSession } from "./member";
+import { renderMyPage } from "./mypage";
+import { renderBooks, withShownTitle } from "./shelf";
+import { appState } from "./state";
+
+export let db = null;
+export let auth = null;
+export let currentUser = null;
+
+if (hasEnvConfig || hasManualConfig) {
+  try {
+    const firebaseConfig = hasEnvConfig ? JSON.parse(__firebase_config) : MANUAL_FIREBASE_CONFIG;
+    const app = initializeApp(firebaseConfig);
+    db = getFirestore(app);
+    auth = getAuth(app);
+  } catch (err) {
+    console.error("Cloud config init error:", err);
+  }
+}
+
+export async function initCloudSync() {
+  if (!db || !auth) return;
+
+  try {
+    if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+      const cred = await signInWithCustomToken(auth, __initial_auth_token);
+      currentUser = cred.user;
+    } else {
+      const cred = await signInAnonymously(auth);
+      currentUser = cred.user;
+    }
+  } catch (err) {
+    console.error("Auth error:", err);
+    return;
+  }
+
+  if (!currentUser) return;
+
+  // If the visitor gets signed out (e.g. by another tab), sign in again so
+  // saves don't fail with permission-denied.
+  onAuthStateChanged(auth, async (user) => {
+    if (user) {
+      currentUser = user;
+      return;
+    }
+    currentUser = null;
+    try {
+      currentUser = (await signInAnonymously(auth)).user;
+    } catch (err) {
+      console.error("Auth re-sign-in error:", err);
+    }
+  });
+
+  await loadMemberSession();
+
+  const booksCol = collection(db, "artifacts", appId, "public", "data", "books");
+
+  onSnapshot(
+    booksCol,
+    (snapshot) => {
+      const liveBooks = [];
+      snapshot.forEach((docSnap) => {
+        liveBooks.push(withShownTitle({ id: docSnap.id, ...docSnap.data() }));
+      });
+      liveBooks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      appState.books = liveBooks;
+      renderBooks();
+      renderMyPage();
+    },
+    (err) => {
+      console.error("Books listener error:", err);
+    }
+  );
+}
+
+export function dataCol(...segs) {
+  return collection(db, "artifacts", appId, "public", "data", ...segs);
+}
+
+// Make sure this visitor has an anonymous sign-in before writing.
+export async function ensureSignedIn() {
+  if (!auth) return false;
+  if (!auth.currentUser) {
+    try {
+      await signInAnonymously(auth);
+    } catch (err) {
+      console.error("Anonymous sign-in error:", err?.code, err?.message);
+      return false;
+    }
+  }
+  currentUser = auth.currentUser;
+  return Boolean(currentUser);
+}

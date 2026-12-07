@@ -1,0 +1,208 @@
+// @ts-nocheck  -- migrated from the single-file site; remove this line and add types gradually
+// My page: the books I have requested, and cancelling a request.
+
+import { doc, serverTimestamp, writeBatch } from "firebase/firestore";
+import { appId } from "./config";
+import { db } from "./firebase";
+import { addBookEvent, cachedEvents, ensureEvents, eventCache, progressStepsHtml } from "./history";
+import { t } from "./i18n";
+import { callMailHelper } from "./mail";
+import { currentMember, memberData } from "./member";
+import { loginExpired, myActionBtn, myBookHead, myBorrowing, myPageSlice, renderMyPage } from "./mypage";
+import { reqTime } from "./notifications";
+import { bookById, renderBooks } from "./shelf";
+import { appState } from "./state";
+import { showToast } from "./ui";
+import {
+  escapeHtml,
+  exactTime,
+  fillTemplate,
+  isOffline,
+  saveErrorText,
+  timeAgo,
+  toMillisOrNull,
+  withTimeout
+} from "./util";
+
+// ---------- My requests ----------
+// Books I asked for or am waiting for (my latest entry per book), with the
+// book's progress and a button to cancel. Cancelling a request that is still
+// waiting for the owner puts the book back to Available; leaving a waitlist
+// or removing a request that has ended only changes my own entry.
+const MY_REQ_STEPS = new Set(["requested", "handed_over", "returned", "passed_along", "available", "cancelled"]);
+const REQ_LIVE_WINDOW_MS = 10 * 60 * 1000; // a request is saved up to this long after the book move
+
+// Where my request stands: live (waiting for the owner), with_me (handed
+// over to me), waiting (waitlist), ended (fell through, cancelled by the
+// owner, or handed over and back), gone (no longer on the shelf).
+function myRequestState(r, book) {
+  if (!book) return "gone";
+  if (r.type === "Waitlist") return "waiting";
+  const at = reqTime(r);
+  const changedAt = toMillisOrNull(book.lastEventAt);
+  if (book.status === "Requested" && book.lastEvent === "requested") {
+    // Still my request if the book's "requested" stamp is mine (the request is
+    // saved together with it, or seconds after). A stamp still being saved counts.
+    if (changedAt === null || (at >= changedAt && at < changedAt + REQ_LIVE_WINDOW_MS)) return "live";
+    return "ended";
+  }
+  if (book.status === "Borrowed" && changedAt !== null && changedAt > at) {
+    // With me if the only step since my request is the handover (no return,
+    // and nobody else asked in between).
+    const steps = cachedEvents(book.id).filter((e) => e.at > at && MY_REQ_STEPS.has(e.type));
+    if (steps.length ? steps.every((e) => e.type === "handed_over") : book.lastEvent === "borrowed") {
+      return "with_me";
+    }
+  }
+  return "ended";
+}
+
+const MY_REQ_ORDER = { live: 0, with_me: 1, waiting: 2, ended: 3, gone: 4 };
+export function myRequestsSorted() {
+  if (!currentMember) return [];
+  return myBorrowing()
+    .filter((r) => !memberData.bookIds.has(String(r.bookId)))
+    .map((r) => {
+      const book = bookById(r.bookId);
+      return { r, book, state: myRequestState(r, book) };
+    })
+    .sort((x, y) => MY_REQ_ORDER[x.state] - MY_REQ_ORDER[y.state] || reqTime(y.r) - reqTime(x.r));
+}
+
+function myRequestLine(x) {
+  const { r, book, state } = x;
+  const when = `<span title="${escapeHtml(exactTime(reqTime(r)))}">${escapeHtml(timeAgo(reqTime(r)))}</span>`;
+  const owner = book?.owner || r.owner || t("member_fallback");
+  const asked = fillTemplate(t(r.type === "Waitlist" ? "my_req_waitlisted" : "my_req_requested"), { owner: escapeHtml(owner) });
+  const stateText =
+    state === "waiting" && book?.status === "Available" ? t("my_req_state_waiting_available") : t(`my_req_state_${state}`);
+  return `<p class="text-[11px] text-sepia mt-2">${asked} · ${when}</p>
+    <p class="my-req-state is-${state} text-xs text-ink mt-1">${escapeHtml(fillTemplate(stateText, { owner }))}</p>`;
+}
+
+function myCancelHtml(x) {
+  const { r, state } = x;
+  const id = String(r.bookId);
+  if (state === "with_me") return `<p class="my-delete-row text-[11px] text-sepia">${escapeHtml(t("my_req_cant_cancel"))}</p>`;
+  const kind = state === "live" ? "cancel" : state === "waiting" ? "leave" : "remove";
+  if (appState.confirmCancelId === id) {
+    const title = x.book?.title || r.bookTitle || "";
+    return `<div class="my-delete-row my-delete-confirm" role="alert">
+        <p class="text-xs text-ink">${escapeHtml(fillTemplate(t(`my_req_${kind}_confirm`), { title, owner: x.book?.owner || r.owner || t("member_fallback") }))}</p>
+        <div class="flex flex-wrap gap-2 mt-2">
+          <button type="button" data-my-action="req-cancel-yes" data-book-id="${escapeHtml(id)}" class="my-btn-danger cursor-pointer">${escapeHtml(t(`my_req_${kind}_yes`))}</button>
+          <button type="button" data-my-action="req-cancel-no" data-book-id="${escapeHtml(id)}" class="book-btn-secondary cursor-pointer">${escapeHtml(t("my_req_keep"))}</button>
+        </div>
+      </div>`;
+  }
+  return `<div class="my-delete-row"><button type="button" data-my-action="req-cancel" data-book-id="${escapeHtml(id)}" class="my-btn-delete cursor-pointer">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>${escapeHtml(t(`my_req_${kind}_btn`))}</button></div>`;
+}
+
+export function renderMyRequestsPanel() {
+  const all = myRequestsSorted();
+  const { list, pager } = myPageSlice("reqs", all);
+  ensureEvents(list.map((x) => x.book).filter(Boolean), renderMyPage);
+  if (!all.length) {
+    return `<div class="my-empty"><p>${escapeHtml(t("my_req_empty"))}</p>
+      <button type="button" onclick="closeModal('my-page-modal'); document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' })" class="btn btn-primary btn-sm mt-3 cursor-pointer">${escapeHtml(t("my_req_browse"))}</button></div>`;
+  }
+  return (
+    list
+      .map((x) => {
+        const { r, book, state } = x;
+        const id = String(r.bookId);
+        const head = book
+          ? myBookHead(book, false)
+          : `<h4 class="book-title">${escapeHtml(r.bookTitle || "")}</h4>`;
+        let actions = "";
+        if (state === "waiting" && book?.status === "Available") actions = myActionBtn("request-now", id, "my_btn_request_now", true);
+        if (state === "with_me" && book?.tier === "pass-along") actions = myActionBtn("pass-on", id, "my_btn_pass_on", true);
+        return `
+        <article class="my-card" data-my-req="${escapeHtml(id)}">
+          ${head}
+          ${myRequestLine(x)}
+          ${book ? `<div class="mt-3">${progressStepsHtml(book)}</div>` : ""}
+          ${actions ? `<div class="book-actions mt-3">${actions}</div>` : ""}
+          ${myCancelHtml(x)}
+        </article>`;
+      })
+      .join("") + pager
+  );
+}
+
+// Cancel my live request (book back to Available, the owner is told), leave
+// a waitlist, or take an ended request off my list.
+export async function cancelMyRequest(bookId) {
+  const x = myRequestsSorted().find((y) => String(y.r.bookId) === String(bookId));
+  if (!x || !currentMember) return;
+  if (isOffline()) {
+    showToast(t("my_req_err_title"), t("err_offline"));
+    return;
+  }
+  const { r, book, state } = x;
+  const kind = state === "live" ? "cancel" : state === "waiting" ? "leave" : "remove";
+  const reqRef = doc(db, "artifacts", appId, "public", "data", "requests", String(r.id));
+  document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = true));
+  // The owner's view of the request (names only) is marked too, so it drops
+  // off their list. Requests from before the private layout may not have
+  // one until the organizer's admin page adds it: then cancel without it.
+  const save = async (withOwnerView) => {
+    const batch = writeBatch(db);
+    batch.update(reqRef, { cancelledAt: serverTimestamp() });
+    if (withOwnerView) batch.update(doc(db, "artifacts", appId, "public", "data", "owner_requests", String(r.id)), { cancelledAt: serverTimestamp() });
+    if (state === "live" && book) {
+      // All in one batch (the rules check it): the book is Available again,
+      // its history gets a "cancelled" step, and request_cancels/{bookId}
+      // names the request, which lets me (not only the owner) move the book.
+      batch.update(doc(db, "artifacts", appId, "public", "data", "books", String(book.id)), {
+        status: "Available",
+        lastEvent: "available",
+        lastEventAt: serverTimestamp()
+      });
+      batch.set(doc(db, "artifacts", appId, "public", "data", "request_cancels", String(book.id)), {
+        bookId: String(book.id),
+        reqId: String(r.id),
+        requesterName: r.requesterName || currentMember.name || "",
+        cancelledAt: serverTimestamp()
+      });
+      addBookEvent(batch, book.id, "cancelled");
+    }
+    await withTimeout(batch.commit());
+  };
+  try {
+    try {
+      await save(true);
+    } catch (err) {
+      if (err?.code !== "not-found") throw err;
+      await save(false);
+    }
+  } catch (err) {
+    console.error("Cancel request error:", err?.code, err?.message, err);
+    document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = false));
+    const denied = err?.code === "permission-denied";
+    const expired = denied && (await loginExpired());
+    showToast(t("my_req_err_title"), expired ? t("my_err_relogin") : denied ? t("my_req_err_denied") : saveErrorText(err));
+    return;
+  }
+  appState.confirmCancelId = "";
+  r.cancelledAt = Date.now();
+  if (state === "live" && book) {
+    book.status = "Available";
+    book.lastEvent = "available";
+    book.lastEventAt = Date.now();
+    eventCache.delete(String(book.id));
+    renderBooks();
+  }
+  renderMyPage();
+  const title = book?.title || r.bookTitle || "";
+  showToast(t(`my_req_${kind}_done_title`), fillTemplate(t(`my_req_${kind}_done_msg`), { title, owner: book?.owner || r.owner || "" }));
+  if (state === "live" && book) emailOwnerCancelled(book);
+}
+
+// Tell the owner by email that the request was cancelled, and the waitlist
+// that the book is available again (best effort; both are also on My page).
+// The circle's mail helper sends them: only it can see their addresses.
+async function emailOwnerCancelled(book) {
+  await callMailHelper("cancelled", { bookId: String(book.id) });
+}

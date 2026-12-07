@@ -1,0 +1,57 @@
+// @ts-nocheck  -- migrated from the single-file site; remove this line and add types gradually
+// Emails that need another member's address go through the circle's mail
+// helper (mail-helper/), plus the shared EmailJS template values.
+
+import { MAIL_HELPER_URL } from "./config";
+import { auth } from "./firebase";
+import { escapeHtml, withTimeout } from "./util";
+
+// Ask the circle's mail helper to send an email that needs another member's
+// address. It checks this member's login and the database itself, so it only
+// sends what the database shows really happened. Best effort: returns the
+// helper's answer ({ ok, sent }) or null.
+export async function callMailHelper(action, data) {
+  if (!MAIL_HELPER_URL || !auth?.currentUser?.getIdToken) return null;
+  try {
+    const idToken = await auth.currentUser.getIdToken();
+    // text/plain keeps it a "simple" request, which Apps Script accepts.
+    const res = await withTimeout(
+      fetch(MAIL_HELPER_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action, idToken, ...data })
+      }),
+      30000
+    );
+    return await res.json();
+  } catch (err) {
+    console.error("Mail helper error:", err?.code, err?.message, err);
+    return null;
+  }
+}
+
+// Change a book's status as a verified member (the My page buttons), or
+// log a check-in (Report status). Saves the book, its history step and, on a Pass Along
+// handover, the new holder's private record in one batch; then logs the
+// organizer's status confirmation.
+// Returns { ok: true, isCheckInFlag } or { ok: false, error, err }.
+// Extra values for the generic EmailJS template (subject, a details box and a
+// footer line), so each email can say its own thing. Values are escaped: the
+// template shows {{{details_html}}} as HTML.
+export function mailExtras({ subject, rows, footer }) {
+  const box = rows
+    .filter(([, v]) => v)
+    .map(([k, v]) => `<div><strong>${escapeHtml(k)}:</strong> ${escapeHtml(String(v))}</div>`)
+    .join("");
+  return {
+    subject: `Book & Chai: ${subject}`,
+    details_html: box
+      ? `<div style="background-color:#FFFFFF;border:1px solid #E3DDD2;padding:14px 18px;margin-bottom:16px;font-family:system-ui,sans-serif;font-size:13px;line-height:1.7;">${box}</div>`
+      : "",
+    footer_note: footer
+  };
+}
+
+function siteUrl() {
+  return `${location.origin}${location.pathname}`.replace(/index\.html$/, "");
+}

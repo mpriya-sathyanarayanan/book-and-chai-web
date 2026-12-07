@@ -26,13 +26,13 @@ If a new doc appears in any of these folders, ask the user before adding it here
 | Section | Check against |
 |---|---|
 | Header table (URLs, repo, Firebase project, data root) | `vite.config.ts` `base`, `index.html` `og:url`, `git remote -v`, `.firebaserc`, `VITE_APP_ID` in `.env.example` |
-| 1. What the site does | `index.html`, `src/main.ts` (I18N strings, `renderBooks`, request/confirm/share flows), mail modal prices in `index.html` |
-| 2. Tech stack | `package.json`, `vite.config.ts`, Firebase init in `src/main.ts` / `src/admin.ts`, Formspree gating (`ENABLE_FORMSPREE_OTHER_FORMS`) |
+| 1. What the site does | `index.html`, `src/i18n.ts` (strings), `src/shelf.ts` (`renderBooks`), `src/requests.ts`, `src/status.ts`, `src/share.ts`, mail modal prices in `index.html` |
+| 2. Tech stack | `package.json`, `vite.config.ts`, Firebase init in `src/firebase.ts` / `src/admin.ts`, Formspree gating (`ENABLE_FORMSPREE_OTHER_FORMS`) |
 | 3. Configuration | `.env.example` and the `env:` block of `.github/workflows/deploy.yml`. **Names only, never values** |
-| 4. Data model | `firestore.rules` (collections, who reads/writes, `validMove`, allowed `lastEvent` values), field lists in `src/main.ts` |
+| 4. Data model | `firestore.rules` (collections, who reads/writes, `validMove`, allowed `lastEvent` values), field lists in the `src/*.ts` modules that write them |
 | 5. Key flows | `submitInviteRequest`, `claimMemberEmail`, `issueFreeMemberId`, `submitNewBook`, `submitBookRequest`, `submitConfirmStatus`, `withTimeout` / `SAVE_TIMEOUT_MS` |
 | 6. Organizer page | `admin.html`, `src/admin.ts` (tabs, cards, `INACTIVE_DAYS`, housekeeping, delete member) |
-| 7. Security model | `firestore.rules`, `src/emailKey.ts`, `escapeHtml` in `src/main.ts`; known limits from the latest `CHANGES-*.md` |
+| 7. Security model | `firestore.rules`, `src/emailKey.ts`, `escapeHtml` in `src/util.ts`; known limits from the latest `CHANGES-*.md` |
 | 8. Develop & deploy | `README.md`, `package.json` scripts, `deploy.yml`, `firebase.json` |
 | 9. Not yet tested / 10. Ideas | latest `CHANGES-*.md`; drop an item once main or the user shows it's done |
 
@@ -52,10 +52,10 @@ Bump the `Last synced with main:` line on every update.
 | Section | Check against | Rule |
 |---|---|---|
 | Quick links | `vite.config.ts` base, `index.html` `og:url`, `git remote -v`, services in use | code-backed |
-| Tab 1: Two-tier shelf, pledge | `tier_*` and `pledge_*` strings in `src/main.ts` (English I18N) | code-backed; "Why Book & Chai exists" is not code, so leave it |
+| Tab 1: Two-tier shelf, pledge | `tier_*` and `pledge_*` strings in `src/i18n.ts` (English) | code-backed; "Why Book & Chai exists" is not code, so leave it |
 | Tab 1: Who can update / Membership | `submitConfirmStatus`, `verifyExistingMember`, `claimMemberEmail` | code-backed |
-| Tab 2: How it works, member journey, organizer page, admin routine | `src/main.ts`, `src/admin.ts`, `firestore.rules`, `deploy.yml` | code-backed; routine items about Gmail/EmailJS quota are not code, so keep them |
-| Tab 3: Japan Post playbook | `mail_*` strings in `src/main.ts`, mail modal in `index.html` | prices follow the site; real-world price changes are the user's call |
+| Tab 2: How it works, member journey, organizer page, admin routine | `src/*.ts` member site modules, `src/admin.ts`, `firestore.rules`, `deploy.yml` | code-backed; routine items about Gmail/EmailJS quota are not code, so keep them |
+| Tab 3: Japan Post playbook | `mail_*` strings in `src/i18n.ts`, mail modal in `index.html` | prices follow the site; real-world price changes are the user's call |
 | Tab 4: Roadmap | merged PRs, latest `CHANGES-*.md` ("Ideas for later") | add 🟢 DONE rows for shipped tech work, and move PLANNED tech items to DONE once on main. **Never** change community items (members, meetups, Instagram) without asking |
 
 Bump the `Last synced with main:` line on every update.
