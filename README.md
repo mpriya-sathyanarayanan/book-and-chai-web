@@ -10,7 +10,7 @@ cp .env.example .env   # then fill in the values
 npm run dev            # http://localhost:5173/book-and-chai/
 ```
 
-Pages: `/book-and-chai/` (members) and `/book-and-chai/admin.html` (organizer).
+Pages: `/` (members) and `/admin.html` (organizer). The **Test / Production** toggle in the admin header opens the other site's admin page (on `npm run dev` it switches the database in place).
 
 ## Build
 
@@ -48,11 +48,18 @@ Gmail that sends the emails needing another member's address (request alerts to 
 - **Pull requests:** `.github/workflows/test.yml` runs the tests (and the build) on every PR to `main`, so a failure shows on the PR before merging.
 - **Deploys:** `.github/workflows/deploy.yml` runs the tests before building. If any test fails, the build fails, the deploy is skipped, and the live site stays on the last good version.
 
-## Deploy (GitHub Pages)
+## Sites and deploys (Firebase Hosting)
 
-1. Repo -> Settings -> Pages -> Source: **GitHub Actions**.
-2. Repo -> Settings -> Secrets and variables -> Actions -> **Variables**: add every `VITE_*` name from `.env.example`.
-3. Push to `main`.
+| Site | Firebase project | Data | Emails |
+|---|---|---|---|
+| **Production**: https://book-and-chai.web.app | `book-and-chai` | real members only | on |
+| **Test**: https://book-and-chai-test.web.app | `book-and-chai-test` | test members and test books | off |
+
+- Production builds from `.env` (or the GitHub **Variables**); test builds with `--mode staging`, which adds `.env.staging` (the test project's settings, emails off).
+- `npm run deploy:test` / `npm run deploy:prod` run the tests, build, and deploy the site and `firestore.rules` to that project (Firebase CLI logged in as the circle's admin account).
+- Push to `main`: `.github/workflows/deploy.yml` tests and builds, deploys production if the repo secret `FIREBASE_SERVICE_ACCOUNT` is set, and publishes `redirect/` to GitHub Pages, so the old address `mpriya-sathyanarayanan.github.io/book-and-chai-web/` sends people to the same page on book-and-chai.web.app.
+- Try changes on the test site first. Never add test books or test members to production.
+- The data that was on production until 2026-12-07 is all test data. It was copied to the test project, and production was emptied.
 
 Note: `VITE_*` values are bundled into the public site, so `.env` separates environments; it does not keep values secret.
 

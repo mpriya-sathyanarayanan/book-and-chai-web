@@ -10,7 +10,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:rules": "npx -y firebase-tools@14 emulators:exec --only firestore --project demo-book-and-chai \"vitest run --config rules-tests/vitest.config.mjs\""
+    "test:rules": "npx -y firebase-tools@14 emulators:exec --only firestore --project demo-book-and-chai \"vitest run --config rules-tests/vitest.config.mjs\"",
+    "build:test": "tsc --noEmit && vite build --mode staging",
+    "deploy:prod": "npm test && npm run build && firebase deploy --only hosting,firestore:rules -P prod",
+    "deploy:test": "npm test && npm run build:test && firebase deploy --only hosting,firestore:rules -P test"
   },
   "dependencies": {
     "@emailjs/browser": "^4.4.1",

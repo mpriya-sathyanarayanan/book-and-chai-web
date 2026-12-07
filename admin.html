@@ -20,8 +20,13 @@
       <div class="flex items-center gap-3">
         <span class="inline-flex items-center gap-2 font-brand text-[1.6rem] font-semibold tracking-tight text-[#161b26]"><span class="brand-dot" aria-hidden="true"></span>Book &amp; Chai</span>
         <span class="admin-badge text-[11px] uppercase tracking-[0.12em] font-bold px-2.5 py-1 rounded-full">
-          Organizer View
+          Admin View
         </span>
+        <!-- Which database the page shows: production (real members) or test. -->
+        <div class="db-switch" role="group" aria-label="Database">
+          <button type="button" data-db-env="test" aria-pressed="false">Test</button>
+          <button type="button" data-db-env="production" aria-pressed="false">Production</button>
+        </div>
       </div>
 
       <div id="auth-controls" class="hidden flex items-center gap-2.5">
@@ -124,7 +129,7 @@
           </label>
         </div>
         <div class="flex items-center gap-2 sm:flex-nowrap flex-wrap">
-          <input id="admin-search" type="text" placeholder="Search…" class="flex-1 sm:flex-none sm:w-56 px-3.5 py-2 rounded-full border border-[#e4e6ee] bg-[#ffffff] text-xs focus:outline-none focus:border-[#1e2a4a]" />
+          <input id="admin-search" type="text" placeholder="Search any value: Member ID, email, title…" title="Matches any value in the records. Type several words to narrow it down; Esc clears." class="flex-1 sm:flex-none sm:w-72 px-3.5 py-2 rounded-full border border-[#e4e6ee] bg-[#ffffff] text-xs focus:outline-none focus:border-[#1e2a4a]" />
           <button id="refresh-btn" type="button" title="Reload the page with the latest data" aria-label="Refresh page" class="bc-btn-outline px-3.5 py-2 text-xs font-medium shrink-0 whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5">
             <svg id="refresh-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
             Refresh
@@ -143,7 +148,6 @@
         </table>
       </div>
       <div id="table-empty" class="hidden py-12 text-center text-xs text-[#5f6577]">
-        No matching records found in this view.
       </div>
     </div>
 

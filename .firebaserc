@@ -1,5 +1,7 @@
 {
   "projects": {
-    "default": "book-and-chai"
+    "default": "book-and-chai",
+    "prod": "book-and-chai",
+    "test": "book-and-chai-test"
   }
 }

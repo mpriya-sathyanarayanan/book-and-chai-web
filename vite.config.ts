@@ -1,9 +1,10 @@
 import { defineConfig } from "vite";
 import { resolve } from "node:path";
 
-// GitHub Pages serves this repo at /book-and-chai/
+// Firebase Hosting serves the site at the root: book-and-chai.web.app (production)
+// and book-and-chai-test.web.app (test, built with --mode staging).
 export default defineConfig({
-  base: "/book-and-chai-web/",
+  base: "/",
   build: {
     rollupOptions: {
       input: {

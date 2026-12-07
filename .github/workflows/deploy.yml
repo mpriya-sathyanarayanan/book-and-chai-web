@@ -1,4 +1,4 @@
-name: Deploy to GitHub Pages
+name: Deploy
 
 on:
   push:
@@ -46,16 +46,48 @@ jobs:
       - name: Unit tests (forms)
         run: npm test
       - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-artifact@v4
         with:
+          name: site
           path: dist
 
-  deploy:
+  # Production site: book-and-chai.web.app. Needs the repo secret
+  # FIREBASE_SERVICE_ACCOUNT (a service account key of the book-and-chai
+  # project with the "Firebase Hosting Admin" role); skipped until it's set,
+  # and then `npm run deploy:prod` from a laptop does the same.
+  firebase:
     needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - id: check
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: echo "ok=${{ env.SA != '' }}" >> "$GITHUB_OUTPUT"
+      - if: steps.check.outputs.ok == 'true'
+        uses: actions/checkout@v4
+      - if: steps.check.outputs.ok == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: dist
+      - if: steps.check.outputs.ok == 'true'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: book-and-chai
+          channelId: live
+
+  # The old address (GitHub Pages) now only redirects to book-and-chai.web.app.
+  pages:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: redirect
       - id: deployment
         uses: actions/deploy-pages@v4
