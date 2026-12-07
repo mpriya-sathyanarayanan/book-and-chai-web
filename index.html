@@ -627,67 +627,34 @@
   <!-- ========================================== -->
   <div id="confirm-status-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/45 p-4 overflow-y-auto">
     <div class="bg-cream rounded-sm max-w-md w-full p-6 sm:p-7 border border-hairline shadow-xl relative my-8">
-      <button onclick="closeModal('confirm-status-modal')" class="absolute top-4 right-4 text-sepia hover:text-ink text-sm cursor-pointer">✕</button>
+      <button onclick="closeModal('confirm-status-modal')" class="absolute top-4 right-4 text-sepia hover:text-ink text-sm cursor-pointer" aria-label="Close">✕</button>
 
-      <p data-i18n="conf_eyebrow" class="text-[11px] uppercase tracking-widest text-terracotta">Owner & Member Verification</p>
-      <h3 id="confirm-modal-title" class="font-editorial text-2xl text-ink mt-1">Confirm Book Status</h3>
+      <p data-i18n="conf_eyebrow" class="text-[11px] uppercase tracking-widest text-terracotta">Report status</p>
+      <h3 id="confirm-modal-title" class="font-editorial text-2xl text-ink mt-1"></h3>
       <p id="confirm-modal-meta" class="text-xs text-sepia mt-1"></p>
-      <div class="mt-2 p-2.5 bg-white border border-hairline rounded-sm space-y-1">
-        <p id="confirm-role-guide" class="text-[11px] font-medium text-ink leading-relaxed"></p>
-        <p id="confirm-tier-rule-note" class="text-[11px] text-sepia leading-relaxed"></p>
-        <p id="confirm-fallback-note" data-i18n="conf_fallback_note" class="text-[11px] text-sepia leading-relaxed"></p>
-      </div>
 
-      <div id="confirm-own-note" class="hidden mt-3 p-2.5 rounded-sm bg-[#FFF6DF] border border-[#E0A526]/50 text-xs text-ink" role="status">
+      <!-- Own book: status changes happen on My page -->
+      <div id="confirm-own-note" class="hidden mt-4 p-2.5 rounded-sm bg-[#FFF6DF] border border-[#E0A526]/50 text-xs text-ink" role="status">
         <p data-i18n="conf_own_note">This is your book. Update its status on My page (My books).</p>
         <button type="button" onclick="closeModal('confirm-status-modal'); openMyPage('books', document.getElementById('confirm-book-id').value)" data-i18n="conf_own_btn" class="mt-2 btn btn-primary btn-sm cursor-pointer">Open My page</button>
       </div>
 
-      <form onsubmit="submitConfirmStatus(event)" class="mt-4 space-y-3.5">
+      <form id="confirm-form" onsubmit="submitConfirmStatus(event)" class="mt-4 space-y-3.5">
         <input type="hidden" id="confirm-book-id" />
-
+        <p data-i18n="conf_intro" class="text-xs text-ink leading-relaxed">Does this book's status look wrong? Let the owner and the organizer know, and they'll check it.</p>
         <div>
-          <label data-i18n="conf_action_label" class="block text-xs font-medium text-ink mb-1">Status Update *</label>
-          <select id="confirm-action" onchange="toggleRecipientEmailField()" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink">
-            <option value="mark-borrowed" data-i18n="conf_opt_borrowed">Confirm Handoff / Mark as Borrowed</option>
-            <option value="mark-available" data-i18n="conf_opt_available">Mark as Available Again (Returned / Ready to Pass Along)</option>
-            <option value="flag-checkin" data-i18n="conf_opt_checkin">Flag Status Check-In (If Status Wasn't Updated)</option>
-          </select>
+          <label for="confirm-note" data-i18n="conf_note_label" class="block text-xs font-medium text-ink mb-1">What looks wrong? (optional)</label>
+          <textarea id="confirm-note" rows="3" maxlength="500" data-i18n-placeholder="conf_note_ph" placeholder="For example: it says Available, but I think Aiko lent it out last week." class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink"></textarea>
         </div>
 
-        <div>
-          <label data-i18n="conf_email_label" class="block text-xs font-medium text-ink mb-1">Registered Member Email ID *</label>
-          <input type="email" id="confirm-email" required data-i18n-placeholder="conf_email_ph" placeholder="you@example.com" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
-        </div>
-
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label data-i18n="conf_id_label" class="text-xs font-medium text-ink">Member Invite ID *</label>
-            <button type="button" onclick="switchFromConfirmToInviteModal()" data-i18n="add_get_id_link" class="guest-only link-quiet text-[11px] text-terracotta cursor-pointer">
-              Need an ID? Join the Circle →
-            </button>
-          </div>
-          <input type="text" id="confirm-member-id" required data-i18n-placeholder="conf_id_ph" placeholder="BC-XXXX-000" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs uppercase text-ink focus:outline-none focus:border-ink" />
-        </div>
-
-        <div id="confirm-recipient-wrap">
-          <label data-i18n="conf_rec_label" class="block text-xs font-medium text-ink mb-1">Recipient / Borrower Email (Optional)</label>
-          <input type="email" id="confirm-recipient-email" data-i18n-placeholder="conf_rec_ph" placeholder="borrower@example.com" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
-          <p data-i18n="conf_rec_hint" class="mt-1 text-[11px] text-sepia leading-relaxed">
-            For Pass Along books, any verified circle member with a Member Invite ID can mark the book Available again after reading.
-          </p>
-        </div>
-
-        <div id="confirm-error" class="hidden text-[11px] text-terracotta leading-relaxed">
+        <div id="confirm-error" class="hidden text-[11px] text-terracotta leading-relaxed" role="alert">
           <span id="confirm-error-text"></span>
-          <button type="button" onclick="switchFromConfirmToInviteModal()" data-i18n="inline_join_link" class="link-quiet ml-1 font-semibold text-terracotta hover:text-ink cursor-pointer">
-            Join the Circle →
-          </button>
         </div>
 
         <button type="submit" data-i18n="conf_btn_submit" class="w-full py-2.5 rounded-sm bg-ink text-cream text-xs font-medium hover:bg-ink/90 transition-colors cursor-pointer">
-          Verify & Update Status
+          Send report
         </button>
+        <p data-i18n="conf_footer" class="text-[11px] text-sepia leading-relaxed">To change the status of your own book, use My page.</p>
       </form>
     </div>
   </div>

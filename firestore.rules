@@ -448,6 +448,24 @@ service cloud.firestore {
       allow delete: if isAdmin() || (hasSession() && resource.data.memberId == sessionMember());
     }
 
+    // ---------- status reports, as the owner sees them ----------
+    // One per Report status (same ID as its confirmation, same batch): the
+    // book and the reporter's note, never who sent it. The book's current
+    // owner reads them on My page, one book at a time.
+    match /artifacts/book-and-chai-japan/public/data/checkin_notes/{confId} {
+      allow create: if isAdmin() || (hasSession()
+        && request.resource.data.keys().hasOnly(['bookId', 'note', 'at'])
+        && request.resource.data.at == request.time
+        && str(request.resource.data.note, 500)
+        && !exists(confirmationPath(confId))
+        && getAfter(confirmationPath(confId)).data.memberId == sessionMember()
+        && getAfter(confirmationPath(confId)).data.actionType == 'checkin_flag'
+        && getAfter(confirmationPath(confId)).data.bookId == request.resource.data.bookId);
+      allow read: if isAdmin() || (hasSession()
+        && bookOwnerId(resource.data.bookId) == sessionMember());
+      allow update, delete: if isAdmin();
+    }
+
     // ---------- deletion audit log ----------
     // Organizer-only, except that a member deleting their own book from My
     // page writes its entry ({bookId}_owner) in the same batch.

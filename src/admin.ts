@@ -257,6 +257,15 @@ import { emailKey } from "./emailKey";
       for (const c of store.confirmations) {
         if (!("ownerMemberId" in c)) continue;
         try {
+          // Older status reports: the owner now reads them from checkin_notes.
+          if (c.actionType === "checkin_flag") {
+            const note = c.followUpNote && c.followUpNote !== "Admin needs to follow up" ? c.followUpNote : "";
+            await setDoc(doc(db, ...base, "checkin_notes", c.id), {
+              bookId: String(c.bookId || ""),
+              note: String(note).slice(0, 500),
+              at: new Date(Number(c.confirmedAt) || Date.now())
+            });
+          }
           await updateDoc(doc(db, ...base, "confirmations", c.id), { ownerMemberId: deleteField() });
           unlinked++;
         } catch (err) {
@@ -435,6 +444,7 @@ import { emailKey } from "./emailKey";
           <div>
             <p><span class="font-semibold text-[#121a2e]">${esc(c.bookTitle)}</span> <span class="text-[#5f6577]">— shelf shows “${esc(c.newStatus || "—")}”</span></p>
             <p class="text-[11px] text-[#5f6577] mt-0.5">Flagged by ${esc(c.memberId || "—")} (${esc(c.verifiedByEmail || "no email")}) on ${fmtDate(c.confirmedAt)}</p>
+            ${c.followUpNote && c.followUpNote !== "Admin needs to follow up" ? `<p class="text-[11px] text-[#121a2e] mt-0.5">“${esc(c.followUpNote)}”</p>` : ""}
           </div>
           <button data-resolve-followup="${esc(c.id)}" class="bc-btn-outline px-2.5 py-1 text-[11px] font-medium cursor-pointer">Mark resolved</button>
         </li>`).join("");
@@ -921,6 +931,7 @@ import { emailKey } from "./emailKey";
           refs.push(doc(db, ...base, "owner_requests", r.id));
           refs.push(doc(db, ...base, "request_contacts", r.id));
         }
+        for (const c of store.confirmations.filter(isTestRow)) refs.push(doc(db, ...base, "checkin_notes", c.id));
         setTestStatus(`Removing ${list.length} test books…`);
         await commitDeletes(refs);
         setTestStatus(`Removed ${list.length} test books.`);

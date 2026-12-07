@@ -282,6 +282,32 @@ describe("requests keep contact details private", () => {
   });
 });
 
+describe("status reports (checkin_notes)", () => {
+  const report = (db, id, over = {}, note = { bookId: "lend-1", note: "I think it's out", at: serverTimestamp() }) => {
+    const b = writeBatch(db);
+    b.set(doc(db, D, "confirmations", id), confData({ actionType: "checkin_flag", followUpNote: "I think it's out", ...over }));
+    if (note) b.set(doc(db, D, "checkin_notes", id), note);
+    b.set(ev(db, "lend-1", id), { type: "checkin", at: serverTimestamp() });
+    return b.commit();
+  };
+  it("a member reports with a note; only the owner reads it, without the reporter's details", async () => {
+    const v = as("v"); await login(v, "v", VARUN);
+    await assertSucceeds(report(v, "k1"));
+    const p = as("p"); await login(p, "p", PRIYA);
+    const snap = await assertSucceeds(getDocs(query(collection(p, D, "checkin_notes"), where("bookId", "==", "lend-1"))));
+    const text = allText(snap.docs);
+    if (!text.includes("I think it's out") || text.includes(VARUN.id) || text.includes(VARUN.email)) throw new Error(text);
+    await assertFails(getDocs(query(collection(v, D, "checkin_notes"), where("bookId", "==", "lend-1"))));
+    await assertFails(getDocs(collection(p, D, "checkin_notes")));
+  });
+  it("must go with the member's own report, and carry no names or emails", async () => {
+    const v = as("v"); await login(v, "v", VARUN);
+    await assertFails(setDoc(doc(v, D, "checkin_notes", "k2"), { bookId: "lend-1", note: "x", at: serverTimestamp() }));
+    await assertFails(report(v, "k3", {}, { bookId: "lend-1", note: "x", at: serverTimestamp(), who: VARUN.email }));
+    await assertFails(report(v, "k4", {}, { bookId: "pass-1", note: "x", at: serverTimestamp() }));
+  });
+});
+
 describe("mail helper log", () => {
   it("members can't read or write it (only the helper, as the circle Gmail, can)", async () => {
     const v = as("v"); await login(v, "v", VARUN);
