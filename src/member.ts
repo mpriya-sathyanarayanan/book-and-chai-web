@@ -290,6 +290,7 @@ function syncReportThreads(rows) {
           else memberData.reportThreads.delete(id);
           renderMemberNav();
           renderMyPage();
+          renderBooks(); // Report status waits while this message is open
         },
         (err) => console.error("Status message conversation error:", err?.code, err?.message, err)
       )

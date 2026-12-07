@@ -78,6 +78,15 @@ export function onWaitlistFor(book) {
   return true;
 }
 
+// Do I have a status message about this book that's still open? Then
+// Report status waits until it's closed (one open message per book).
+export function myOpenReportFor(bookId) {
+  for (const rep of memberData.reportThreads.values()) {
+    if (String(rep.bookId) === String(bookId) && rep.state !== "resolved") return rep;
+  }
+  return null;
+}
+
 // My own live request for this book, as the shelf card shows it: "live"
 // (waiting for the owner: ✓ Requested), "with_me" (handed over to me:
 // ✓ With you), or "" (none: the card shows Request / Waitlist as usual).

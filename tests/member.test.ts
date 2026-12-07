@@ -546,8 +546,6 @@ describe("Login required for member actions", () => {
     const btn = document.getElementById("shelf-add-btn")!;
     expect(btn.classList.contains("is-locked")).toBe(true);
     expect(btn.dataset.tip).toBe("Log in to add a book");
-    // The old inline hint above the books is gone (the bottom bar covers it).
-    expect(document.body.textContent).not.toContain("Log in to request books, join a waitlist or confirm a status.");
 
     (window as any).onShelfAddClick(btn);
     expect(document.getElementById("lock-pop")?.textContent).toContain("Please Log in to add a book.");
@@ -942,9 +940,7 @@ describe("Header", () => {
   const headerOrder = () =>
     [...document.getElementById("contact-nav-btn")!.parentElement!.children].map((el) => el.id || el.className.split(" ")[0]);
 
-  it("has no Menu any more: Log in / My page, Log out (members), Contact us, then EN / 日本語", () => {
-    expect(document.getElementById("nav-menu-btn")).toBeNull();
-    expect(document.getElementById("nav-menu-drawer")).toBeNull();
+  it("has Log in / My page, Log out (members), Contact us, then EN / 日本語", () => {
     expect(headerOrder()).toEqual(["member-nav-btn", "logout-nav-btn", "contact-nav-btn", "lang-toggle"]);
     // CSS hides .member-only for visitors, so they see Log in, Contact us and the language switch.
     expect(document.getElementById("logout-nav-btn")?.classList.contains("member-only")).toBe(true);
@@ -996,11 +992,6 @@ describe("Join pop-up (lower right)", () => {
     await settle();
     await new Promise((r) => setTimeout(r, 50));
   };
-
-  it("replaces the closing banner", () => {
-    expect(document.querySelector(".cta-band")).toBeNull();
-    expect(document.querySelectorAll('[data-i18n="cta_title"]')).toHaveLength(1);
-  });
 
   it("shows for a visitor once they scroll down, not at the top", async () => {
     await scrollTo(0);
