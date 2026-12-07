@@ -168,7 +168,7 @@ describe("My page", () => {
     expect(document.querySelector('[data-my-action="returned"][data-book-id="lend-1"]')).not.toBeNull();
   });
 
-  it("shows my books 10 at a time, books that need me first, with Show more", async () => {
+  it("shows my books 6 a page, books that need me first, with page numbers", async () => {
     for (let i = 1; i <= 22; i++) {
       const id = `many-${i}`;
       putDoc(pathOf("books", id), { id, title: `Book ${i}`, author: "A", tier: "lend", owner: PRIYA.name, status: "Available", createdAt: 1000 + i });
@@ -178,17 +178,21 @@ describe("My page", () => {
     await logIn(PRIYA);
     tab("books");
     const cards = () => [...document.querySelectorAll("#my-panel [data-my-book]")].map((el) => (el as HTMLElement).dataset.myBook);
-    expect(cards()).toHaveLength(10);
+    const pages = () => [...document.querySelectorAll('#my-panel [data-page-list="books"]:not(.shelf-page-arrow)')].map((el) => el.textContent);
+    expect(cards()).toHaveLength(6);
     expect(cards()[0]).toBe("lend-1");
     expect(cards()[1]).toBe("many-22"); // then newest first
-    const more = () => document.querySelector('[data-my-action="more-books"]');
-    expect(more()?.textContent).toBe("Show 10 more · 23 books");
-    click(more());
-    expect(cards()).toHaveLength(20);
-    expect(more()?.textContent).toBe("Show 3 more · 23 books");
-    click(more());
-    expect(cards()).toHaveLength(23);
-    expect(more()).toBeNull();
+    expect(pages()).toEqual(["1", "2", "3", "4"]); // 23 books
+    expect(document.querySelector("#my-panel .shelf-range")?.textContent).toBe("Books 1–6 of 23");
+    click(document.querySelector('#my-panel [data-page-list="books"][data-page="4"]:not(.shelf-page-arrow)'));
+    expect(cards()).toHaveLength(5);
+    expect(document.querySelector("#my-panel .shelf-page.is-current")?.textContent).toBe("4");
+  });
+
+  it("shows no page numbers with 6 books or fewer", async () => {
+    await logIn(PRIYA);
+    tab("books");
+    expect(document.querySelector("#my-panel .shelf-pager")).toBeNull();
   });
 
   it("marks a Lend book returned", async () => {
@@ -673,6 +677,28 @@ describe("My own books", () => {
     expect(panel()).toContain("You haven't listed any books yet.");
     // Varun's book is untouched.
     expect(fake.store.has(pathOf("books", "pass-1"))).toBe(true);
+  });
+
+  it("shows a test book without its [TEST] prefix, and deletes it with the stored title", async () => {
+    putDoc(pathOf("books", "test-001"), {
+      id: "test-001", title: "[TEST] Atomic Habits", author: "James Clear", tier: "lend", city: "Tokyo",
+      owner: PRIYA.name, status: "Available", note: "", createdAt: 3, isTest: true
+    });
+    putDoc(pathOf("book_contacts", "test-001"), { ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email, updatedAt: 3 });
+    await settle();
+    const shelfCard = document.querySelector('[data-book-action][data-book-id="test-001"]')?.closest("article, .book-card, li, div[data-id]") as HTMLElement | null;
+    expect(document.body.textContent).toContain("Atomic Habits");
+    expect(document.body.textContent).not.toContain("[TEST]");
+    expect(shelfCard).not.toBeNull();
+
+    await logIn(PRIYA);
+    tab("books");
+    expect(panel()).toContain("Atomic Habits");
+    expect(panel()).not.toContain("[TEST]");
+    click(document.querySelector('[data-my-action="delete"][data-book-id="test-001"]'));
+    click(document.querySelector('[data-my-action="delete-yes"]'));
+    await settle();
+    expect(fake.store.get(pathOf("deletions", "test-001_owner"))).toMatchObject({ bookId: "test-001", title: "[TEST] Atomic Habits" });
   });
 
   it("offers Delete only while the book is Available", async () => {

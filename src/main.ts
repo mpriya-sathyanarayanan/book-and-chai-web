@@ -166,6 +166,16 @@ const COVER_PALETTES = [
 const COVER_PASS = "bg-gradient-to-br from-[#2C3D66] via-[#1E2A4A] to-[#121A2E]";
 const COVER_LEND = "bg-gradient-to-br from-[#C56A45] via-[#B4532F] to-[#6E2E18]";
 
+// The organizer's test books are stored as "[TEST] Title" (so the admin page
+// can find and remove them), but the site shows just "Title": it reads
+// naturally and the cover lookup finds the real book's cover. storedTitle
+// keeps the saved title for writes the rules compare with it.
+const TEST_TITLE_PREFIX = /^\[TEST\]\s*/;
+function withShownTitle(book) {
+  if (typeof book.title !== "string" || !TEST_TITLE_PREFIX.test(book.title)) return book;
+  return { ...book, storedTitle: book.title, title: book.title.replace(TEST_TITLE_PREFIX, "") };
+}
+
 async function initCloudSync() {
   if (!db || !auth) return;
 
@@ -208,7 +218,7 @@ async function initCloudSync() {
     (snapshot) => {
       const liveBooks = [];
       snapshot.forEach((docSnap) => {
-        liveBooks.push({ id: docSnap.id, ...docSnap.data() });
+        liveBooks.push(withShownTitle({ id: docSnap.id, ...docSnap.data() }));
       });
       liveBooks.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       books = liveBooks;
@@ -1021,8 +1031,7 @@ function openMyPage(tab, focusBookId = "") {
   }
   // My books starts again from the first page, or from the page that holds
   // the book the member came for ("Manage in My page" on a shelf card).
-  myBooksVisible = MY_BOOKS_PAGE;
-  myReqsVisible = MY_BOOKS_PAGE;
+  myPages.books = myPages.reqs = myPages.favs = 1;
   notifSeenBefore = getNotifSeen();
   confirmDeleteId = "";
   confirmCancelId = "";
@@ -1042,10 +1051,10 @@ function showMyTab(tab, focusBookId = "") {
   const id = String(focusBookId || "");
   if (id && tab === "books") {
     const idx = myBooksSorted().findIndex((b) => String(b.id) === id);
-    if (idx >= myBooksVisible) myBooksVisible = Math.ceil((idx + 1) / MY_BOOKS_PAGE) * MY_BOOKS_PAGE;
+    if (idx >= 0) myPages.books = Math.floor(idx / MY_PAGE_SIZE) + 1;
   } else if (id && tab === "requests") {
     const idx = myRequestsSorted().findIndex((x) => String(x.r.bookId) === id);
-    if (idx >= myReqsVisible) myReqsVisible = Math.ceil((idx + 1) / MY_BOOKS_PAGE) * MY_BOOKS_PAGE;
+    if (idx >= 0) myPages.reqs = Math.floor(idx / MY_PAGE_SIZE) + 1;
   }
   myFocusId = id;
   clearTimeout(myFocusTimer);
@@ -1087,8 +1096,21 @@ function myBooks() {
 
 // My books, a page at a time: books that need the member (asked for, then
 // lent out) first, then Available ones, newest first within each group.
-const MY_BOOKS_PAGE = 10;
-let myBooksVisible = MY_BOOKS_PAGE;
+// My page lists (My books, My requests, Favourites): 6 a page, with page
+// numbers when there are more than 6.
+const MY_PAGE_SIZE = 6;
+const myPages = { books: 1, reqs: 1, favs: 1 };
+
+// This page of a My page list, and its page numbers (empty for one page).
+function myPageSlice(key, all) {
+  const total = Math.ceil(all.length / MY_PAGE_SIZE);
+  myPages[key] = Math.min(Math.max(1, myPages[key]), Math.max(1, total));
+  const p = myPages[key];
+  return {
+    list: all.slice((p - 1) * MY_PAGE_SIZE, p * MY_PAGE_SIZE),
+    pager: total > 1 ? `<div class="mt-5 text-center">${pagerHtml(key, p, total, all.length, MY_PAGE_SIZE)}</div>` : ""
+  };
+}
 const MY_BOOKS_ORDER = { Requested: 0, Borrowed: 1 };
 function myBooksSorted() {
   return myBooks()
@@ -1190,7 +1212,7 @@ async function deleteMyBook(book) {
   const batch = writeBatch(db);
   batch.set(doc(db, "artifacts", appId, "public", "data", "deletions", `${id}_owner`), {
     bookId: id,
-    title: book.title || "",
+    title: book.storedTitle ?? book.title ?? "",
     author: book.author || "",
     tier: book.tier || "",
     owner: book.owner || "",
@@ -1213,8 +1235,7 @@ async function deleteMyBook(book) {
 function renderMyBooksPanel() {
   const all = myBooksSorted();
   // History is loaded only for the books on screen.
-  const list = all.slice(0, myBooksVisible);
-  const remaining = all.length - list.length;
+  const { list, pager } = myPageSlice("books", all);
   ensureEvents(list, renderMyPage);
   if (!all.length) {
     return `<div class="my-empty"><p>${escapeHtml(t("my_books_empty"))}</p>
@@ -1246,10 +1267,7 @@ ${requesterEmail(req) ? ` · <a class="text-link" href="mailto:${escapeHtml(requ
           ${myDeleteHtml(book)}
         </article>`;
     })
-    .join("") +
-    (remaining > 0
-      ? `<div class="mt-4 text-center"><button type="button" data-my-action="more-books" class="btn btn-outline btn-sm cursor-pointer">${escapeHtml(fillTemplate(t("shelf_show_more"), { n: String(Math.min(remaining, MY_BOOKS_PAGE)), total: String(all.length) }))}</button></div>`
-      : "");
+    .join("") + pager;
 }
 
 // When I said I emailed the requester of this request (a "contacted" step
@@ -1367,7 +1385,6 @@ function notificationActions(n) {
 // or removing a request that has ended only changes my own entry.
 const MY_REQ_STEPS = new Set(["requested", "handed_over", "returned", "passed_along", "available", "cancelled"]);
 const REQ_LIVE_WINDOW_MS = 10 * 60 * 1000; // a request is saved up to this long after the book move
-let myReqsVisible = MY_BOOKS_PAGE;
 let confirmCancelId = "";
 
 // Where my request stands: live (waiting for the owner), with_me (handed
@@ -1439,8 +1456,7 @@ function myCancelHtml(x) {
 
 function renderMyRequestsPanel() {
   const all = myRequestsSorted();
-  const list = all.slice(0, myReqsVisible);
-  const remaining = all.length - list.length;
+  const { list, pager } = myPageSlice("reqs", all);
   ensureEvents(list.map((x) => x.book).filter(Boolean), renderMyPage);
   if (!all.length) {
     return `<div class="my-empty"><p>${escapeHtml(t("my_req_empty"))}</p>
@@ -1466,10 +1482,7 @@ function renderMyRequestsPanel() {
           ${myCancelHtml(x)}
         </article>`;
       })
-      .join("") +
-    (remaining > 0
-      ? `<div class="mt-4 text-center"><button type="button" data-my-action="more-reqs" class="btn btn-outline btn-sm cursor-pointer">${escapeHtml(fillTemplate(t("shelf_show_more"), { n: String(Math.min(remaining, MY_BOOKS_PAGE)), total: String(all.length) }))}</button></div>`
-      : "")
+      .join("") + pager
   );
 }
 
@@ -1559,8 +1572,9 @@ function myFavoriteBooks() {
 }
 
 function renderFavoritesPanel() {
-  const list = myFavoriteBooks();
-  if (!list.length) return `<div class="my-empty"><p>${escapeHtml(t("my_fav_empty"))}</p></div>`;
+  const all = myFavoriteBooks();
+  if (!all.length) return `<div class="my-empty"><p>${escapeHtml(t("my_fav_empty"))}</p></div>`;
+  const { list, pager } = myPageSlice("favs", all);
   return list
     .map((book) => {
       const id = String(book.id);
@@ -1580,7 +1594,7 @@ function renderFavoritesPanel() {
           <div class="book-actions mt-3">${ask}${myActionBtn("unfav", id, "fav_remove")}</div>
         </article>`;
     })
-    .join("");
+    .join("") + pager;
 }
 
 function renderNotificationsPanel() {
@@ -1666,16 +1680,6 @@ async function loginExpired() {
 
 // Buttons on My page: the logged-in member changes a book's status.
 async function onMyPageAction(action, bookId) {
-  if (action === "more-books") {
-    myBooksVisible += MY_BOOKS_PAGE;
-    renderMyPage();
-    return;
-  }
-  if (action === "more-reqs") {
-    myReqsVisible += MY_BOOKS_PAGE;
-    renderMyPage();
-    return;
-  }
   if (action === "my-req") {
     showMyTab("requests", bookId);
     return;
@@ -2117,6 +2121,11 @@ const I18N = {
     share_add_another: "Add another book",
     share_done: "Done",
     shelf_show_more: "Show {n} more · {total} books",
+    shelf_range: "Books {from}–{to} of {total}",
+    shelf_pages_label: "Bookshelf pages",
+    shelf_page_label: "Page {n}",
+    shelf_prev: "Previous page",
+    shelf_next: "Next page",
     share_card_btn: "Copy link to share",
     share_card_copied_title: "Link copied",
     share_card_copied_msg: "The book's link is copied to your clipboard. Paste it anywhere to share.",
@@ -2513,6 +2522,11 @@ const I18N = {
     share_add_another: "別の本を追加",
     share_done: "閉じる",
     shelf_show_more: "さらに{n}冊を表示 · 全{total}冊",
+    shelf_range: "全{total}冊中 {from}〜{to}冊目",
+    shelf_pages_label: "本棚のページ",
+    shelf_page_label: "{n}ページ目",
+    shelf_prev: "前のページ",
+    shelf_next: "次のページ",
     share_card_btn: "シェア用リンクをコピー",
     share_card_copied_title: "リンクをコピーしました",
     share_card_copied_msg: "本のリンクをクリップボードにコピーしました。好きな場所に貼り付けてシェアしてください。",
@@ -2688,7 +2702,7 @@ function switchFromRequestToInviteModal() {
 
 function setTierFilter(tier) {
   activeTierFilter = tier;
-  shelfVisible = SHELF_PAGE;
+  shelfPage = 1;
   document.querySelectorAll(".tier-btn").forEach((btn) => {
     btn.classList.toggle("is-active", btn.dataset.tier === tier);
   });
@@ -2922,18 +2936,58 @@ function showYouTubeLink() {
 }
 
 // ---------- Shelf paging ----------
-const SHELF_PAGE = 9;
-let shelfVisible = SHELF_PAGE;
+// 6 books a page, with numbered pages under the shelf (‹ 1 2 3 … 17 ›).
+const SHELF_PAGE = 6;
+let shelfPage = 1;
 
 // Search, status and tier changes start again from the first page.
 function onShelfFilterChange() {
-  shelfVisible = SHELF_PAGE;
+  shelfPage = 1;
   renderBooks();
 }
 
-function showMoreBooks() {
-  shelfVisible += SHELF_PAGE;
+function goToShelfPage(n) {
+  shelfPage = n;
   renderBooks();
+  document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// The page numbers to show: always the first and last, the current page and
+// its neighbours, and "…" for the gaps (1 … 4 5 6 … 17).
+function shelfPageList(current, total) {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const keep = new Set([1, total, current - 1, current, current + 1]);
+  if (current <= 3) [2, 3, 4].forEach((n) => keep.add(n));
+  if (current >= total - 2) [total - 3, total - 2, total - 1].forEach((n) => keep.add(n));
+  const nums = [...keep].filter((n) => n >= 1 && n <= total).sort((a, b) => a - b);
+  const out = [];
+  nums.forEach((n, i) => {
+    if (i && n - nums[i - 1] > 1) out.push("…");
+    out.push(n);
+  });
+  return out;
+}
+
+// Page numbers for a list (the shelf, or a My page tab): which list the
+// buttons belong to goes in data-page-list, the page in data-page.
+function pagerHtml(list, current, total, count, perPage) {
+  const arrow = (n, label, glyph) =>
+    `<button type="button" class="shelf-page shelf-page-arrow" data-page-list="${list}" data-page="${n}" aria-label="${escapeHtml(label)}"${n < 1 || n > total ? " disabled" : ""}>${glyph}</button>`;
+  const nums = shelfPageList(current, total)
+    .map((n) =>
+      n === "…"
+        ? `<span class="shelf-page-gap" aria-hidden="true">…</span>`
+        : `<button type="button" class="shelf-page${n === current ? " is-current" : ""}" data-page-list="${list}" data-page="${n}"${n === current ? ' aria-current="page"' : ""} aria-label="${escapeHtml(fillTemplate(t("shelf_page_label"), { n: String(n) }))}">${n}</button>`
+    )
+    .join("");
+  const from = (current - 1) * perPage + 1;
+  const to = Math.min(current * perPage, count);
+  return `<nav class="shelf-pager" aria-label="${escapeHtml(t("shelf_pages_label"))}">${arrow(current - 1, t("shelf_prev"), "‹")}${nums}${arrow(current + 1, t("shelf_next"), "›")}</nav>
+    <p class="shelf-range">${escapeHtml(fillTemplate(t("shelf_range"), { from: String(from), to: String(to), total: String(count) }))}</p>`;
+}
+
+function shelfPagerHtml(total, count) {
+  return pagerHtml("shelf", shelfPage, total, count, SHELF_PAGE);
 }
 
 // ---------- Share a book from its card ----------
@@ -3037,18 +3091,19 @@ function renderBooks() {
 
   emptyEl.classList.add("hidden");
 
-  // A book opened from a shared link must be on the visible page.
+  const totalPages = Math.ceil(filtered.length / SHELF_PAGE);
+  // A book opened from a shared link must be on the page shown.
   if (sharedBookId && !sharedBookShown) {
     const idx = filtered.findIndex((b) => String(b.id) === sharedBookId);
-    if (idx >= shelfVisible) shelfVisible = Math.ceil((idx + 1) / SHELF_PAGE) * SHELF_PAGE;
+    if (idx >= 0) shelfPage = Math.floor(idx / SHELF_PAGE) + 1;
   }
-  const visible = filtered.slice(0, shelfVisible);
-  const remaining = filtered.length - visible.length;
-  const moreWrap = document.getElementById("shelf-more");
-  const moreBtn = document.getElementById("shelf-more-btn");
-  if (moreWrap && moreBtn) {
-    moreWrap.classList.toggle("hidden", remaining <= 0);
-    moreBtn.textContent = fillTemplate(t("shelf_show_more"), { n: String(Math.min(remaining, SHELF_PAGE)), total: String(filtered.length) });
+  // Books removed meanwhile: stay within the pages there are.
+  shelfPage = Math.min(Math.max(1, shelfPage), totalPages);
+  const visible = filtered.slice((shelfPage - 1) * SHELF_PAGE, shelfPage * SHELF_PAGE);
+  const pagerEl = document.getElementById("shelf-more");
+  if (pagerEl) {
+    pagerEl.classList.toggle("hidden", totalPages <= 1);
+    pagerEl.innerHTML = totalPages > 1 ? shelfPagerHtml(totalPages, filtered.length) : "";
   }
 
   listEl.innerHTML = visible
@@ -4188,7 +4243,11 @@ window.addEventListener("click", (e) => {
 window.addEventListener("DOMContentLoaded", () => {
   memberChecked = false;
   document.getElementById("share-add-another")?.addEventListener("click", hideSharePanel);
-  document.getElementById("shelf-more-btn")?.addEventListener("click", showMoreBooks);
+  document.getElementById("shelf-more")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-page]");
+    if (!btn || btn.disabled) return;
+    goToShelfPage(Number(btn.dataset.page));
+  });
   // Refresh relative times ("5 minutes ago") once a minute.
   setInterval(() => {
     renderBooks();
@@ -4213,6 +4272,13 @@ window.addEventListener("DOMContentLoaded", () => {
     if (tabBtn) setMyTab(tabBtn.dataset.myTab);
     const actionBtn = e.target.closest("[data-my-action]");
     if (actionBtn) onMyPageAction(actionBtn.dataset.myAction, actionBtn.dataset.bookId);
+    // Page numbers under My books, My requests and Favourites.
+    const pageBtn = e.target.closest("[data-page-list]");
+    if (pageBtn && !pageBtn.disabled && pageBtn.dataset.pageList in myPages) {
+      myPages[pageBtn.dataset.pageList] = Number(pageBtn.dataset.page);
+      renderMyPage();
+      document.querySelector("#my-page-modal .my-tabs")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    }
   });
   renderMemberNav();
   showYouTubeLink();
