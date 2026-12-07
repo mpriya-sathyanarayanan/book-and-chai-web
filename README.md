@@ -60,7 +60,27 @@ Note: `VITE_*` values are bundled into the public site, so `.env` separates envi
 
 ```
 index.html, admin.html     page markup
-src/main.ts, src/style.css member site logic and styles
+src/main.ts                member site entry point: wires index.html's handlers, starts the page
+src/*.ts                   member site modules, one per feature (see below)
+src/style.css              member site styles
 src/admin.ts, src/admin.css organizer dashboard
 tests/                     unit tests for the member site's forms (Vitest + jsdom)
 ```
+
+Member site modules in `src/`:
+
+| Module | What it holds |
+|---|---|
+| `config.ts` | settings from `.env` / GitHub variables, EmailJS setup |
+| `state.ts` | `appState`: the few values more than one module changes (books, My page tab...) |
+| `firebase.ts` | Firebase connection, sign-in, live book list |
+| `i18n.ts` | all English and Japanese text, `t()` and `setLanguage()` |
+| `util.ts`, `ui.ts` | small helpers; modals, inline errors, toasts |
+| `member.ts`, `login.ts` | Member ID check, saved session, live listeners; log in / out, lock on buttons |
+| `shelf.ts`, `covers.ts`, `favorites.ts`, `share.ts`, `video.ts` | the bookshelf and what's on its cards; the intro video |
+| `requests.ts`, `join.ts`, `addbook.ts`, `status.ts`, `contact.ts` | the forms: request, join, add book, report status, contact |
+| `mypage.ts`, `myrequests.ts`, `notifications.ts`, `history.ts` | My page and its tabs; book history and progress |
+| `mail.ts` | the mail helper call and EmailJS template values |
+| `progress.ts`, `emailKey.ts` | book timeline steps; hashing an email for lookups |
+
+`index.html` calls handlers by name (`onclick="openModal(...)"`); `main.ts` puts those on `window`.
