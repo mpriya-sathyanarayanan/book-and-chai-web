@@ -118,7 +118,7 @@ A short summary for the user:
 - PR number and link, merged or not
 - what went live: test site, production, rules (each: yes / skipped and why)
 - the live checks that passed
-- anything left for the user to do by hand (Firebase console settings, mail helper `SITE_URL` in Apps Script, EmailJS / Formspree settings), only if this change needs it
+- anything left for the user to do by hand (Firebase console settings, mail helper `SITE_URL` in Apps Script, EmailJS template settings), only if this change needs it
 
 ## Variants
 

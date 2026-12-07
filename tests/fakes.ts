@@ -285,7 +285,7 @@ function mailHelper(body: Record<string, unknown>) {
   return { ok: false, error: "unknown_action" };
 }
 
-/** fetch: Open Library answers "no results"; everything else (Formspree) succeeds. */
+/** fetch: Open Library answers "no results"; everything else succeeds. */
 export async function fakeFetch(url: string | URL, init?: RequestInit) {
   const href = String(url);
   if (href === MAIL_HELPER_URL) {

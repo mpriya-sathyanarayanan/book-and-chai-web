@@ -26,7 +26,9 @@ describe("Add Book form (submitNewBook)", () => {
     expect(writesTo("member_directory")).toHaveLength(0);
     expect(writesTo("member_emails")).toHaveLength(0);
     expect(writesTo("meta")).toHaveLength(0);
-    expect(fake.emails).toHaveLength(0);
+    // The only email is the note to the circle inbox (EmailJS), never to a member.
+    expect(fake.emails.map((e) => e.params.to_email)).toEqual(["circle@example.com"]);
+    expect(fake.emails[0].params.subject).toContain("New book:");
   });
 
   it("stores the book as Available with the owner's display name only", async () => {

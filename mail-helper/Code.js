@@ -16,17 +16,37 @@
 // into a new Apps Script project signed in as the circle Gmail.
 
 var CONFIG = {
-  PROJECT_ID: "book-and-chai",
   APP_ID: "book-and-chai-japan",
-  SITE_URL: "https://book-and-chai.web.app/",
+  // The Firebase projects this helper serves, by the project ID in the
+  // caller's sign-in token. Each call reads and writes only its own project's
+  // database. Test emails start with [TEST] so nobody mistakes them.
+  PROJECTS: {
+    "book-and-chai": { SITE_URL: "https://book-and-chai.web.app/", SUBJECT_PREFIX: "" },
+    "book-and-chai-test": { SITE_URL: "https://book-and-chai-test.web.app/", SUBJECT_PREFIX: "[TEST] " }
+  },
   // How long after a request / a book coming back the email may be sent.
   FRESH_MINUTES: 15,
   // Member logins last this long (same as the site and the Firestore rules).
   SESSION_DAYS: 30
 };
 
-var FS = "https://firestore.googleapis.com/v1/projects/" + CONFIG.PROJECT_ID + "/databases/(default)/documents";
 var DATA = "artifacts/" + CONFIG.APP_ID + "/public/data";
+// Set for each call by useProject() (one call per execution in Apps Script).
+var PROJECT_ID = "book-and-chai";
+var SITE_URL = CONFIG.PROJECTS[PROJECT_ID].SITE_URL;
+var SUBJECT_PREFIX = "";
+var FS = fsBase(PROJECT_ID);
+
+function fsBase(projectId) {
+  return "https://firestore.googleapis.com/v1/projects/" + projectId + "/databases/(default)/documents";
+}
+
+function useProject(projectId) {
+  PROJECT_ID = projectId;
+  SITE_URL = CONFIG.PROJECTS[projectId].SITE_URL;
+  SUBJECT_PREFIX = CONFIG.PROJECTS[projectId].SUBJECT_PREFIX;
+  FS = fsBase(projectId);
+}
 
 function doPost(e) {
   var out;
@@ -45,6 +65,10 @@ function doGet() {
 }
 
 function handle(body) {
+  // Which site is asking: production or test (any other project is refused).
+  var project = tokenPayload(body.idToken).aud;
+  if (!Object.prototype.hasOwnProperty.call(CONFIG.PROJECTS, project)) return { ok: false, error: "not_logged_in" };
+  useProject(project);
   var member = callerMember(body.idToken);
   if (!member) return { ok: false, error: "not_logged_in" };
   if (body.action === "request") return sendRequestAlert(member, String(body.requestId || ""));
@@ -73,16 +97,26 @@ function callerMember(idToken) {
   return { id: String(s.memberId), email: String(s.email || "") };
 }
 
-function tokenUid(idToken) {
+function tokenPayload(idToken) {
   try {
-    var part = idToken.split(".")[1];
+    var part = String(idToken || "").split(".")[1];
     var json = Utilities.newBlob(Utilities.base64DecodeWebSafe(part + "===".slice((part.length + 3) % 4))).getDataAsString();
-    var p = JSON.parse(json);
-    if (p.aud !== CONFIG.PROJECT_ID) return "";
-    return String(p.user_id || p.sub || "");
+    return JSON.parse(json) || {};
   } catch (err) {
-    return "";
+    return {};
   }
+}
+
+function tokenUid(idToken) {
+  var p = tokenPayload(idToken);
+  if (p.aud !== PROJECT_ID) return "";
+  return String(p.user_id || p.sub || "");
+}
+
+// Every email goes out through here, so test emails are marked.
+function sendMail(mail) {
+  mail.subject = SUBJECT_PREFIX + mail.subject;
+  MailApp.sendEmail(mail);
 }
 
 // ---------- the two emails ----------
@@ -114,13 +148,13 @@ function sendRequestAlert(member, requestId) {
       rows,
       isRequest
         ? "Reply to this email to arrange the handoff with " + name + ". It's also on your My page, where you can mark it as handed over."
-        : name + " will be emailed when the book is available again. You can see your waitlist on My page: " + CONFIG.SITE_URL
+        : name + " will be emailed when the book is available again. You can see your waitlist on My page: " + SITE_URL
     )
   };
   // Only a live request shares the requester's address with the owner (by
   // replying). Waitlist alerts don't.
   if (isRequest && isEmail(r.requesterContact)) mail.replyTo = String(r.requesterContact);
-  MailApp.sendEmail(mail);
+  sendMail(mail);
   return { ok: true, sent: 1 };
 }
 
@@ -157,14 +191,14 @@ function sendCancelled(member, bookId) {
   var title = String(book.title || "your book");
   var name = String(c.requesterName || r.requesterName || "A member");
   if (contacts && isEmail(contacts.ownerEmail) && contacts.ownerMemberId !== member.id) {
-    MailApp.sendEmail({
+    sendMail({
       to: String(contacts.ownerEmail),
       subject: 'Book & Chai: Request cancelled: "' + title + '"',
       name: "Book & Chai",
       htmlBody: emailHtml(
         name + ' cancelled their request for your book "' + title + '". It\'s back on the shelf as Available.',
         [["Book", title], ["Cancelled by", name], ["Status now", "Available"]],
-        "Nothing to do: members on the waitlist are told it's available again. " + CONFIG.SITE_URL
+        "Nothing to do: members on the waitlist are told it's available again. " + SITE_URL
       )
     });
     sent++;
@@ -188,14 +222,14 @@ function emailWaitlist(bookId, book, skip) {
     var r = latest[who];
     if (skip.indexOf(who) >= 0 || r.type !== "Waitlist" || r.cancelledAt || !isEmail(r.requesterContact)) return;
     if (MailApp.getRemainingDailyQuota() < 1) return;
-    MailApp.sendEmail({
+    sendMail({
       to: String(r.requesterContact),
       subject: 'Book & Chai: "' + title + '" is available again',
       name: "Book & Chai",
       htmlBody: emailHtml(
         'Good news: "' + title + '" is available again on Book & Chai. You were on its waitlist.',
         [["Book", title], ["Shared by", book.owner], ["Your handoff choice", [r.handoff, r.station].filter(Boolean).join(" · ")]],
-        'First come, first served: Log in at ' + CONFIG.SITE_URL + ' and tap "Request now" on My page.'
+        'First come, first served: Log in at ' + SITE_URL + ' and tap "Request now" on My page.'
       )
     });
     sent++;
@@ -214,7 +248,7 @@ function emailHtml(intro, rows, footer) {
     "<p>" + esc(intro) + "</p>" +
     (box ? '<div style="border:1px solid #e5ddd0;background:#faf7f1;padding:12px 14px;margin:14px 0">' + box + "</div>" : "") +
     '<p style="color:#5f6577;font-size:13px">' + esc(footer) + "</p>" +
-    '<p style="color:#5f6577;font-size:12px">Book &amp; Chai · ' + esc(CONFIG.SITE_URL) + "</p></div>"
+    '<p style="color:#5f6577;font-size:12px">Book &amp; Chai · ' + esc(SITE_URL) + "</p></div>"
   );
 }
 
@@ -242,7 +276,7 @@ function dayKey() {
 // ---------- Firestore (as the circle Gmail, which owns the project) ----------
 function adminHeaders() {
   // x-goog-user-project: count the calls against the Firebase project.
-  return { Authorization: "Bearer " + ScriptApp.getOAuthToken(), "x-goog-user-project": CONFIG.PROJECT_ID };
+  return { Authorization: "Bearer " + ScriptApp.getOAuthToken(), "x-goog-user-project": PROJECT_ID };
 }
 
 function getDoc(path) {

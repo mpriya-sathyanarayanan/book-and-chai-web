@@ -8,7 +8,6 @@ import {
   EMAILJS_PUBLIC_KEY,
   EMAILJS_SERVICE_ID,
   EMAILJS_TEMPLATE_ID,
-  FORMSPREE_ENDPOINT,
   appId
 } from "./config";
 import { appendContactLink } from "./contact";
@@ -226,9 +225,8 @@ export async function submitInviteRequest(event) {
     return;
   }
 
-  // 2) Send the welcome email with the now-active ID, and the circle-inbox
-  //    copy, at the same time. The member record below saves whether the
-  //    welcome email went out, so this waits for both.
+  // 2) Send the welcome email with the now-active ID (its template BCCs the
+  //    circle inbox). The member record below saves whether it went out.
   const sendWelcome = async () => {
     if (!(await emailOn("join_welcome"))) return { sent: false, err: EMAIL_OFF_NOTE };
     if (!(emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && EMAILJS_TEMPLATE_ID)) return { sent: false, err: "" };
@@ -250,30 +248,7 @@ export async function submitInviteRequest(event) {
       return { sent: false, err: err?.text || err?.message || "EmailJS delivery failed" };
     }
   };
-  const logToFormspree = async () => {
-    if (!FORMSPREE_ENDPOINT || !(await emailOn("fs_join"))) return false;
-    try {
-      const res = await fetch(FORMSPREE_ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({
-          _subject: `[Book & Chai] New Member Joined: ${name} (${memberId})`,
-          memberId,
-          name,
-          email,
-          phone,
-          city,
-          vouch,
-          bookIdea: bookIdea || "Not specified"
-        })
-      });
-      return res.ok;
-    } catch (err) {
-      console.error("Formspree invite log error:", err);
-      return false;
-    }
-  };
-  const [welcome, formspreeLogged] = await Promise.all([sendWelcome(), logToFormspree()]);
+  const welcome = await sendWelcome();
   const autoEmailSent = welcome.sent;
   const autoEmailErr = welcome.err;
 
@@ -292,7 +267,6 @@ export async function submitInviteRequest(event) {
         bookIdea,
         welcomeEmailSent: autoEmailSent,
         welcomeEmailError: autoEmailErr,
-        formspreeLogged,
         createdAt: Date.now()
       }));
     } catch (err) {

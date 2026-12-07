@@ -2,7 +2,8 @@
 // Adding a book to the shelf.
 
 import { doc, serverTimestamp, writeBatch } from "firebase/firestore";
-import { FORMSPREE_ENDPOINT, appId } from "./config";
+import { appId } from "./config";
+import { sendCircleEmail } from "./mail";
 import { currentUser, db } from "./firebase";
 import { addBookEvent } from "./history";
 import { t } from "./i18n";
@@ -86,28 +87,15 @@ export async function submitNewBook(event) {
   event.target.reset();
   showSharePanel(bookId, title);
 
-  // The circle-inbox copy goes after the share panel is up, so it never delays it.
+  // A note to the circle inbox (EmailJS), after the share panel is up so it
+  // never delays it.
   void (async () => {
-    if (FORMSPREE_ENDPOINT && (await emailOn("fs_addbook"))) {
-      try {
-        await fetch(FORMSPREE_ENDPOINT, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify({
-            _subject: `[Book & Chai] New Book Added: ${title}`,
-            memberId,
-            title,
-            author,
-            tier,
-            city,
-            owner,
-            ownerEmail,
-            note
-          })
-        });
-      } catch (err) {
-        console.error("Formspree new book error:", err);
-      }
-    }
+    if (!(await emailOn("addbook_copy"))) return;
+    await sendCircleEmail({
+      subject: `New book: ${title}`,
+      intro: `${owner} added a book to the shelf.`,
+      rows: [["Title", title], ["Author", author], ["Tier", tier], ["City", city], ["Owner", owner], ["Member ID", memberId], ["Owner email", ownerEmail], ["Note", note]],
+      replyTo: ownerEmail
+    });
   })();
 }

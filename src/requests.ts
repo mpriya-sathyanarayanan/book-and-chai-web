@@ -9,7 +9,6 @@ import {
   EMAILJS_REQUEST_TEMPLATE_ID,
   EMAILJS_SERVICE_ID,
   EMAILJS_TEMPLATE_ID,
-  FORMSPREE_ENDPOINT,
   appId
 } from "./config";
 import { currentUser, db } from "./firebase";
@@ -280,31 +279,6 @@ export async function submitBookRequest(event) {
   );
 
   // Now wait for the emails (the screen already shows the request as done).
-  const [helper, copy] = await Promise.all([ownerAlert, requesterCopy]);
-  const ownerAlerted = Boolean(helper?.ok && helper.sent);
+  const [, copy] = await Promise.all([ownerAlert, requesterCopy]);
   setSentStatus(copy);
-
-  if (FORMSPREE_ENDPOINT && (await emailOn("fs_request"))) {
-    try {
-      await fetch(FORMSPREE_ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({
-          _subject: `[Book & Chai] ${wasAvailable ? "Book Request" : "Waitlist"}: ${book.title} → Owner: ${book.owner}`,
-          type: wasAvailable ? "Book Request" : "Waitlist",
-          bookTitle: book.title,
-          bookAuthor: book.author,
-          owner: book.owner,
-          requesterMemberId,
-          requesterName: memberName,
-          requesterContact: contact,
-          handoffMethod: handoff,
-          stationOrCity: station,
-          ownerAlerted
-        })
-      });
-    } catch (err) {
-      console.error("Formspree request log error:", err);
-    }
-  }
 }

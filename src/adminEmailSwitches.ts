@@ -1,5 +1,5 @@
 // @ts-nocheck  -- admin page code, like src/admin.ts
-// Admin page: "Email switches" panel. One row per email / Formspree copy the
+// Admin page: "Email switches" panel. One row per email the
 // site sends (src/emailSwitchList.ts), with a Production and a Test column.
 // Each column is stored in that project's own database (meta/email_switches).
 // This page is signed in to its own project; the other project's column needs
@@ -100,7 +100,7 @@ export function setupEmailSwitches({ dbEnv, db, auth, provider, adminEmail, appI
 
   function cell(env, s) {
     const c = conn[env];
-    if (!usable(env, s)) return `<td class="py-2.5 px-3 text-center text-[#9aa0ae]" title="The mail helper only works for production">—</td>`;
+    if (!usable(env, s)) return `<td class="py-2.5 px-3 text-center text-[#9aa0ae]" title="Not available on the test site">—</td>`;
     if (!c.connected || !c.data) return `<td class="py-2.5 px-3 text-center text-[#9aa0ae]">…</td>`;
     const on = value(env, s.key);
     const saved = typeof c.data[s.key] === "boolean";

@@ -8,13 +8,15 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 const code = readFileSync(resolve(__dirname, "../mail-helper/Code.js"), "utf8");
 const FS = "https://firestore.googleapis.com/v1/projects/book-and-chai/databases/(default)/documents";
+const FS_TEST = "https://firestore.googleapis.com/v1/projects/book-and-chai-test/databases/(default)/documents";
 const DATA = "artifacts/book-and-chai-japan/public/data";
 const PRIYA = { id: "BC-PRIY-001", email: "priya@example.com" };
 const VARUN = { id: "BC-VARU-002", email: "varun@example.com" };
 const AIKO = { id: "BC-AIKO-003", email: "aiko@example.com" };
 
 type Doc = Record<string, unknown>;
-let store: Map<string, Doc>;
+let store: Map<string, Doc>; // production database
+let testStore: Map<string, Doc>; // test project's database
 let sent: Record<string, string>[];
 let calls: { url: string; auth: string }[];
 
@@ -46,7 +48,11 @@ const UrlFetchApp = {
     const auth = opts.headers?.Authorization || "";
     calls.push({ url, auth });
     const admin = auth === "Bearer admin-oauth";
-    const rest = url.slice(FS.length + 1);
+    // Each project's database is separate.
+    const isTest = url.startsWith(FS_TEST + "/") || url.startsWith(FS_TEST + ":");
+    const base = isTest ? FS_TEST : FS;
+    const db = isTest ? testStore : store;
+    const rest = url.slice(base.length + 1);
     if (!admin) {
       // A member's own token may only read their own session (like the rules).
       const m = rest.match(/member_sessions\/([^/?]+)$/);
@@ -57,7 +63,7 @@ const UrlFetchApp = {
       const q = JSON.parse(opts.payload!).structuredQuery;
       const col = `${DATA}/${q.from[0].collectionId}/`;
       const f = q.where.fieldFilter;
-      const rows = [...store.entries()]
+      const rows = [...db.entries()]
         .filter(([p, d]) => p.startsWith(col) && !p.slice(col.length).includes("/") && d[f.field.fieldPath] === f.value.stringValue)
         .map(([p, d]) => ({ document: toDoc(p, d) }));
       return response(200, rows.length ? rows : [{ readTime: iso() }]);
@@ -65,11 +71,11 @@ const UrlFetchApp = {
     if (opts.method === "post") {
       const [colPath, qs] = rest.split("?");
       const id = decodeURIComponent(qs.replace("documentId=", ""));
-      if (store.has(`${colPath}/${id}`)) return response(409, { error: "ALREADY_EXISTS" });
-      store.set(`${colPath}/${id}`, { sentAt: iso() });
+      if (db.has(`${colPath}/${id}`)) return response(409, { error: "ALREADY_EXISTS" });
+      db.set(`${colPath}/${id}`, { sentAt: iso() });
       return response(200, {});
     }
-    const d = store.get(rest);
+    const d = db.get(rest);
     return d ? response(200, toDoc(rest, d)) : response(404, {});
   }
 };
@@ -99,6 +105,7 @@ const login = (uid: string, m: { id: string; email: string }, msAgo = 0) =>
 
 beforeEach(() => {
   store = new Map();
+  testStore = new Map();
   sent = [];
   calls = [];
   put("books/lend-1", { id: "lend-1", title: "The Psychology of Money", owner: "Priya", status: "Requested", lastEvent: "requested", lastEventAt: ts() });
@@ -223,5 +230,33 @@ describe("mail helper: a requester cancelled", () => {
     put("books/lend-1", { ...store.get(`${DATA}/books/lend-1`), lastEventAt: ts(-0) , lastEvent: "borrowed", status: "Borrowed" });
     expect(run({ action: "cancelled", idToken: token("u-varun"), bookId: "lend-1" })).toMatchObject({ ok: false });
     expect(sent).toHaveLength(0);
+  });
+});
+
+describe("test site (book-and-chai-test)", () => {
+  it("reads and writes only the test database, and marks the email [TEST]", () => {
+    // The same request, but in the test project's database.
+    for (const [k, v] of store) testStore.set(k, structuredClone(v));
+    const prodBefore = new Map(store);
+    expect(run({ action: "request", idToken: token("u-varun", "book-and-chai-test"), requestId: "r1" })).toMatchObject({ ok: true, sent: 1 });
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0].subject).toBe('[TEST] Book & Chai: New request for "The Psychology of Money"');
+    expect(calls.every((c) => c.url.startsWith(FS_TEST))).toBe(true);
+    expect(testStore.has(`${DATA}/mail_log/request_r1`)).toBe(true);
+    expect(store).toEqual(prodBefore); // production untouched
+  });
+
+  it("links to the test site in its emails", () => {
+    for (const [k, v] of store) testStore.set(k, structuredClone(v));
+    testStore.set(`${DATA}/requests/r1`, { ...testStore.get(`${DATA}/requests/r1`), type: "Waitlist" });
+    run({ action: "request", idToken: token("u-varun", "book-and-chai-test"), requestId: "r1" });
+    expect(sent[0].htmlBody).toContain("https://book-and-chai-test.web.app/");
+    expect(sent[0].htmlBody).not.toContain("https://book-and-chai.web.app/");
+  });
+
+  it("still refuses any other project", () => {
+    expect(run({ action: "request", idToken: token("u-varun", "someone-elses-project"), requestId: "r1" })).toMatchObject({ ok: false, error: "not_logged_in" });
+    expect(calls).toHaveLength(0);
   });
 });

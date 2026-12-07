@@ -31,7 +31,7 @@ describe("Admin page: Email switches panel", () => {
     expect(box("production", "join_welcome")?.checked).toBe(false); // saved off
     expect(box("production", "request_copy")?.checked).toBe(true); // default on
     expect(box("test", "join_welcome")?.checked).toBe(false); // test default off
-    expect(box("test", "helper_request")).toBeNull(); // mail helper: production only
+    expect(box("test", "helper_request")?.checked).toBe(false); // mail helper: serves test too, off by default
   });
 
   it("saves a switch when it's flipped", async () => {

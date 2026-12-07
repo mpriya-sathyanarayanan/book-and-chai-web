@@ -1,4 +1,4 @@
-// Member site: is this email / Formspree copy switched on for this site?
+// Member site: is this email switched on for this site?
 // The switches record is watched live from sign-in on (one read per visit,
 // then only changes), so emailOn() answers at once and a change on the admin
 // page still applies within a second. See src/emailSwitchList.ts.

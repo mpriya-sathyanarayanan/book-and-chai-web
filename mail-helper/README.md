@@ -28,8 +28,8 @@ Firebase project and logs in to the admin page).
    - Open `Code.gs`, delete everything in it, and paste the contents of
      `mail-helper/Code.js`.
    - Click **Save** (the disk icon).
-4. Check the settings at the top of `Code.gs`: `PROJECT_ID` is the Firebase
-   project ID (`book-and-chai`) and `SITE_URL` is the site's address.
+4. Check the settings at the top of `Code.gs`: `CONFIG.PROJECTS` lists the two
+   Firebase projects with their site addresses.
 5. Click **Deploy > New deployment**. Click the gear next to "Select type" and
    choose **Web app**. Set **Execute as: Me** and **Who has access: Anyone**.
    Click **Deploy**.
@@ -43,6 +43,19 @@ Firebase project and logs in to the admin page).
 8. In GitHub, go to the repository's **Settings > Secrets and variables >
    Actions > Variables** and add a variable named `VITE_MAIL_HELPER_URL` with
    that URL. The next deploy of the site uses it.
+
+## Production and test site
+
+One deployment serves both sites. Each call's Firebase sign-in says which
+project it comes from (`CONFIG.PROJECTS` in `Code.js`): `book-and-chai`
+(https://book-and-chai.web.app) or `book-and-chai-test`
+(https://book-and-chai-test.web.app). The helper then reads and writes only that
+project's database, links to that site, and starts test emails' subjects with
+**[TEST]**. Any other project is refused. Both sites use the same web app URL
+(`VITE_MAIL_HELPER_URL`), and the admin page's **Email switches** turn each kind
+of helper email on or off per site (test: off until you turn it on).
+
+The circle Gmail must be an Owner of both Firebase projects.
 
 ## Changing the script later
 

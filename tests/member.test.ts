@@ -841,7 +841,8 @@ describe("Waitlist: the book is available again", () => {
     // The page never sees the waitlisters' addresses: the helper sends.
     expect(fake.helperCalls.map((c) => c.body)).toEqual([{ action: "available", idToken: "token-for-anon-test", bookId: "lend-1" }]);
     expect(fake.helperEmails.map((e) => e.to).sort()).toEqual([AIKO.email, "kenji@example.com"]);
-    expect(fake.emails).toHaveLength(0);
+    // From the page itself only the status note to the circle inbox goes out.
+    expect(fake.emails.map((e) => e.params.to_email)).toEqual(["circle@example.com"]);
     expect(text("toast-container")).toContain("We emailed 2 member(s) on the waitlist.");
   });
 

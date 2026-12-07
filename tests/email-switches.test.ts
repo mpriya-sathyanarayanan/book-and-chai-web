@@ -20,8 +20,8 @@ describe("Email switches (admin page)", () => {
 
   it("defaults: production sends as before, the test site sends nothing", () => {
     expect(defaultSwitch("join_welcome", "production")).toBe(true);
-    expect(defaultSwitch("fs_contact", "production")).toBe(true);
-    expect(defaultSwitch("fs_join", "production")).toBe(false); // VITE_ENABLE_FORMSPREE_OTHER_FORMS=false in tests
+    expect(defaultSwitch("contact", "production")).toBe(true);
+    expect(defaultSwitch("addbook_copy", "production")).toBe(true);
     for (const s of EMAIL_SWITCHES) expect(defaultSwitch(s.key, "test")).toBe(false);
   });
 
@@ -42,12 +42,12 @@ describe("Email switches (admin page)", () => {
     expect(fake.emails).toHaveLength(1);
   });
 
-  it("Contact form: nothing goes to Formspree when switched off, and the visitor is told", async () => {
-    switchesOff("fs_contact");
+  it("Contact form: nothing is sent when switched off, and the visitor is told", async () => {
+    switchesOff("contact");
     fill({ "contact-name": "Aiko", "contact-email": "aiko@example.com", "contact-message": "Hi" });
     await submit("submitContactForm", 'form[onsubmit^="submitContactForm"]');
 
-    expect(fake.fetches).toHaveLength(0);
+    expect(fake.emails).toHaveLength(0);
     expect(document.getElementById("toast-container")?.textContent).toContain("Not sent");
   });
 });

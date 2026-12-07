@@ -4,11 +4,6 @@
 import emailjs from "@emailjs/browser";
 import { SITE_ENV, firebaseConfigFor } from "./environments";
 
-export const FORMSPREE_ENDPOINT = import.meta.env.VITE_FORMSPREE_ENDPOINT || "";
-// Trigger to turn Formspree ON/OFF for non-contact forms (Join Circle, Add Book, Request Book, Confirm Status).
-// Contact modal always uses Formspree when FORMSPREE_ENDPOINT is set.
-export const ENABLE_FORMSPREE_OTHER_FORMS = import.meta.env.VITE_ENABLE_FORMSPREE_OTHER_FORMS === "true";
-
 export const CIRCLE_EMAIL = import.meta.env.VITE_CIRCLE_EMAIL;
 // The circle's mail helper (a Google Apps Script web app run from the circle
 // Gmail, see mail-helper/). It looks up member addresses privately and sends
