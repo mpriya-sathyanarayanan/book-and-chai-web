@@ -251,23 +251,55 @@ describe("My page", () => {
     expect(panel()).toContain("“The Psychology of Money” was marked as handed over");
   });
 
-  it("lets the reader of a Pass Along book pass it on, becoming its holder", async () => {
-    putDoc(pathOf("books", "pass-1"), { ...fake.store.get(pathOf("books", "pass-1")), status: "Borrowed" });
+  it("Pass Along: the book moves to its reader's My books, where they pass it on", async () => {
+    // Varun handed Ikigai over to Priya: the handover recorded her request.
+    putDoc(pathOf("books", "pass-1"), { ...fake.store.get(pathOf("books", "pass-1")), status: "Borrowed", lastEvent: "borrowed", lastEventAt: Date.now() });
     putRequest("r2", {
       bookId: "pass-1", bookTitle: "Ikigai", tier: "pass-along", owner: VARUN.name, ownerMemberId: VARUN.id,
       requesterMemberId: PRIYA.id, requesterName: PRIYA.name, requesterContact: PRIYA.email, type: "Request", createdAt: 5
     });
-    putDoc(pathOf("books", "pass-1"), { ...fake.store.get(pathOf("books", "pass-1")), lastEvent: "borrowed", lastEventAt: Date.now() });
+    putDoc(pathOf("book_contacts", "pass-1"), { ...fake.store.get(pathOf("book_contacts", "pass-1")), handoverRequestId: "r2" });
+
+    // Priya's page claims it: she is its holder now.
     await logIn(PRIYA);
-    tab("notifications");
-    expect(panel()).toContain("“Ikigai” was marked as handed over");
+    await settle();
+    expect(fake.store.get(pathOf("book_contacts", "pass-1"))).toEqual(expect.objectContaining({ ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email }));
+    expect(fake.store.get(pathOf("book_contacts", "pass-1"))).not.toHaveProperty("handoverRequestId");
+    expect(fake.store.get(pathOf("books", "pass-1"))?.owner).toBe(PRIYA.name);
+
+    // It's in her My books (not Requests), with "pass it on".
+    tab("books");
+    expect(document.querySelector('#my-panel [data-my-book="pass-1"]')).not.toBeNull();
+    tab("requests");
+    expect(document.querySelector('#my-panel [data-my-req="pass-1"]')).toBeNull();
+    tab("books");
     fake.writes = [];
     click(document.querySelector('[data-my-action="pass-on"][data-book-id="pass-1"]'));
     await settle();
-
-    expect(writesTo("books")[0].data).toMatchObject({ status: "Available", owner: PRIYA.name });
-    expect(writesTo("book_contacts")[0].data).toMatchObject({ ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email });
+    expect(writesTo("books")[0].data).toMatchObject({ status: "Available" });
     expect(writesTo("events")[0].data).toMatchObject({ type: "passed_along" });
+  });
+
+  it("Pass Along: Mark as handed over records the request and the book leaves the giver's My books", async () => {
+    // Priya asked for Varun's Pass Along book.
+    putDoc(pathOf("books", "pass-1"), { ...fake.store.get(pathOf("books", "pass-1")), status: "Requested", lastEvent: "requested", lastEventAt: Date.now() - 1000 });
+    putRequest("r3", {
+      bookId: "pass-1", bookTitle: "Ikigai", tier: "pass-along", owner: VARUN.name, ownerMemberId: VARUN.id,
+      requesterMemberId: PRIYA.id, requesterName: PRIYA.name, requesterContact: PRIYA.email, type: "Request", createdAt: Date.now() - 1000
+    });
+    await logIn(VARUN);
+    tab("notifications");
+    // The request notification opens the book in My books.
+    click(document.querySelector('#my-panel [data-my-action="open-my-book"][data-book-id="pass-1"]'));
+    await settle();
+    expect(document.querySelector('[data-my-tab="books"]')?.getAttribute("aria-selected")).toBe("true");
+    expect(document.querySelector('#my-panel [data-my-book="pass-1"]')?.classList.contains("is-focus")).toBe(true);
+
+    click(document.querySelector('#my-panel [data-my-action="handed-over"][data-book-id="pass-1"]'));
+    await settle();
+    expect(fake.store.get(pathOf("book_contacts", "pass-1"))).toMatchObject({ ownerMemberId: VARUN.id, handoverRequestId: "r3" });
+    tab("books");
+    expect(document.querySelector('#my-panel [data-my-book="pass-1"]')).toBeNull();
   });
 });
 

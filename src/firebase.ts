@@ -7,6 +7,7 @@ import { collection, getFirestore, onSnapshot } from "firebase/firestore";
 import { MANUAL_FIREBASE_CONFIG, appId, hasEnvConfig, hasManualConfig } from "./config";
 import { watchEmailSwitches } from "./emailSwitches";
 import { loadMemberSession } from "./member";
+import { claimHandedToMe } from "./myrequests";
 import { renderMyPage } from "./mypage";
 import { renderBooks, withShownTitle } from "./shelf";
 import { appState } from "./state";
@@ -77,6 +78,7 @@ export async function initCloudSync() {
       appState.books = liveBooks;
       renderBooks();
       renderMyPage();
+      claimHandedToMe(); // a Pass Along book just handed to me
     },
     (err) => {
       console.error("Books listener error:", err);

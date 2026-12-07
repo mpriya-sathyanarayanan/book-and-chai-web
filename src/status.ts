@@ -93,7 +93,7 @@ async function notifyWaitlist(book) {
 // onWaitlistEmailed(n): called later, when the mail helper has emailed the
 // waitlist of a book that just became Available. The change itself is
 // reported as done without waiting for that (the helper can take seconds).
-export async function applyStatusChange({ book, action, member, recipientEmail = "", note = "", onWaitlistEmailed = null }) {
+export async function applyStatusChange({ book, action, member, recipientEmail = "", note = "", onWaitlistEmailed = null, handoverRequestId = "" }) {
   const isCheckInFlag = action === "flag-checkin";
   const isLendBook = book.tier !== "pass-along";
   // The member's email was already checked against their ID. Only the
@@ -193,6 +193,14 @@ export async function applyStatusChange({ book, action, member, recipientEmail =
       const activity = { lastEvent: action === "mark-borrowed" ? "borrowed" : "available", lastEventAt: serverTimestamp() };
       const batch = writeBatch(db);
       batch.update(bookRef, { ...updated, ...activity });
+      // Pass Along handed over: record which request it went to. The reader's
+      // page then claims it (it moves to their My books; see claimHandedToMe).
+      if (action === "mark-borrowed" && !isLendBook && isOwner && handoverRequestId) {
+        batch.update(doc(db, "artifacts", appId, "public", "data", "book_contacts", String(book.id)), {
+          handoverRequestId: String(handoverRequestId),
+          updatedAt: nowTs
+        });
+      }
       if (handover) {
         batch.set(doc(db, "artifacts", appId, "public", "data", "book_contacts", String(book.id)), {
           ownerMemberId: member.id,
