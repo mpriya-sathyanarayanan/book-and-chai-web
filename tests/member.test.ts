@@ -1068,7 +1068,9 @@ describe("Favourites", () => {
 
     (window as any).openMyPage("favorites");
     expect(panel()).toContain("Ikigai");
-    expect(document.querySelector('#my-panel [data-my-action="request-now"][data-book-id="pass-1"]')).not.toBeNull();
+    // Favourites cards only offer "Remove from favourites" (request from the shelf).
+    expect(document.querySelector('#my-panel [data-my-fav="pass-1"] [data-my-action="request-now"]')).toBeNull();
+    expect(document.querySelectorAll('#my-panel [data-my-fav="pass-1"] button').length).toBe(1);
 
     click(document.querySelector('#my-panel [data-my-action="unfav"][data-book-id="pass-1"]'));
     await settle();

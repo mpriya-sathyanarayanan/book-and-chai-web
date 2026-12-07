@@ -438,8 +438,9 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
 .my-tab-count.hidden { display: none; }
 .book-actions { flex-wrap: wrap; }
 
-.my-tabs { display: flex; flex-wrap: wrap; gap: .4rem; border-bottom: 1px solid var(--bc-line); }
-.my-tabs button { display: inline-flex; align-items: center; gap: .4rem; padding: .55rem .85rem; margin-bottom: -1px; font-size: .8rem; font-weight: 600; color: var(--bc-muted); border-bottom: 2px solid transparent; }
+/* All four tabs stay on one row, Favourites right after Requests. */
+.my-tabs { display: flex; flex-wrap: nowrap; gap: 0; border-bottom: 1px solid var(--bc-line); }
+.my-tabs button { flex-shrink: 0; white-space: nowrap; display: inline-flex; align-items: center; gap: .4rem; padding: .55rem .6rem; margin-bottom: -1px; font-size: .8rem; font-weight: 600; color: var(--bc-muted); border-bottom: 2px solid transparent; }
 .my-tabs button:hover { color: var(--bc-ink); }
 .my-tabs button.is-active { color: var(--bc-ink); border-bottom-color: var(--bc-gold); }
 .my-card { background: #fff; border: 1px solid var(--bc-line); border-radius: 12px; padding: 1rem 1.1rem; margin-bottom: .75rem; }
@@ -586,7 +587,7 @@ body.has-login-ticker .join-popup { bottom: calc(3.75rem + env(safe-area-inset-b
 #confirm-action:disabled, #confirm-status-modal button[type="submit"]:disabled { opacity: .5; cursor: not-allowed; }
 /* Four My page tabs on one line on phones: Favourites shows just its star
    (the label stays for screen readers). */
-@media (max-width: 480px) {
+@media (max-width: 520px) {
   .my-tabs { flex-wrap: nowrap; gap: 0; overflow-x: auto; scrollbar-width: none; }
   .my-tabs button { flex-shrink: 0; padding: .55rem .32rem; gap: .2rem; font-size: .75rem; }
   .my-tabs button > svg { display: none; }
