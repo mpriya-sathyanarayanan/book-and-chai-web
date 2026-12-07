@@ -1021,8 +1021,7 @@ function openMyPage(tab, focusBookId = "") {
   }
   // My books starts again from the first page, or from the page that holds
   // the book the member came for ("Manage in My page" on a shelf card).
-  myBooksVisible = MY_BOOKS_PAGE;
-  myReqsVisible = MY_BOOKS_PAGE;
+  myPages.books = myPages.reqs = myPages.favs = 1;
   notifSeenBefore = getNotifSeen();
   confirmDeleteId = "";
   confirmCancelId = "";
@@ -1042,10 +1041,10 @@ function showMyTab(tab, focusBookId = "") {
   const id = String(focusBookId || "");
   if (id && tab === "books") {
     const idx = myBooksSorted().findIndex((b) => String(b.id) === id);
-    if (idx >= myBooksVisible) myBooksVisible = Math.ceil((idx + 1) / MY_BOOKS_PAGE) * MY_BOOKS_PAGE;
+    if (idx >= 0) myPages.books = Math.floor(idx / MY_PAGE_SIZE) + 1;
   } else if (id && tab === "requests") {
     const idx = myRequestsSorted().findIndex((x) => String(x.r.bookId) === id);
-    if (idx >= myReqsVisible) myReqsVisible = Math.ceil((idx + 1) / MY_BOOKS_PAGE) * MY_BOOKS_PAGE;
+    if (idx >= 0) myPages.reqs = Math.floor(idx / MY_PAGE_SIZE) + 1;
   }
   myFocusId = id;
   clearTimeout(myFocusTimer);
@@ -1087,8 +1086,21 @@ function myBooks() {
 
 // My books, a page at a time: books that need the member (asked for, then
 // lent out) first, then Available ones, newest first within each group.
-const MY_BOOKS_PAGE = 10;
-let myBooksVisible = MY_BOOKS_PAGE;
+// My page lists (My books, My requests, Favourites): 6 a page, with page
+// numbers when there are more than 6.
+const MY_PAGE_SIZE = 6;
+const myPages = { books: 1, reqs: 1, favs: 1 };
+
+// This page of a My page list, and its page numbers (empty for one page).
+function myPageSlice(key, all) {
+  const total = Math.ceil(all.length / MY_PAGE_SIZE);
+  myPages[key] = Math.min(Math.max(1, myPages[key]), Math.max(1, total));
+  const p = myPages[key];
+  return {
+    list: all.slice((p - 1) * MY_PAGE_SIZE, p * MY_PAGE_SIZE),
+    pager: total > 1 ? `<div class="mt-5 text-center">${pagerHtml(key, p, total, all.length, MY_PAGE_SIZE)}</div>` : ""
+  };
+}
 const MY_BOOKS_ORDER = { Requested: 0, Borrowed: 1 };
 function myBooksSorted() {
   return myBooks()
@@ -1213,8 +1225,7 @@ async function deleteMyBook(book) {
 function renderMyBooksPanel() {
   const all = myBooksSorted();
   // History is loaded only for the books on screen.
-  const list = all.slice(0, myBooksVisible);
-  const remaining = all.length - list.length;
+  const { list, pager } = myPageSlice("books", all);
   ensureEvents(list, renderMyPage);
   if (!all.length) {
     return `<div class="my-empty"><p>${escapeHtml(t("my_books_empty"))}</p>
@@ -1246,10 +1257,7 @@ ${requesterEmail(req) ? ` · <a class="text-link" href="mailto:${escapeHtml(requ
           ${myDeleteHtml(book)}
         </article>`;
     })
-    .join("") +
-    (remaining > 0
-      ? `<div class="mt-4 text-center"><button type="button" data-my-action="more-books" class="btn btn-outline btn-sm cursor-pointer">${escapeHtml(fillTemplate(t("shelf_show_more"), { n: String(Math.min(remaining, MY_BOOKS_PAGE)), total: String(all.length) }))}</button></div>`
-      : "");
+    .join("") + pager;
 }
 
 // When I said I emailed the requester of this request (a "contacted" step
@@ -1367,7 +1375,6 @@ function notificationActions(n) {
 // or removing a request that has ended only changes my own entry.
 const MY_REQ_STEPS = new Set(["requested", "handed_over", "returned", "passed_along", "available", "cancelled"]);
 const REQ_LIVE_WINDOW_MS = 10 * 60 * 1000; // a request is saved up to this long after the book move
-let myReqsVisible = MY_BOOKS_PAGE;
 let confirmCancelId = "";
 
 // Where my request stands: live (waiting for the owner), with_me (handed
@@ -1439,8 +1446,7 @@ function myCancelHtml(x) {
 
 function renderMyRequestsPanel() {
   const all = myRequestsSorted();
-  const list = all.slice(0, myReqsVisible);
-  const remaining = all.length - list.length;
+  const { list, pager } = myPageSlice("reqs", all);
   ensureEvents(list.map((x) => x.book).filter(Boolean), renderMyPage);
   if (!all.length) {
     return `<div class="my-empty"><p>${escapeHtml(t("my_req_empty"))}</p>
@@ -1466,10 +1472,7 @@ function renderMyRequestsPanel() {
           ${myCancelHtml(x)}
         </article>`;
       })
-      .join("") +
-    (remaining > 0
-      ? `<div class="mt-4 text-center"><button type="button" data-my-action="more-reqs" class="btn btn-outline btn-sm cursor-pointer">${escapeHtml(fillTemplate(t("shelf_show_more"), { n: String(Math.min(remaining, MY_BOOKS_PAGE)), total: String(all.length) }))}</button></div>`
-      : "")
+      .join("") + pager
   );
 }
 
@@ -1559,8 +1562,9 @@ function myFavoriteBooks() {
 }
 
 function renderFavoritesPanel() {
-  const list = myFavoriteBooks();
-  if (!list.length) return `<div class="my-empty"><p>${escapeHtml(t("my_fav_empty"))}</p></div>`;
+  const all = myFavoriteBooks();
+  if (!all.length) return `<div class="my-empty"><p>${escapeHtml(t("my_fav_empty"))}</p></div>`;
+  const { list, pager } = myPageSlice("favs", all);
   return list
     .map((book) => {
       const id = String(book.id);
@@ -1580,7 +1584,7 @@ function renderFavoritesPanel() {
           <div class="book-actions mt-3">${ask}${myActionBtn("unfav", id, "fav_remove")}</div>
         </article>`;
     })
-    .join("");
+    .join("") + pager;
 }
 
 function renderNotificationsPanel() {
@@ -1666,16 +1670,6 @@ async function loginExpired() {
 
 // Buttons on My page: the logged-in member changes a book's status.
 async function onMyPageAction(action, bookId) {
-  if (action === "more-books") {
-    myBooksVisible += MY_BOOKS_PAGE;
-    renderMyPage();
-    return;
-  }
-  if (action === "more-reqs") {
-    myReqsVisible += MY_BOOKS_PAGE;
-    renderMyPage();
-    return;
-  }
   if (action === "my-req") {
     showMyTab("requests", bookId);
     return;
@@ -2964,20 +2958,26 @@ function shelfPageList(current, total) {
   return out;
 }
 
-function shelfPagerHtml(total, count) {
+// Page numbers for a list (the shelf, or a My page tab): which list the
+// buttons belong to goes in data-page-list, the page in data-page.
+function pagerHtml(list, current, total, count, perPage) {
   const arrow = (n, label, glyph) =>
-    `<button type="button" class="shelf-page shelf-page-arrow" data-shelf-page="${n}" aria-label="${escapeHtml(label)}"${n < 1 || n > total ? " disabled" : ""}>${glyph}</button>`;
-  const nums = shelfPageList(shelfPage, total)
+    `<button type="button" class="shelf-page shelf-page-arrow" data-page-list="${list}" data-page="${n}" aria-label="${escapeHtml(label)}"${n < 1 || n > total ? " disabled" : ""}>${glyph}</button>`;
+  const nums = shelfPageList(current, total)
     .map((n) =>
       n === "…"
         ? `<span class="shelf-page-gap" aria-hidden="true">…</span>`
-        : `<button type="button" class="shelf-page${n === shelfPage ? " is-current" : ""}" data-shelf-page="${n}"${n === shelfPage ? ' aria-current="page"' : ""} aria-label="${escapeHtml(fillTemplate(t("shelf_page_label"), { n: String(n) }))}">${n}</button>`
+        : `<button type="button" class="shelf-page${n === current ? " is-current" : ""}" data-page-list="${list}" data-page="${n}"${n === current ? ' aria-current="page"' : ""} aria-label="${escapeHtml(fillTemplate(t("shelf_page_label"), { n: String(n) }))}">${n}</button>`
     )
     .join("");
-  const from = (shelfPage - 1) * SHELF_PAGE + 1;
-  const to = Math.min(shelfPage * SHELF_PAGE, count);
-  return `<nav class="shelf-pager" aria-label="${escapeHtml(t("shelf_pages_label"))}">${arrow(shelfPage - 1, t("shelf_prev"), "‹")}${nums}${arrow(shelfPage + 1, t("shelf_next"), "›")}</nav>
+  const from = (current - 1) * perPage + 1;
+  const to = Math.min(current * perPage, count);
+  return `<nav class="shelf-pager" aria-label="${escapeHtml(t("shelf_pages_label"))}">${arrow(current - 1, t("shelf_prev"), "‹")}${nums}${arrow(current + 1, t("shelf_next"), "›")}</nav>
     <p class="shelf-range">${escapeHtml(fillTemplate(t("shelf_range"), { from: String(from), to: String(to), total: String(count) }))}</p>`;
+}
+
+function shelfPagerHtml(total, count) {
+  return pagerHtml("shelf", shelfPage, total, count, SHELF_PAGE);
 }
 
 // ---------- Share a book from its card ----------
@@ -4234,9 +4234,9 @@ window.addEventListener("DOMContentLoaded", () => {
   memberChecked = false;
   document.getElementById("share-add-another")?.addEventListener("click", hideSharePanel);
   document.getElementById("shelf-more")?.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-shelf-page]");
+    const btn = e.target.closest("[data-page]");
     if (!btn || btn.disabled) return;
-    goToShelfPage(Number(btn.dataset.shelfPage));
+    goToShelfPage(Number(btn.dataset.page));
   });
   // Refresh relative times ("5 minutes ago") once a minute.
   setInterval(() => {
@@ -4262,6 +4262,13 @@ window.addEventListener("DOMContentLoaded", () => {
     if (tabBtn) setMyTab(tabBtn.dataset.myTab);
     const actionBtn = e.target.closest("[data-my-action]");
     if (actionBtn) onMyPageAction(actionBtn.dataset.myAction, actionBtn.dataset.bookId);
+    // Page numbers under My books, My requests and Favourites.
+    const pageBtn = e.target.closest("[data-page-list]");
+    if (pageBtn && !pageBtn.disabled && pageBtn.dataset.pageList in myPages) {
+      myPages[pageBtn.dataset.pageList] = Number(pageBtn.dataset.page);
+      renderMyPage();
+      document.querySelector("#my-page-modal .my-tabs")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    }
   });
   renderMemberNav();
   showYouTubeLink();

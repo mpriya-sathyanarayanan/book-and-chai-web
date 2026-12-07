@@ -4,7 +4,7 @@ import { pathOf, putDoc } from "./fakes";
 
 const cards = () => [...document.querySelectorAll("#books-list [data-book-card]")].map((el) => (el as HTMLElement).dataset.bookCard);
 const pages = () => [...document.querySelectorAll("#shelf-more .shelf-page:not(.shelf-page-arrow), #shelf-more .shelf-page-gap")].map((el) => el.textContent);
-const page = (n: string) => (document.querySelector(`#shelf-more [data-shelf-page="${n}"]:not(.shelf-page-arrow)`) as HTMLElement).click();
+const page = (n: string) => (document.querySelector(`#shelf-more [data-page="${n}"]:not(.shelf-page-arrow)`) as HTMLElement).click();
 
 function addBooks(n: number) {
   // Newest first on the shelf: b-1 is the newest.
