@@ -1581,17 +1581,13 @@ function renderFavoritesPanel() {
       const stamp = book.tier === "pass-along"
         ? `<span class="stamp-pass">${escapeHtml(t("filter_pass"))}</span>`
         : `<span class="stamp-lend">${escapeHtml(t("filter_lend"))}</span>`;
-      const mine = isMyBook(book);
-      const ask = mine
-        ? ""
-        : myActionBtn("request-now", id, book.status === "Available" ? "action_request" : "action_waitlist", book.status === "Available");
       return `
         <article class="my-card" data-my-fav="${escapeHtml(id)}">
           ${stamp}
           <h4 class="book-title mt-1.5">${escapeHtml(book.title)}</h4>
           <p class="text-xs text-sepia mt-0.5">${escapeHtml(t("card_by"))} ${escapeHtml(book.author)} · ${escapeHtml(statusLabel(book.status))}</p>
           <p class="text-xs text-sepia mt-0.5">${escapeHtml(book.city)} · ${escapeHtml(t("card_shared_by"))} <span class="text-ink">${escapeHtml(book.owner)}</span></p>
-          <div class="book-actions mt-3">${ask}${myActionBtn("unfav", id, "fav_remove")}</div>
+          <div class="book-actions mt-3">${myActionBtn("unfav", id, "fav_remove")}</div>
         </article>`;
     })
     .join("") + pager;
