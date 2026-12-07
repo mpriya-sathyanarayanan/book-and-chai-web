@@ -2,6 +2,7 @@
 // Confirming a book's status (handed over, returned, passed along...) and
 // telling the waitlist when it is back.
 
+import { myOpenReportFor } from "./myrequests";
 import { doc, serverTimestamp, setDoc, writeBatch } from "firebase/firestore";
 import { appId } from "./config";
 import { currentUser, db } from "./firebase";
@@ -50,6 +51,11 @@ export async function submitConfirmStatus(event) {
   }
   if (!note) {
     showInlineError("confirm-error", "confirm-error-text", t("conf_err_note_required"), false);
+    return;
+  }
+  // One open message per book: wait until the previous one is closed.
+  if (myOpenReportFor(bookId)) {
+    showInlineError("confirm-error", "confirm-error-text", t("conf_err_open_report"), false);
     return;
   }
   if (isOffline()) {

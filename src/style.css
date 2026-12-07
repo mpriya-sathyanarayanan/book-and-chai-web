@@ -631,14 +631,23 @@ body.has-login-ticker .join-popup { bottom: calc(3.75rem + env(safe-area-inset-b
 /* My page → Requests: my status messages about a book */
 .my-reports { border-top: 1px dashed var(--bc-line); padding-top: .6rem; }
 
-/* My page window: on phones a full-width page as before. On computers a wide,
-   nearly square window (more room for the four tabs): name and tabs stay at
-   the top, only the panel below scrolls, and book cards sit two to a row. */
-.my-page-box { max-width: 42rem; }
+/* My page window: on phones a full-width page as before. On computers a
+   1200 × 700 window (smaller screens: up to 96% wide, 92% tall), centred:
+   name and tabs stay at the top, only the panel below scrolls, and book cards
+   sit two to a row. The shared modal rule caps every pop-up at 32rem with
+   !important, so this one needs the more specific selector. */
 @media (min-width: 900px) {
-  .my-page-box { max-width: 64rem; height: min(88vh, 54rem); display: flex; flex-direction: column; margin-top: 4vh; margin-bottom: 4vh; }
-  .my-page-box #my-panel { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: .35rem; scrollbar-gutter: stable; }
-  .my-page-box #my-panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; align-content: start; }
+  #my-page-modal { align-items: center !important; }
+  #my-page-modal > .my-page-box {
+    max-width: min(1200px, 96vw) !important; width: min(1200px, 96vw);
+    height: min(700px, 92vh); margin: 0 auto !important;
+    display: flex; flex-direction: column;
+  }
+  .my-page-box #my-panel {
+    flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+    padding-right: .5rem; scrollbar-gutter: stable;
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-content: start;
+  }
   .my-page-box #my-panel > :not(.my-card) { grid-column: 1 / -1; }
   .my-page-box #my-panel > .my-card { margin-bottom: 0; }
 }
@@ -666,3 +675,6 @@ body.has-login-ticker .join-popup { bottom: calc(3.75rem + env(safe-area-inset-b
 .rep-form { margin-top: .5rem; }
 .rep-form textarea { width: 100%; padding: .4rem .6rem; border: 1px solid var(--bc-line); border-radius: 8px; font-size: .78rem; background: #fff; }
 .rep-form .book-actions { margin-top: .4rem; justify-content: flex-start; gap: .75rem; }
+
+/* Report status while my previous message about the book is still open */
+.book-btn-link.is-done { cursor: default; color: var(--bc-muted); text-decoration: none; }

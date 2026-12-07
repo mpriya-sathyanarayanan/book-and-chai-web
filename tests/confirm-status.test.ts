@@ -205,3 +205,37 @@ describe("Fixed by the organizer", () => {
     expect(panel()).toContain("The organizer fixed the status of “The Psychology of Money”: now Available");
   });
 });
+
+describe("One open status message per book", () => {
+  beforeEach(loadSite);
+
+  it("disables Report status until the member's previous message is closed", async () => {
+    fill({
+      "req-book-id": "lend-1", "req-member-id": VARUN.id, "req-member-name": VARUN.name, "req-contact": VARUN.email,
+      "req-handoff": "Local Station Handoff (Free)", "req-station": "Shibuya"
+    });
+    await submit("submitBookRequest", "#req-form");
+    const link = () => document.querySelector('[data-book-card="lend-1"] [data-book-action="confirm"]');
+    const sent = () => document.querySelector('[data-book-card="lend-1"] .book-btn-link.is-done') as HTMLButtonElement | null;
+    expect(link()).not.toBeNull();
+
+    await report("lend-1", "First message");
+    await settle();
+    expect(link()).toBeNull();
+    expect(sent()?.textContent).toContain("Report sent");
+    expect(sent()?.disabled).toBe(true);
+
+    // The form refuses a second one while the first is open.
+    await report("lend-1", "Second message");
+    expect(writesTo("reports")).toHaveLength(0);
+    expect(text("confirm-error-text")).toContain("still open");
+
+    // Closed (by anyone): Report status comes back.
+    const { putDoc } = await import("./fakes");
+    const path = [...fake.store.keys()].find((k) => k.includes("/reports/"))!;
+    putDoc(path, { ...fake.store.get(path), state: "resolved", resolvedBy: "owner", resolvedAt: Date.now() });
+    await settle();
+    expect(sent()).toBeNull();
+    expect(link()).not.toBeNull();
+  });
+});
