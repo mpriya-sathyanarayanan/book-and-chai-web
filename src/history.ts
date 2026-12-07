@@ -97,6 +97,46 @@ export function progressStepsHtml(book) {
   return `<ol class="progress-steps" aria-label="${escapeHtml(t("progress_title"))}">${items}</ol>${note}`;
 }
 
+// The progress of MY round with a book (My page → Requests, once my request
+// has ended): from my request to its handover and return / pass-along, not
+// what the book does after that. outcome: "returned" (Lend, I gave it
+// back), "passed" (Pass Along, it was passed to me), or "ended" (it fell
+// through, was cancelled, or someone else got it).
+export function myRoundProgress(book, reqAt) {
+  const events = [...cachedEvents(book.id)].sort((a, b) => a.at - b.at);
+  const passAlong = book.tier === "pass-along";
+  const starts = events.filter((e) => e.at <= reqAt && ["listed", "returned", "passed_along"].includes(e.type));
+  const listedAt = starts.length ? starts[starts.length - 1].at : book.createdAt ? toMillis(book.createdAt) : null;
+  let handed = null;
+  let finished = null;
+  for (const e of events) {
+    if (e.at <= reqAt) continue;
+    if (!handed && (e.type === "available" || e.type === "cancelled" || e.type === "requested")) break; // fell through / someone else
+    if (!handed && e.type === "handed_over") handed = e.at;
+    else if (handed && (e.type === "returned" || e.type === "passed_along")) {
+      finished = e.at;
+      break;
+    }
+  }
+  const raw = passAlong
+    ? [["listed", listedAt], ["requested", reqAt], ["passed_along", handed]]
+    : [["listed", listedAt], ["requested", reqAt], ["handed_over", handed], ["returned", finished]];
+  const lastDone = raw.reduce((n, [, at], i) => (at ? i : n), 0);
+  const items = raw
+    .map(([key, at], i) => {
+      const cls = i === lastDone ? "is-current" : at && i < lastDone ? "is-done" : "";
+      const when = at ? `<span class="step-time" title="${escapeHtml(exactTime(at))}">${escapeHtml(timeAgo(at))}</span>` : "";
+      return `<li class="${cls}"><span class="step-dot" aria-hidden="true"></span><span class="step-label">${escapeHtml(t(`step_${key}`))}</span>${when}</li>`;
+    })
+    .join("");
+  const outcome = passAlong ? (handed ? "passed" : "ended") : finished ? "returned" : "ended";
+  return {
+    outcome,
+    at: passAlong ? handed : finished,
+    html: `<ol class="progress-steps" aria-label="${escapeHtml(t("progress_title"))}">${items}</ol>`
+  };
+}
+
 function historyHtml(book) {
   const events = [...cachedEvents(book.id)].sort((a, b) => b.at - a.at);
   if (!events.length) return `<p class="text-[11px] text-sepia">${escapeHtml(t("progress_no_history"))}</p>`;

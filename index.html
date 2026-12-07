@@ -695,12 +695,14 @@
   <div id="my-page-modal" class="fixed inset-0 z-50 hidden items-start justify-center bg-black/45 p-4 overflow-y-auto">
     <div class="my-page-box bg-cream rounded-sm w-full p-6 sm:p-7 border border-hairline shadow-xl relative my-8">
       <button onclick="closeModal('my-page-modal')" class="absolute top-4 right-4 text-sepia hover:text-ink text-sm cursor-pointer" aria-label="Close">✕</button>
-      <p data-i18n="my_eyebrow" class="text-[11px] uppercase tracking-widest text-terracotta">My page</p>
-      <h3 id="my-name" class="font-editorial text-2xl text-ink mt-1"></h3>
-      <p class="text-xs text-sepia mt-1">
-        <span data-i18n="my_member_id">Member ID</span>: <span id="my-id" class="text-ink"></span>
-        · <button type="button" onclick="logoutMember()" data-i18n="nav_logout" class="link-quiet font-medium text-terracotta cursor-pointer">Log out</button>
-      </p>
+      <p data-i18n="my_eyebrow" class="my-eyebrow text-[11px] uppercase tracking-widest text-terracotta">My page</p>
+      <div class="my-head">
+        <div>
+          <h3 id="my-name" class="font-editorial text-2xl text-ink mt-1"></h3>
+          <p class="my-id-line text-xs text-sepia mt-1"><span data-i18n="my_member_id">Member ID</span>: <span id="my-id" class="text-ink"></span></p>
+        </div>
+        <button type="button" onclick="logoutMember()" data-i18n="nav_logout" class="my-logout cursor-pointer">Log out</button>
+      </div>
       <div class="my-tabs mt-5" role="tablist">
         <button type="button" role="tab" data-my-tab="notifications" class="cursor-pointer"><span data-i18n="my_tab_notifications">Notifications</span> <span id="my-notif-count" class="member-badge hidden">0</span></button>
         <button type="button" role="tab" data-my-tab="books" class="cursor-pointer"><span data-i18n="my_tab_books">My books</span> <span id="my-books-count" class="my-tab-count hidden">0</span></button>

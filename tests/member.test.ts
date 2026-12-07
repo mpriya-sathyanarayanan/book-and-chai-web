@@ -712,7 +712,8 @@ describe("My own books", () => {
     await logIn(PRIYA);
     tab("books");
     expect(document.querySelector('[data-my-action="delete"]')).toBeNull();
-    expect(panel()).toContain("You can delete this book once it's back and Available.");
+    // No hint either: Delete simply appears once the book is Available again.
+    expect(panel()).not.toContain("You can delete this book");
   });
 
   it("keeps the book when the delete is refused", async () => {

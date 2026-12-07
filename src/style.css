@@ -463,8 +463,8 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
 .my-notifs { display: flex; flex-direction: column; gap: .5rem; }
 /* Notifications: all of them; on computers the My page panel scrolls (see .my-page-box). */
 .my-notifs-scroll { overscroll-behavior: contain; }
-.my-notifs li { background: #fff; border: 1px solid var(--bc-line); border-radius: 12px; padding: .75rem 1rem; }
-.my-notifs li.is-new { border-color: var(--bc-gold); background: var(--bc-gold-tint); }
+.my-notifs > li { background: #fff; border: 1px solid var(--bc-line); border-radius: 12px; padding: .75rem 1rem; }
+.my-notifs > li.is-new { border-color: var(--bc-gold); background: var(--bc-gold-tint); }
 .my-new { flex-shrink: 0; padding: .15rem .5rem; border-radius: 999px; background: var(--bc-gold); color: var(--bc-ink); font-size: .65rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
 
 /* Timeline: listed → requested → handed over → returned / passed along */
@@ -678,3 +678,29 @@ body.has-login-ticker .join-popup { bottom: calc(3.75rem + env(safe-area-inset-b
 
 /* Report status while my previous message about the book is still open */
 .book-btn-link.is-done { cursor: default; color: var(--bc-muted); text-decoration: none; }
+
+/* ---------- My page polish ---------- */
+/* "MY PAGE": a small badge, not a full-width bar (the window is a column). */
+.my-page-box > .my-eyebrow { align-self: flex-start; }
+.my-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; }
+.my-head h3 { margin-top: .5rem !important; padding-right: 0 !important; }
+.my-id-line { letter-spacing: .01em; }
+.my-logout { font-size: .8rem; font-weight: 600; color: var(--bc-rust); border: 1px solid var(--bc-line); border-radius: 999px; padding: .35rem .9rem; background: #fff; white-space: nowrap; }
+.my-logout:hover { border-color: var(--bc-rust); }
+.my-page-box .my-tabs { margin-top: 1.1rem !important; }
+.my-card { padding: 1.1rem 1.25rem; box-shadow: 0 1px 2px rgba(30, 42, 74, .04); }
+.my-card .book-title { line-height: 1.25; }
+/* Status messages: one fold-out line, then the conversations */
+details.my-reports { border-top: 1px dashed var(--bc-line); margin-top: .9rem; padding-top: .7rem; }
+details.my-reports > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: .75rem; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--bc-muted); }
+details.my-reports > summary::-webkit-details-marker { display: none; }
+details.my-reports > summary::before { content: "▸"; margin-right: .4rem; transition: transform .15s; display: inline-block; }
+details.my-reports[open] > summary::before { transform: rotate(90deg); }
+details.my-reports > summary > span:first-child { flex: 1; }
+.rep-chip { text-transform: none; letter-spacing: 0; font-size: .7rem; font-weight: 600; padding: .15rem .55rem; border-radius: 999px; background: var(--bc-soft); color: var(--bc-ink); }
+.rep-chip-resolved { background: #e6f2e8; color: #2f6b3a; }
+.rep-chip-replied { background: #fbf3df; color: #8a5a00; }
+.rep-chip-waiting { background: #eef1f8; color: #1e2a4a; }
+.rep-card { border-radius: 12px; padding: .8rem .9rem; }
+.rep-card.rep-resolved { background: #fafbfc; }
+.rep-msg { font-size: .78rem; }

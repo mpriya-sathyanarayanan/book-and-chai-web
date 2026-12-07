@@ -25,9 +25,18 @@ describe("bookProgress", () => {
     // Passed along and Available again: listed again at once, from the handover.
     expect(p.completed).toBe(true);
     expect(p.lastRound).toEqual({ key: "passed_along", at: 4 });
-    expect(state(p)).toEqual(["now", "-", "-", "-"]);
+    expect(state(p)).toEqual(["now", "-", "-"]);
     expect(p.steps[0].at).toBe(4);
-    expect(p.steps[3]).toMatchObject({ key: "passed_along", at: null });
+    expect(p.steps[2]).toMatchObject({ key: "passed_along", at: null });
+  });
+
+  it("Pass Along has three steps: the handover is the passing along", () => {
+    const p = bookProgress({ tier: "pass-along", status: "Borrowed", createdAt: 1 }, [
+      { type: "listed", at: 1 }, { type: "requested", at: 2 }, { type: "handed_over", at: 3 }
+    ]);
+    expect(p.steps.map((s) => s.key)).toEqual(["listed", "requested", "passed_along"]);
+    expect(state(p)).toEqual(["done", "done", "now"]);
+    expect(p.steps[2].at).toBe(3);
   });
 
   it("starts a new round when the book is requested again", () => {
