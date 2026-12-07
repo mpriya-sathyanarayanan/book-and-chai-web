@@ -22,6 +22,35 @@ function report(bookId: string, note = "") {
 describe("Report status", () => {
   beforeEach(loadSite);
 
+  // Only the member who requested a book can report on it.
+  async function logInAndRequest() {
+    await logIn(VARUN);
+    fill({
+      "req-book-id": "lend-1", "req-member-id": VARUN.id, "req-member-name": VARUN.name, "req-contact": VARUN.email,
+      "req-handoff": "Local Station Handoff (Free)", "req-station": "Shibuya"
+    });
+    await submit("submitBookRequest", "#req-form");
+    fake.writes = [];
+  }
+
+  it("only the member who requested the book can report its status", async () => {
+    await logIn(VARUN);
+    expect(document.querySelector('[data-book-action="confirm"][data-book-id="lend-1"]')).toBeNull();
+    (window as any).openConfirmStatusModal("lend-1");
+    expect(isHidden("confirm-not-requester")).toBe(false);
+    expect(isHidden("confirm-form")).toBe(true);
+    expect(text("confirm-not-requester")).toContain("Only the member who requested this book can report its status.");
+    // Even if the form is sent anyway, nothing is saved.
+    await report("lend-1", "Looks wrong");
+    expect(fake.writes).toHaveLength(0);
+    // Once Varun has requested it, the link and the form are there.
+    await logInAndRequest();
+    expect(document.querySelector('[data-book-action="confirm"][data-book-id="lend-1"]')).not.toBeNull();
+    (window as any).openConfirmStatusModal("lend-1");
+    expect(isHidden("confirm-not-requester")).toBe(true);
+    expect(isHidden("confirm-form")).toBe(false);
+  });
+
   it("asks visitors to log in first", () => {
     (window as any).openConfirmStatusModal("lend-1");
     expect(isHidden("login-modal")).toBe(false);
@@ -29,7 +58,7 @@ describe("Report status", () => {
   });
 
   it("logs a check-in with the member's note, without changing the book", async () => {
-    await logIn(VARUN);
+    await logInAndRequest();
     await report("lend-1", "I think it was lent out last week.");
 
     expect(writesTo("books")).toHaveLength(0);
@@ -49,14 +78,14 @@ describe("Report status", () => {
   });
 
   it("needs a message: an empty one saves nothing", async () => {
-    await logIn(VARUN);
+    await logInAndRequest();
     await report("lend-1");
     expect(fake.writes).toHaveLength(0);
     expect(text("confirm-error-text")).toContain("write a short message");
   });
 
   it("keeps the sender's own copy for My page → Requests, readable only by them", async () => {
-    await logIn(VARUN);
+    await logInAndRequest();
     await report("lend-1", "It says Available but Priya lent it to me.");
     const conf = writesTo("confirmations")[0];
     const id = conf.path.split("/").pop();
@@ -67,7 +96,7 @@ describe("Report status", () => {
   });
 
   it("shows the note to the owner on My page", async () => {
-    await logIn(VARUN);
+    await logInAndRequest();
     await report("lend-1", "Looks lent out");
     await (window as any).logoutMember();
     await logIn(PRIYA);
@@ -78,18 +107,19 @@ describe("Report status", () => {
   it("points the owner to My page instead, and hides the link on their own cards", async () => {
     await logIn(PRIYA);
     expect(document.querySelector('[data-book-action="confirm"][data-book-id="lend-1"]')).toBeNull();
-    // Not on books the member hasn't requested or waitlisted either.
+    // Not on books the member hasn't requested either.
     expect(document.querySelector('[data-book-action="confirm"][data-book-id="pass-1"]')).toBeNull();
     (window as any).openConfirmStatusModal("lend-1");
     expect(isHidden("confirm-own-note")).toBe(false);
     expect(isHidden("confirm-form")).toBe(true);
     (window as any).openConfirmStatusModal("pass-1");
     expect(isHidden("confirm-own-note")).toBe(true);
-    expect(isHidden("confirm-form")).toBe(false);
+    expect(isHidden("confirm-form")).toBe(true); // Priya hasn't requested it
+    expect(isHidden("confirm-not-requester")).toBe(false);
   });
 
   it("reports a failed save", async () => {
-    await logIn(VARUN);
+    await logInAndRequest();
     (window as any).openConfirmStatusModal("lend-1");
     fake.failWrite = () => Object.assign(new Error("x"), { code: "unavailable" });
     await submit("submitConfirmStatus", FORM);
@@ -97,7 +127,7 @@ describe("Report status", () => {
   });
 
   it("tells the member they're offline and saves nothing", async () => {
-    await logIn(VARUN);
+    await logInAndRequest();
     (window as any).openConfirmStatusModal("lend-1");
     fill({ "confirm-note": "Looks wrong" });
     fake.writes = [];
