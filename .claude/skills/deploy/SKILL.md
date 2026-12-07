@@ -110,7 +110,7 @@ curl -s https://book-and-chai.web.app/admin.html | grep -o 'name="robots"[^>]*'
 curl -sL https://mpriya-sathyanarayanan.github.io/book-and-chai-web/ | grep -o 'book-and-chai.web.app' | head -1
 ```
 
-Compare the production main script with a fresh `npm run build` on the updated `main` (hashes match when the code matches). Firebase Hosting can take a minute to switch: if it doesn't match, wait about a minute (use a Monitor until-loop, not sleep) and check again once before calling it a failure.
+Don't compare the script's file name with a local build: CI builds with the GitHub Actions variables and the laptop with `.env`, so the hashes differ even for the same code (e.g. a laptop `.env` without `VITE_MAIL_HELPER_URL` drops the mail helper code). Instead, download the live script (`curl -s https://book-and-chai.web.app/assets/main-….js`) and check it contains a string this change added (a new message, a new option such as `keepalive`), and that the workflow run's head commit is the merge commit (`gh run view "$RID" --json headSha`). Firebase Hosting can take a minute to switch: if the string is missing, wait about a minute (use a Monitor until-loop, not sleep) and check again once before calling it a failure.
 
 ## 9. Report
 
