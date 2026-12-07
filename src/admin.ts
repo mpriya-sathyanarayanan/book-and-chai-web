@@ -95,7 +95,7 @@ import { EMAIL_OFF_NOTE } from "./emailSwitchList";
         .replace(/"/g, "&quot;");
     }
 
-    function emailStatusBadge(sentFlag, errText, formspreeLogged) {
+    function emailStatusBadge(sentFlag, errText) {
       let emailBadge = "";
       if (sentFlag === false && errText === EMAIL_OFF_NOTE) {
         emailBadge = `<span title="${esc(errText)}" class="badge-off inline-block px-2 py-0.5 rounded-full text-[10px] font-medium">Email off</span>`;
@@ -111,13 +111,7 @@ import { EMAIL_OFF_NOTE } from "./emailSwitchList";
         emailBadge = `<span class="badge-unknown inline-block px-2 py-0.5 rounded-full text-[10px] font-medium">Pre-log entry</span>`;
       }
 
-      const fsNote = formspreeLogged === true
-        ? `<div class="text-[10px] text-[#1e2a4a] mt-0.5">Formspree ✓</div>`
-        : formspreeLogged === false
-        ? `<div class="text-[10px] text-[#b4532f] mt-0.5">Formspree ✕</div>`
-        : "";
-
-      return emailBadge + fsNote;
+      return emailBadge;
     }
 
     // Keep the lookup records in step with the members list, once per visit:
@@ -562,7 +556,7 @@ import { EMAIL_OFF_NOTE } from "./emailSwitchList";
               <div>${esc(m.vouch)}</div>
               ${m.bookIdea ? `<div class="text-[11px] text-[#5f6577] mt-0.5">Books: ${esc(m.bookIdea)}</div>` : ""}
             </td>
-            <td class="py-3 px-4 whitespace-nowrap">${emailStatusBadge(m.welcomeEmailSent, m.welcomeEmailError, m.formspreeLogged)}</td>
+            <td class="py-3 px-4 whitespace-nowrap">${emailStatusBadge(m.welcomeEmailSent, m.welcomeEmailError)}</td>
             <td class="py-3 px-4 text-[#5f6577] whitespace-nowrap">${fmtDate(m.createdAt)}</td>
             <td class="py-3 px-4 text-right whitespace-nowrap">
               <button data-delete-member="${esc(m.id)}" class="text-[#b4532f] hover:underline cursor-pointer">Delete</button>
@@ -639,7 +633,7 @@ import { EMAIL_OFF_NOTE } from "./emailSwitchList";
               <div>${esc(r.owner)}</div>
               <div class="text-[11px] text-[#5f6577]">${esc(r.ownerEmail)}</div>
             </td>
-            <td class="py-3 px-4 whitespace-nowrap">${emailStatusBadge(r.requestEmailSent, r.requestEmailError, r.formspreeLogged)}</td>
+            <td class="py-3 px-4 whitespace-nowrap">${emailStatusBadge(r.requestEmailSent, r.requestEmailError)}</td>
             <td class="py-3 px-4 text-[#5f6577] whitespace-nowrap">${fmtDate(r.createdAt)}</td>
           </tr>
         `).join("");

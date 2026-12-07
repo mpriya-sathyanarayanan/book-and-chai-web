@@ -27,7 +27,7 @@ If a new doc appears in any of these folders, ask the user before adding it here
 |---|---|
 | Header table (URLs, repo, Firebase project, data root) | `vite.config.ts` `base`, `index.html` `og:url`, `git remote -v`, `.firebaserc`, `VITE_APP_ID` in `.env.example` |
 | 1. What the site does | `index.html`, `src/i18n.ts` (strings), `src/shelf.ts` (`renderBooks`), `src/requests.ts`, `src/status.ts`, `src/share.ts`, mail modal prices in `index.html` |
-| 2. Tech stack | `package.json`, `vite.config.ts`, Firebase init in `src/firebase.ts` / `src/admin.ts`, Formspree gating (`ENABLE_FORMSPREE_OTHER_FORMS`) |
+| 2. Tech stack | `package.json`, `vite.config.ts`, Firebase init in `src/firebase.ts` / `src/admin.ts`, email switches (`src/emailSwitchList.ts`); Formspree was removed in Dec 2026 |
 | 3. Configuration | `.env.example` and the `env:` block of `.github/workflows/deploy.yml`. **Names only, never values** |
 | 4. Data model | `firestore.rules` (collections, who reads/writes, `validMove`, allowed `lastEvent` values), field lists in the `src/*.ts` modules that write them |
 | 5. Key flows | `submitInviteRequest`, `claimMemberEmail`, `issueFreeMemberId`, `submitNewBook`, `submitBookRequest`, `submitConfirmStatus`, `withTimeout` / `SAVE_TIMEOUT_MS` |

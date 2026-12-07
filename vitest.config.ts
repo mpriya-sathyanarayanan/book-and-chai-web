@@ -21,8 +21,6 @@ export default defineConfig({
       VITE_EMAILJS_SERVICE_ID: "test-service",
       VITE_EMAILJS_TEMPLATE_ID: "tpl-welcome",
       VITE_EMAILJS_REQUEST_TEMPLATE_ID: "tpl-request",
-      VITE_FORMSPREE_ENDPOINT: "https://formspree.test/f/contact",
-      VITE_ENABLE_FORMSPREE_OTHER_FORMS: "false",
       VITE_CIRCLE_EMAIL: "circle@example.com",
       VITE_ADMIN_EMAIL: "circle@example.com",
       VITE_MAIL_HELPER_URL: "https://mail-helper.test/exec"

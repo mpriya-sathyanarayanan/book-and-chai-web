@@ -1,7 +1,8 @@
 // @ts-nocheck  -- migrated from the single-file site; remove this line and add types gradually
 // The Contact us form, and links into it from error messages.
 
-import { CIRCLE_EMAIL, FORMSPREE_ENDPOINT } from "./config";
+import { CIRCLE_EMAIL } from "./config";
+import { sendCircleEmail } from "./mail";
 import { t } from "./i18n";
 import { ALL_MODAL_IDS, closeModal, openModal, showToast } from "./ui";
 import { emailOn } from "./emailSwitches";
@@ -38,27 +39,21 @@ export async function submitContactForm(event) {
   const topic = document.getElementById("contact-topic").value;
   const message = document.getElementById("contact-message").value.trim();
 
-  // Switched off on the admin page: say so instead of pretending it was sent.
-  if (!FORMSPREE_ENDPOINT || !(await emailOn("fs_contact"))) {
-    showToast("Not sent", `The contact form is turned off right now. Please email ${CIRCLE_EMAIL || "the circle"} instead.`);
+  // Sent to the circle inbox through EmailJS; Reply-To is the visitor, so the
+  // circle just replies. Switched off (or not sent): say so instead of
+  // pretending it went.
+  const sent =
+    (await emailOn("contact")) &&
+    (await sendCircleEmail({
+      subject: `Contact: ${topic} — from ${name}`,
+      intro: `New message from the Contact form.`,
+      rows: [["Name", name], ["Email", email], ["Topic", topic], ["Message", message]],
+      footer: "Reply to this email to answer them.",
+      replyTo: email
+    }));
+  if (!sent) {
+    showToast("Not sent", `The contact form couldn't send your message right now. Please email ${CIRCLE_EMAIL || "the circle"} instead.`);
     return;
-  }
-  {
-    try {
-      await fetch(FORMSPREE_ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({
-          _subject: `[Book & Chai Contact] ${topic} — from ${name}`,
-          name,
-          email,
-          topic,
-          message
-        })
-      });
-    } catch (err) {
-      console.error("Formspree contact error:", err);
-    }
   }
 
   showToast("Message Sent", "Thank you! We will reply to your email shortly.");

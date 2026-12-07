@@ -1,6 +1,6 @@
 # Book & Chai
 
-English reading circle across Japan. Static site (Vite + TypeScript + Tailwind) using Firebase, EmailJS and Formspree.
+English reading circle across Japan. Static site (Vite + TypeScript + Tailwind) using Firebase and EmailJS, plus the circle's mail helper (Google Apps Script).
 
 ## Run locally
 

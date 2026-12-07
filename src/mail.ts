@@ -1,8 +1,17 @@
 // @ts-nocheck  -- migrated from the single-file site; remove this line and add types gradually
 // Emails that need another member's address go through the circle's mail
-// helper (mail-helper/), plus the shared EmailJS template values.
+// helper (mail-helper/); emails to the circle inbox and the shared EmailJS
+// template values are here too.
 
-import { MAIL_HELPER_URL } from "./config";
+import emailjs from "@emailjs/browser";
+import {
+  CIRCLE_EMAIL,
+  EMAILJS_PUBLIC_KEY,
+  EMAILJS_REQUEST_TEMPLATE_ID,
+  EMAILJS_SERVICE_ID,
+  EMAILJS_TEMPLATE_ID,
+  MAIL_HELPER_URL
+} from "./config";
 import { auth } from "./firebase";
 import { escapeHtml, withTimeout } from "./util";
 import { emailOn } from "./emailSwitches";
@@ -57,6 +66,33 @@ export function mailExtras({ subject, rows, footer }) {
       : "",
     footer_note: footer
   };
+}
+
+// An email to the circle inbox (Contact form, new book, status update) through
+// the generic EmailJS template: To = the circle email, Reply-To = whoever the
+// circle should answer. Check the matching email switch before calling.
+// Returns true when EmailJS accepted it.
+export async function sendCircleEmail({ subject, intro, rows, footer = "", replyTo = "" }) {
+  const templateId = EMAILJS_REQUEST_TEMPLATE_ID || EMAILJS_TEMPLATE_ID;
+  if (!(emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && templateId && CIRCLE_EMAIL)) return false;
+  try {
+    await emailjs.send(
+      EMAILJS_SERVICE_ID,
+      templateId,
+      {
+        to_name: "Book & Chai",
+        to_email: CIRCLE_EMAIL,
+        email_intro: intro,
+        ...mailExtras({ subject, rows, footer }),
+        reply_to: replyTo || CIRCLE_EMAIL
+      },
+      { publicKey: EMAILJS_PUBLIC_KEY }
+    );
+    return true;
+  } catch (err) {
+    console.error("EmailJS circle email error:", err);
+    return false;
+  }
 }
 
 function siteUrl() {

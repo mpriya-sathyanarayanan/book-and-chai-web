@@ -3,12 +3,12 @@
 // telling the waitlist when it is back.
 
 import { doc, serverTimestamp, setDoc, writeBatch } from "firebase/firestore";
-import { FORMSPREE_ENDPOINT, appId } from "./config";
+import { appId } from "./config";
 import { currentUser, db } from "./firebase";
 import { addBookEvent } from "./history";
 import { t } from "./i18n";
 import { requireLogin } from "./login";
-import { callMailHelper } from "./mail";
+import { callMailHelper, sendCircleEmail } from "./mail";
 import { currentMember, ownsBook } from "./member";
 import { loginExpired, renderMyPage, statusLabel } from "./mypage";
 import { isMyBook, renderBooks } from "./shelf";
@@ -195,29 +195,18 @@ export async function applyStatusChange({ book, action, member, recipientEmail =
     }
   }
 
-  // The circle-inbox copy goes in the background too.
-  logStatusToFormspree({ book, member, recipientEmail });
+  // The note to the circle inbox goes in the background too.
+  emailStatusToCircle({ book, member, recipientEmail, note });
 
   return { ok: true, isCheckInFlag };
 }
 
-async function logStatusToFormspree({ book, member, recipientEmail }) {
-  if (FORMSPREE_ENDPOINT && (await emailOn("fs_status"))) {
-    try {
-      await fetch(FORMSPREE_ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({
-          _subject: `[Book & Chai] Status Updated (${book.status}): ${book.title}`,
-          bookTitle: book.title,
-          newStatus: book.status,
-          verifiedByEmail: member.email,
-          memberId: member.id,
-          recipientEmail: recipientEmail || "Not specified"
-        })
-      });
-    } catch (err) {
-      console.error("Formspree status log error:", err);
-    }
-  }
+async function emailStatusToCircle({ book, member, recipientEmail, note }) {
+  if (!(await emailOn("status_copy"))) return;
+  await sendCircleEmail({
+    subject: `Status: ${book.title} → ${book.status}`,
+    intro: `${member.name || member.id} updated a book's status.`,
+    rows: [["Book", book.title], ["New status", book.status], ["By", `${member.name || ""} (${member.id})`], ["Their email", member.email], ["Borrower email", recipientEmail], ["Note", note]],
+    replyTo: member.email
+  });
 }

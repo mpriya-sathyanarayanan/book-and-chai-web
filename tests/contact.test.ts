@@ -6,7 +6,7 @@ const FORM = 'form[onsubmit^="submitContactForm"]';
 describe("Contact form (submitContactForm)", () => {
   beforeEach(loadSite);
 
-  it("sends the message to Formspree and never touches the database", async () => {
+  it("emails the message to the circle inbox through EmailJS, Reply-To the visitor, and never touches the database", async () => {
     fill({
       "contact-name": "Aiko",
       "contact-email": "aiko@example.com",
@@ -16,11 +16,13 @@ describe("Contact form (submitContactForm)", () => {
     await submit("submitContactForm", FORM);
 
     expect(fake.writes).toHaveLength(0);
-    expect(fake.fetches).toHaveLength(1);
-    expect(fake.fetches[0]).toMatchObject({
-      url: "https://formspree.test/f/contact",
-      body: { name: "Aiko", email: "aiko@example.com", topic: "General Question", message: "How do I join?" }
+    expect(fake.fetches).toHaveLength(0);
+    expect(fake.emails).toHaveLength(1);
+    expect(fake.emails[0]).toMatchObject({
+      templateId: "tpl-request",
+      params: { to_email: "circle@example.com", reply_to: "aiko@example.com", subject: expect.stringContaining("Contact: General Question") }
     });
+    expect(fake.emails[0].params.details_html).toContain("How do I join?");
   });
 
   it("confirms with a message and clears the form", async () => {

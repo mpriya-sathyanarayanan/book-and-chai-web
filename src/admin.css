@@ -137,6 +137,5 @@ html[data-db-env="test"] header.sticky { box-shadow: inset 0 -3px 0 #1e2a4a; }
 .sw-all { font-size: 10px; font-weight: 600; text-transform: none; letter-spacing: 0; padding: 1px 8px; border-radius: 999px; border: 1px solid #dcdfe8; background: #fff; color: #1e2a4a; cursor: pointer; }
 .sw-all:hover { border-color: #1e2a4a; }
 .sw-service { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 10px; font-weight: 600; background: #eceff6; color: #1e2a4a; }
-.sw-formspree { background: #fbf3df; color: #8a5a00; }
 .sw-mailhelper { background: #f6e6df; color: #b4532f; }
 .badge-off { background: #eceff6; color: #5f6577; }

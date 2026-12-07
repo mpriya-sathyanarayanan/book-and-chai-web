@@ -70,7 +70,7 @@ Deployment claims come from `deploy.yml` and the README.
 - Put a one-line `Last synced with main: <short sha> (<date>)` under the title.
 - **Never** copy values from `.env` or any secret into a doc. Public identifiers
   already in the bundle (Firebase project ID, EmailJS public key/service/template
-  IDs, Formspree form ID) may stay. Never add member names, emails or phone numbers.
+  IDs) may stay. Never add member names, emails or phone numbers.
 - Start from the local copy in `docs/drive/`, but if the Drive text differs from
   it (someone edited the doc in Drive), keep their edits and tell the user.
 - Save the new versions to `docs/drive/<exact Drive file name>` in the repo.
