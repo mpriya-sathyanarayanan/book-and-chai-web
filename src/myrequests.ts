@@ -79,6 +79,34 @@ export function onWaitlistFor(book) {
   return true;
 }
 
+// A Pass Along book handed over to me: become its holder, so it moves from
+// Requests to My books (and its waitlist alerts come to me). The rules only
+// let the member whose request it was handed to do this; older handovers
+// (without the record) are refused, and the book is claimed when I pass it on.
+const claimTried = new Set();
+export async function claimHandedToMe() {
+  if (!currentMember || !db) return;
+  for (const r of myBorrowing()) {
+    const book = bookById(r.bookId);
+    const id = String(r.bookId);
+    if (!book || book.tier !== "pass-along" || book.status !== "Borrowed" || r.type === "Waitlist") continue;
+    if (memberData.bookIds.has(id) || claimTried.has(id) || myRequestState(r, book) !== "with_me") continue;
+    claimTried.add(id);
+    try {
+      const batch = writeBatch(db);
+      batch.set(doc(db, "artifacts", appId, "public", "data", "book_contacts", id), {
+        ownerMemberId: currentMember.id,
+        ownerEmail: currentMember.email,
+        updatedAt: Date.now()
+      });
+      batch.update(doc(db, "artifacts", appId, "public", "data", "books", id), { owner: currentMember.name || book.owner });
+      await withTimeout(batch.commit());
+    } catch (err) {
+      console.warn("Pass Along book not claimed (older handover?):", err?.code || err);
+    }
+  }
+}
+
 // Do I have a status message about this book that's still open? Then
 // Report status waits until it's closed (one open message per book).
 export function myOpenReportFor(bookId) {

@@ -221,6 +221,17 @@ service cloud.firestore {
                 && str(request.resource.data.owner, 100)
                 && getAfter(contactsPath(bookId)).data.ownerMemberId == sessionMember())));
 
+      // Pass Along: the reader who claims a book handed over to them (see
+      // book_contacts) puts their name on it as its holder, in the same batch.
+      allow update: if hasSession()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['owner'])
+        && str(request.resource.data.owner, 100)
+        && resource.data.tier == 'pass-along'
+        && resource.data.status == 'Borrowed'
+        && 'handoverRequestId' in get(contactsPath(bookId)).data
+        && get(requestPath(get(contactsPath(bookId)).data.handoverRequestId)).data.requesterMemberId == sessionMember()
+        && getAfter(contactsPath(bookId)).data.ownerMemberId == sessionMember();
+
       // My page: the owner (or Pass Along holder) may delete their book while
       // it is Available, in one batch with its Deleted Books log entry, its
       // book_contacts record and its history.
@@ -301,15 +312,39 @@ service cloud.firestore {
         && !exists(bookPath(bookId))
         && existsAfter(bookPath(bookId)));
 
-      // Pass Along handover: the member who marks the book Available again
-      // (in the same batch) becomes its holder.
-      allow update: if isAdmin() || (hasSession()
-        && request.resource.data.keys().hasOnly(['ownerMemberId', 'ownerEmail', 'updatedAt'])
-        && request.resource.data.ownerMemberId == sessionMember()
-        && request.resource.data.ownerEmail == sessionEmail()
-        && get(bookPath(bookId)).data.tier == 'pass-along'
-        && get(bookPath(bookId)).data.status != 'Available'
-        && getAfter(bookPath(bookId)).data.status == 'Available');
+      // Pass Along: the book moves to its reader. Three ways:
+      //  1. (older books) the member who marks it Available again, in the same
+      //     batch, becomes its holder;
+      //  2. the holder marks it handed over (Requested → Borrowed, same batch)
+      //     and records the live request it went to (handoverRequestId);
+      //  3. the member who made that request then claims it: they become its
+      //     holder (their page does this when it next loads).
+      // The holder never sees the reader's Member ID; the rules check it.
+      allow update: if isAdmin() || (hasSession() && (
+        (request.resource.data.keys().hasOnly(['ownerMemberId', 'ownerEmail', 'updatedAt'])
+          && request.resource.data.ownerMemberId == sessionMember()
+          && request.resource.data.ownerEmail == sessionEmail()
+          && get(bookPath(bookId)).data.tier == 'pass-along'
+          && get(bookPath(bookId)).data.status != 'Available'
+          && getAfter(bookPath(bookId)).data.status == 'Available')
+        || (resource.data.ownerMemberId == sessionMember()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['handoverRequestId', 'updatedAt'])
+          && request.resource.data.handoverRequestId is string
+          && get(bookPath(bookId)).data.tier == 'pass-along'
+          && get(bookPath(bookId)).data.status == 'Requested'
+          && getAfter(bookPath(bookId)).data.status == 'Borrowed'
+          && get(requestPath(request.resource.data.handoverRequestId)).data.bookId == bookId
+          && !('cancelledAt' in get(requestPath(request.resource.data.handoverRequestId)).data)
+          && isLiveRequest(get(requestPath(request.resource.data.handoverRequestId)).data))
+        || ('handoverRequestId' in resource.data
+          && request.resource.data.keys().hasOnly(['ownerMemberId', 'ownerEmail', 'updatedAt'])
+          && request.resource.data.ownerMemberId == sessionMember()
+          && request.resource.data.ownerEmail == sessionEmail()
+          && get(requestPath(resource.data.handoverRequestId)).data.requesterMemberId == sessionMember()
+          && get(requestPath(resource.data.handoverRequestId)).data.bookId == bookId
+          && get(bookPath(bookId)).data.tier == 'pass-along'
+          && get(bookPath(bookId)).data.status == 'Borrowed')
+      ));
 
       // Only together with the owner deleting the book itself (see books).
       allow delete: if isAdmin() || (hasSession()

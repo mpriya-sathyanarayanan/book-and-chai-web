@@ -9,6 +9,7 @@ import { currentUser, dataCol, db } from "./firebase";
 import { ensureEvents, eventCache, eventStamp } from "./history";
 import { renderMemberNav } from "./login";
 import { latestRequestFor, myBooks, renderMyPage } from "./mypage";
+import { claimHandedToMe } from "./myrequests";
 import { bookById, renderBooks } from "./shelf";
 import { closeModal } from "./ui";
 import { toMillis, withTimeout } from "./util";
@@ -148,12 +149,15 @@ function startMemberListeners() {
     );
   };
   listen(query(dataCol("book_contacts"), where("ownerMemberId", "==", me)), (rows) => {
-    memberData.bookIds = new Set(rows.map((r) => String(r.id)));
+    // A Pass Along book I handed over (handoverRequestId) is no longer mine,
+    // even before its reader's page claims it.
+    memberData.bookIds = new Set(rows.filter((r) => !r.handoverRequestId).map((r) => String(r.id)));
     syncOwnerRequestListeners();
     renderBooks();
   }, "books");
   listen(query(dataCol("requests"), where("requesterMemberId", "==", me)), (rows) => {
     memberData.myRequests = rows;
+    claimHandedToMe();
     // The shelf shows "On waitlist" for books I'm waiting for; their history
     // tells whether that round has ended.
     const waiting = rows.filter((r) => !r.cancelledAt).map((r) => bookById(r.bookId)).filter(Boolean);

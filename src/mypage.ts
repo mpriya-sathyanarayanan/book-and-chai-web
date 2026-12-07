@@ -17,7 +17,7 @@ import {
 import { t } from "./i18n";
 import { renderMemberNav } from "./login";
 import { currentMember, loadMemberSession, memberData, requesterEmail } from "./member";
-import { cancelMyRequest, myRequestsSorted, renderMyRequestsPanel, tellOwnerReturned } from "./myrequests";
+import { cancelMyRequest, myRequestOn, myRequestsSorted, renderMyRequestsPanel, tellOwnerReturned } from "./myrequests";
 import {
   getNotifSeen,
   isNewNotification,
@@ -272,8 +272,10 @@ ${requesterEmail(req) ? ` · <a class="text-link" href="mailto:${escapeHtml(requ
         actions = myActionBtn("handed-over", id, "my_btn_handed_over", true) + myActionBtn("fell-through", id, "my_btn_fell_through");
       } else if (book.status === "Borrowed" && book.tier !== "pass-along") {
         actions = myActionBtn("returned", id, "my_btn_returned", true);
-      } else if (book.status === "Borrowed") {
-        actions = ""; // passed along: nothing for the giver to do
+      } else if (book.status === "Borrowed" && myRequestOn(book) === "with_me") {
+        // A Pass Along book passed to me: when I've finished, I put it back
+        // on the shelf for the next reader.
+        actions = myActionBtn("pass-on", id, "my_btn_pass_on", true);
       }
       return `
         <article class="my-card" data-my-book="${escapeHtml(id)}">
@@ -318,9 +320,12 @@ function requestNotificationActions(n) {
   const latest = latestRequestFor(book.id);
   if (book.status !== "Requested" || !latest || latest.id !== req.id) return "";
   const id = escapeHtml(String(book.id));
+  // Open the book in My books, where it can be marked handed over.
+  const openBook = `<button type="button" data-my-action="open-my-book" data-book-id="${id}" class="book-btn-link cursor-pointer">${escapeHtml(t("my_open_in_books"))} →</button>`;
   const contactedAt = contactedAtFor(book.id, req);
   if (contactedAt) {
-    return `<p class="text-[11px] text-ink mt-2">✓ ${escapeHtml(fillTemplate(t("my_contacted_done"), { name: req.requesterName || t("member_fallback"), when: timeAgo(contactedAt) }))}</p>`;
+    return `<p class="text-[11px] text-ink mt-2">✓ ${escapeHtml(fillTemplate(t("my_contacted_done"), { name: req.requesterName || t("member_fallback"), when: timeAgo(contactedAt) }))}</p>
+      <div class="mt-1.5">${openBook}</div>`;
   }
   if (emailAskBookId === String(book.id)) {
     return `<div class="my-ask mt-2" role="group">
@@ -334,10 +339,11 @@ function requestNotificationActions(n) {
   }
   // The requester's email is readable only while their request is live; it
   // loads just after the request shows up.
-  if (!requesterEmail(req)) return "";
+  if (!requesterEmail(req)) return `<div class="mt-2">${openBook}</div>`;
   return `<div class="flex flex-wrap items-center gap-3 mt-2">
       <a href="${escapeHtml(requesterMailto(book, req))}" data-my-action="email" data-book-id="${id}" class="book-btn-primary my-email-btn cursor-pointer">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>${escapeHtml(fillTemplate(t("my_email_btn"), { name: req.requesterName || t("member_fallback") }))}</a>
+      ${openBook}
     </div>`;
 }
 
@@ -521,6 +527,10 @@ export async function loginExpired() {
 
 // Buttons on My page: the logged-in member changes a book's status.
 export async function onMyPageAction(action, bookId) {
+  if (action === "open-my-book") {
+    showMyTab("books", bookId);
+    return;
+  }
   if (action === "return-it") {
     await tellOwnerReturned(bookId);
     return;
@@ -621,7 +631,7 @@ export async function onMyPageAction(action, bookId) {
     return;
   }
   const map = {
-    "handed-over": { action: "mark-borrowed", recipientEmail: requesterEmail(latestRequestFor(bookId)) },
+    "handed-over": { action: "mark-borrowed", recipientEmail: requesterEmail(latestRequestFor(bookId)), handoverRequestId: latestRequestFor(bookId)?.id || "" },
     "fell-through": { action: "mark-available" },
     returned: { action: "mark-available" },
     "pass-on": { action: "mark-available" }
@@ -637,6 +647,7 @@ export async function onMyPageAction(action, bookId) {
     action: map.action,
     member: currentMember,
     recipientEmail: map.recipientEmail || "",
+    handoverRequestId: map.handoverRequestId || "",
     // Arrives a moment later, once the mail helper has sent the emails.
     onWaitlistEmailed: (n) => showToast(t("my_status_updated"), fillTemplate(t("my_waitlist_emailed"), { n: String(n) }))
   });
