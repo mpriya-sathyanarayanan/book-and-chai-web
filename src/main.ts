@@ -776,6 +776,8 @@ function renderMemberNav() {
   const label = currentMember ? t("nav_my_page") : t("nav_login");
   const count = currentMember ? newNotificationCount() : 0;
   document.body.classList.toggle("is-member", Boolean(currentMember));
+  // "My books" is for logged-in members only: back to All after Log out.
+  if (!currentMember && activeTierFilter === "mine") setTierFilter("all");
   renderLoginTicker();
   renderShelfAddBtn();
   for (const id of ["member-nav-label"]) {
@@ -2024,6 +2026,8 @@ const I18N = {
     filter_all: "All",
     filter_pass: "Pass Along",
     filter_lend: "Lend · 30d",
+    filter_lend_short: "Lend",
+    filter_mine: "My books",
     search_placeholder: "Search title, author, city...",
     status_all: "All Status",
     status_available: "Available",
@@ -2424,6 +2428,8 @@ const I18N = {
     filter_all: "すべて",
     filter_pass: "Pass Along",
     filter_lend: "Lend · 30日",
+    filter_lend_short: "Lend",
+    filter_mine: "登録した本",
     search_placeholder: "書名・著者・持ち主・都市で検索...",
     status_all: "すべての状態",
     status_available: "貸出可能",
@@ -3066,7 +3072,9 @@ function renderBooks() {
   const statusFilter = document.getElementById("status-filter")?.value || "all";
 
   const filtered = books.filter((book) => {
-    const matchesTier = activeTierFilter === "all" || book.tier === activeTierFilter;
+    const matchesTier =
+      activeTierFilter === "all" ||
+      (activeTierFilter === "mine" ? isMyBook(book) : book.tier === activeTierFilter);
     const matchesStatus = statusFilter === "all" || book.status === statusFilter;
     const matchesSearch =
       !searchQuery ||
@@ -3077,6 +3085,8 @@ function renderBooks() {
     return matchesTier && matchesStatus && matchesSearch;
   });
 
+  const emptyTitle = emptyEl.querySelector("[data-i18n='empty_title']");
+  if (emptyTitle) emptyTitle.textContent = t(activeTierFilter === "mine" && !searchQuery && statusFilter === "all" ? "my_books_empty" : "empty_title");
   if (filtered.length === 0) {
     listEl.innerHTML = "";
     emptyEl.classList.remove("hidden");

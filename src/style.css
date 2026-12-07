@@ -180,6 +180,18 @@ html[lang="ja"] .section-title { letter-spacing: 0; }
 .tier-btn { padding: .55rem 1rem; border-radius: 999px; font-size: .82rem; font-weight: 600; color: var(--bc-text); background: var(--bc-soft); border: 1px solid transparent; }
 .tier-btn:hover { color: var(--bc-ink); border-color: var(--bc-line); }
 .tier-btn.is-active { background: var(--bc-ink); color: #fff; }
+.tier-btn .tier-short { display: none; }
+/* Phones: the filter pills stay on one row ("Lend · 30d" shortens to "Lend"). */
+@media (max-width: 520px) {
+  .tier-row { flex-wrap: nowrap; gap: .3rem; overflow-x: auto; scrollbar-width: none; }
+  .tier-btn { flex-shrink: 0; white-space: nowrap; padding: .5rem .7rem; font-size: .78rem; }
+  .tier-btn .tier-long { display: none; }
+  .tier-btn .tier-short { display: inline; }
+}
+@media (max-width: 380px) {
+  .tier-row { gap: .25rem; }
+  .tier-btn { padding: .45rem .5rem; font-size: .72rem; }
+}
 .search-wrap { position: relative; flex: 1 1 auto; }
 .search-wrap svg { position: absolute; left: .8rem; top: 50%; width: 1rem; height: 1rem; transform: translateY(-50%); color: var(--bc-muted); pointer-events: none; }
 #search-input, #status-filter {
