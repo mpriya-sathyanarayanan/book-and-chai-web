@@ -659,3 +659,119 @@ describe("favourites", () => {
     await assertFails(setDoc(doc(p, D, "favorites", `${PRIYA.id}_pass-1`), { ...fav(PRIYA, "pass-1"), note: "x" }));
   });
 });
+
+describe("members cancelling their own requests (My requests)", () => {
+  // Varun asked for Priya's lend-1 (live: requested 5 s after the book move,
+  // as the site saves it today), and is on the waitlist for pass-1.
+  const T0 = Date.now() - 60000;
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      const db = c.firestore();
+      await setDoc(doc(db, D, "books", "lend-1"), { id: "lend-1", title: "T", author: "A", tier: "lend", owner: "Priya", status: "Requested", note: "", createdAt: 1, lastEvent: "requested", lastEventAt: Timestamp.fromMillis(T0) });
+      await setDoc(doc(db, D, "requests", "r1"), { bookId: "lend-1", bookTitle: "T", type: "Request", requesterMemberId: VARUN.id, requesterName: "Varun", requesterContact: VARUN.email, ownerMemberId: PRIYA.id, createdAt: T0, requestedAt: Timestamp.fromMillis(T0 + 5000) });
+      await setDoc(doc(db, D, "requests", "w1"), { bookId: "pass-1", bookTitle: "T", type: "Waitlist", requesterMemberId: PRIYA.id, requesterName: "Priya", requesterContact: PRIYA.email, createdAt: T0, requestedAt: Timestamp.fromMillis(T0) });
+    });
+  });
+  const cancelBatch = (db, { reqId = "r1", bookId = "lend-1", name = "Varun", withCancel = true, withReq = true, event = "cancelled" } = {}) => {
+    const b = writeBatch(db);
+    b.update(doc(db, D, "books", bookId), { status: "Available", lastEvent: "available", lastEventAt: serverTimestamp() });
+    if (withReq) b.update(doc(db, D, "requests", reqId), { cancelledAt: serverTimestamp() });
+    if (withCancel) b.set(doc(db, D, "request_cancels", bookId), { bookId, reqId, requesterName: name, cancelledAt: serverTimestamp() });
+    if (event) b.set(doc(db, D, "books", bookId, "events", "e1"), { type: event, at: serverTimestamp() });
+    return b.commit();
+  };
+  it("the requester cancels a live request: book back to Available with a 'cancelled' step", async () => {
+    const v = as("uv");
+    await login(v, "uv", VARUN);
+    await assertSucceeds(cancelBatch(v));
+    await env.withSecurityRulesDisabled(async (c) => {
+      const b = (await getDoc(doc(c.firestore(), D, "books", "lend-1"))).data();
+      if (b.status !== "Available") throw new Error("book not Available");
+    });
+  });
+  it("the owner's view is marked cancelled in the same batch, only by the requester", async () => {
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), D, "owner_requests", "r1"), { bookId: "lend-1", bookTitle: "T", type: "Request", requesterName: "Varun", handoff: "", station: "", createdAt: T0, requestedAt: Timestamp.fromMillis(T0 + 5000) }));
+    const p = as("up"); await login(p, "up", PRIYA);
+    await assertFails(updateDoc(doc(p, D, "owner_requests", "r1"), { cancelledAt: serverTimestamp() }));
+    const v = as("uv"); await login(v, "uv", VARUN);
+    // Alone (without cancelling the request itself) it's refused.
+    await assertFails(updateDoc(doc(v, D, "owner_requests", "r1"), { cancelledAt: serverTimestamp() }));
+    const b = writeBatch(v);
+    b.update(doc(v, D, "books", "lend-1"), { status: "Available", lastEvent: "available", lastEventAt: serverTimestamp() });
+    b.update(doc(v, D, "requests", "r1"), { cancelledAt: serverTimestamp() });
+    b.update(doc(v, D, "owner_requests", "r1"), { cancelledAt: serverTimestamp() });
+    b.set(doc(v, D, "request_cancels", "lend-1"), { bookId: "lend-1", reqId: "r1", requesterName: "Varun", cancelledAt: serverTimestamp() });
+    b.set(doc(v, D, "books", "lend-1", "events", "e1"), { type: "cancelled", at: serverTimestamp() });
+    await assertSucceeds(b.commit());
+  });
+  it("works the same when the request was saved with the book move (contact lockdown layout)", async () => {
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), D, "requests", "r1"), { requestedAt: Timestamp.fromMillis(T0) }));
+    const v = as("uv");
+    await login(v, "uv", VARUN);
+    await assertSucceeds(cancelBatch(v));
+  });
+  it("another member can't cancel it, even naming the requester's request", async () => {
+    const p = as("up");
+    await login(p, "up", PRIYA);
+    // Priya owns lend-1, so she may move it herself; the cancel record still refuses her.
+    await assertFails(cancelBatch(p));
+    const x = as("ux");
+    await login(x, "ux", { ...PRIYA });
+    await assertFails(cancelBatch(x, { withReq: false }));
+  });
+  it("needs all parts: the cancel record, the request and the book move", async () => {
+    const v = as("uv");
+    await login(v, "uv", VARUN);
+    await assertFails(cancelBatch(v, { withCancel: false }));
+    await assertFails(cancelBatch(v, { withReq: false }));
+    await assertFails(updateDoc(doc(v, D, "requests", "r1"), { cancelledAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(v, D, "request_cancels", "lend-1"), { bookId: "lend-1", reqId: "r1", requesterName: "Varun", cancelledAt: serverTimestamp() }));
+  });
+  it("can't cancel a request that is no longer the live one", async () => {
+    // The book was handed over, then requested again by someone else.
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), D, "books", "lend-1"), { lastEventAt: Timestamp.fromMillis(T0 + 3600000) }));
+    const v = as("uv");
+    await login(v, "uv", VARUN);
+    await assertFails(cancelBatch(v));
+    // ...but can take the ended request off their list.
+    await assertSucceeds(updateDoc(doc(v, D, "requests", "r1"), { cancelledAt: serverTimestamp() }));
+  });
+  it("can't cancel once the book is handed over", async () => {
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), D, "books", "lend-1"), { status: "Borrowed", lastEvent: "borrowed", lastEventAt: Timestamp.fromMillis(T0 + 60000) }));
+    const v = as("uv");
+    await login(v, "uv", VARUN);
+    await assertFails(cancelBatch(v));
+  });
+  it("cancelledAt is set once, by the requester, and nothing else changes", async () => {
+    const v = as("uv");
+    await login(v, "uv", VARUN);
+    await assertSucceeds(cancelBatch(v));
+    await assertFails(updateDoc(doc(v, D, "requests", "r1"), { cancelledAt: serverTimestamp() }));
+    const p = as("up");
+    await login(p, "up", PRIYA);
+    await assertFails(updateDoc(doc(p, D, "requests", "w1"), { cancelledAt: serverTimestamp(), handoff: "x" }));
+    await assertFails(updateDoc(doc(p, D, "requests", "w1"), { cancelledAt: 5 }));
+  });
+  it("leaving a waitlist just marks the entry; the book is untouched", async () => {
+    const p = as("up");
+    await login(p, "up", PRIYA);
+    const v = as("uv");
+    await login(v, "uv", VARUN);
+    await assertFails(updateDoc(doc(v, D, "requests", "w1"), { cancelledAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(p, D, "requests", "w1"), { cancelledAt: serverTimestamp() }));
+  });
+  it("only the organizer reads cancel records", async () => {
+    const v = as("uv");
+    await login(v, "uv", VARUN);
+    await cancelBatch(v);
+    await assertFails(getDoc(doc(v, D, "request_cancels", "lend-1")));
+    await assertSucceeds(getDoc(doc(admin(), D, "request_cancels", "lend-1")));
+  });
+  it("nobody can write a 'cancelled' step without a cancel", async () => {
+    const p = as("up");
+    await login(p, "up", PRIYA);
+    // Owner marks it fell through but labels the step 'cancelled'.
+    await assertFails(cancelBatch(p, { withReq: false, withCancel: false }));
+    await assertSucceeds(cancelBatch(p, { withReq: false, withCancel: false, event: "available" }));
+  });
+});

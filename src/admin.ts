@@ -551,7 +551,7 @@ import { emailKey } from "./emailKey";
         empty.classList.toggle("hidden", rows.length > 0);
         body.innerHTML = rows.map((r) => `
           <tr class="hover:bg-[#f6f7fa]/70">
-            <td class="py-3 px-4 whitespace-nowrap font-medium text-[#1e2a4a]">${esc(r.type || "Request")}</td>
+            <td class="py-3 px-4 whitespace-nowrap font-medium text-[#1e2a4a]">${esc(r.type || "Request")}${r.cancelledAt ? `<div class="text-[11px] font-normal text-[#b4532f]">${r.type === "Waitlist" ? "Left waitlist" : "Cancelled"} ${esc(fmtDate(r.cancelledAt))}</div>` : ""}</td>
             <td class="py-3 px-4 font-medium">${esc(r.bookTitle)}</td>
             <td class="py-3 px-4">
               <div>${esc(r.requesterName)}</div>
@@ -921,6 +921,7 @@ import { emailKey } from "./emailKey";
           const events = await getDocs(collection(db, ...base, "books", id, "events"));
           events.forEach((d) => refs.push(d.ref));
           refs.push(doc(db, ...base, "book_contacts", id));
+          refs.push(doc(db, ...base, "request_cancels", id));
           refs.push(doc(db, ...base, "books", id));
         }
         for (const col of ["requests", "confirmations", "deletions"]) {

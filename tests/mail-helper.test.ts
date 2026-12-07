@@ -188,7 +188,40 @@ describe("mail helper: available again", () => {
     expect(sent).toHaveLength(0);
   });
 
+  it("skips members who left the waitlist", () => {
+    put("requests/w1", { ...store.get(`${DATA}/requests/w1`), cancelledAt: ts(1000) });
+    expect(run({ action: "available", idToken: token("u-priya"), bookId: "lend-1" })).toEqual({ ok: true, sent: 1 });
+    expect(sent.map((m) => m.to)).toEqual(["kenji@example.com"]);
+  });
+
   it("refuses unknown actions", () => {
     expect(run({ action: "anything", idToken: token("u-priya"), to: "x@y.z" })).toMatchObject({ ok: false, error: "unknown_action" });
+  });
+});
+
+describe("mail helper: a requester cancelled", () => {
+  beforeEach(() => {
+    const at = ts();
+    put("books/lend-1", { id: "lend-1", title: "The Psychology of Money", owner: "Priya", status: "Available", lastEvent: "available", lastEventAt: at });
+    put("requests/r1", { ...store.get(`${DATA}/requests/r1`), cancelledAt: at });
+    put("request_cancels/lend-1", { bookId: "lend-1", reqId: "r1", requesterName: "Varun", cancelledAt: at });
+    put("requests/w1", { bookId: "lend-1", type: "Waitlist", requesterMemberId: AIKO.id, requesterName: "Aiko", requesterContact: AIKO.email, requestedAt: ts(500) });
+  });
+
+  it("emails the owner and the waitlist, once", () => {
+    expect(run({ action: "cancelled", idToken: token("u-varun"), bookId: "lend-1" })).toEqual({ ok: true, sent: 2 });
+    expect(sent.map((m) => m.to)).toEqual([PRIYA.email, AIKO.email]);
+    expect(sent[0].subject).toBe('Book & Chai: Request cancelled: "The Psychology of Money"');
+    expect(sent[0].htmlBody).toContain("Varun cancelled their request");
+    expect(sent[0].replyTo).toBeUndefined();
+    expect(run({ action: "cancelled", idToken: token("u-varun"), bookId: "lend-1" })).toMatchObject({ sent: 0 });
+    expect(sent).toHaveLength(2);
+  });
+
+  it("only for the member who cancelled, right when they did", () => {
+    expect(run({ action: "cancelled", idToken: token("u-priya"), bookId: "lend-1" })).toMatchObject({ ok: false });
+    put("books/lend-1", { ...store.get(`${DATA}/books/lend-1`), lastEventAt: ts(-0) , lastEvent: "borrowed", status: "Borrowed" });
+    expect(run({ action: "cancelled", idToken: token("u-varun"), bookId: "lend-1" })).toMatchObject({ ok: false });
+    expect(sent).toHaveLength(0);
   });
 });

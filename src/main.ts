@@ -821,6 +821,11 @@ function myNotifications() {
   const items = [];
   for (const r of memberData.ownerRequests) {
     items.push({ kind: r.type === "Waitlist" ? "waitlist" : "request", at: reqTime(r), bookId: String(r.bookId), title: r.bookTitle, request: r, book: bookById(r.bookId) });
+    // The member cancelled their request (My requests): it's Available again.
+    const cancelledAt = r.type !== "Waitlist" ? toMillisOrNull(r.cancelledAt) : null;
+    if (cancelledAt) {
+      items.push({ kind: "request_cancelled", at: cancelledAt, bookId: String(r.bookId), title: r.bookTitle, request: r, book: bookById(r.bookId), followUp: true });
+    }
   }
   // A member reported that one of my books' status looks wrong (with their
   // note, if any). Who reported it stays with the organizer.
@@ -1017,24 +1022,54 @@ function openMyPage(tab, focusBookId = "") {
   // My books starts again from the first page, or from the page that holds
   // the book the member came for ("Manage in My page" on a shelf card).
   myBooksVisible = MY_BOOKS_PAGE;
-  const focusIdx = focusBookId ? myBooksSorted().findIndex((b) => String(b.id) === String(focusBookId)) : -1;
-  if (focusIdx >= myBooksVisible) myBooksVisible = Math.ceil((focusIdx + 1) / MY_BOOKS_PAGE) * MY_BOOKS_PAGE;
+  myReqsVisible = MY_BOOKS_PAGE;
   notifSeenBefore = getNotifSeen();
   confirmDeleteId = "";
+  confirmCancelId = "";
   emailAskBookId = "";
-  myTab = tab === "books" || tab === "favorites" ? tab : tab ? "notifications" : newNotificationCount() > 0 ? "notifications" : "books";
+  myTab = MY_TABS.includes(tab) ? tab : tab ? "notifications" : newNotificationCount() > 0 ? "notifications" : "books";
   openModal("my-page-modal");
-  renderMyPage();
-  if (focusIdx >= 0) {
-    [...document.querySelectorAll("#my-panel [data-my-book]")]
-      .find((el) => el.dataset.myBook === String(focusBookId))
-      ?.scrollIntoView?.({ block: "center" });
+  showMyTab(myTab, focusBookId);
+}
+
+const MY_TABS = ["notifications", "books", "requests", "favorites"];
+
+// Switch tab; with a book, open the page of the list that holds it, scroll
+// to it and highlight it for a moment (a shelf card's "Manage in My page",
+// or "Progress" on a notification about a book I asked for).
+function showMyTab(tab, focusBookId = "") {
+  myTab = tab;
+  const id = String(focusBookId || "");
+  if (id && tab === "books") {
+    const idx = myBooksSorted().findIndex((b) => String(b.id) === id);
+    if (idx >= myBooksVisible) myBooksVisible = Math.ceil((idx + 1) / MY_BOOKS_PAGE) * MY_BOOKS_PAGE;
+  } else if (id && tab === "requests") {
+    const idx = myRequestsSorted().findIndex((x) => String(x.r.bookId) === id);
+    if (idx >= myReqsVisible) myReqsVisible = Math.ceil((idx + 1) / MY_BOOKS_PAGE) * MY_BOOKS_PAGE;
   }
+  myFocusId = id;
+  clearTimeout(myFocusTimer);
+  renderMyPage();
+  if (!id) return;
+  focusedMyCard()?.scrollIntoView?.({ block: "center" });
+  myFocusTimer = setTimeout(() => {
+    myFocusId = "";
+    focusedMyCard()?.classList.remove("is-focus");
+  }, 2400);
+}
+
+// The highlighted card (kept through re-renders while the history loads).
+let myFocusId = "";
+let myFocusTimer;
+function focusedMyCard() {
+  if (!myFocusId) return null;
+  return [...document.querySelectorAll("#my-panel [data-my-book], #my-panel [data-my-req]")].find(
+    (x) => (x.dataset.myBook || x.dataset.myReq) === myFocusId
+  );
 }
 
 function setMyTab(tab) {
-  myTab = tab;
-  renderMyPage();
+  showMyTab(tab);
 }
 
 function isMyPageOpen() {
@@ -1069,12 +1104,14 @@ function myBorrowing() {
     const prev = latest.get(String(r.bookId));
     if (!prev || reqTime(r) > reqTime(prev)) latest.set(String(r.bookId), r);
   }
-  return [...latest.values()].sort((a, b) => reqTime(b) - reqTime(a));
+  // Cancelled or taken off the list (My requests): the book is gone from both
+  // My requests and my notifications.
+  return [...latest.values()].filter((r) => !r.cancelledAt).sort((a, b) => reqTime(b) - reqTime(a));
 }
 
 function latestRequestFor(bookId) {
   return memberData.ownerRequests
-    .filter((r) => String(r.bookId) === String(bookId) && r.type !== "Waitlist")
+    .filter((r) => String(r.bookId) === String(bookId) && r.type !== "Waitlist" && !r.cancelledAt)
     .sort((a, b) => reqTime(b) - reqTime(a))[0];
 }
 
@@ -1082,7 +1119,7 @@ function statusLabel(status) {
   return status === "Available" ? t("status_available_label") : status === "Requested" ? t("status_requested_label") : t("status_borrowed_label");
 }
 
-function myBookHead(book) {
+function myBookHead(book, withWaitlist = true) {
   const stamp = book.tier === "pass-along"
     ? `<span class="stamp-pass">${escapeHtml(t("filter_pass"))}</span>`
     : `<span class="stamp-lend">${escapeHtml(t("filter_lend"))}</span>`;
@@ -1093,7 +1130,7 @@ function myBookHead(book) {
         <h4 class="book-title mt-1.5">${escapeHtml(book.title)}</h4>
         <p class="text-xs text-sepia mt-0.5">${escapeHtml(t("card_by"))} ${escapeHtml(book.author)} · ${escapeHtml(statusLabel(book.status))}</p>
       </div>
-      ${waitlistChip(book)}
+      ${withWaitlist ? waitlistChip(book) : ""}
     </div>`;
 }
 
@@ -1108,7 +1145,8 @@ function waitlistFor(bookId) {
     const prev = latest.get(who);
     if (!prev || reqTime(r) > reqTime(prev)) latest.set(who, r);
   }
-  return [...latest.values()].filter((r) => r.type === "Waitlist");
+  // A member who left the waitlist (My requests) isn't waiting any more.
+  return [...latest.values()].filter((r) => r.type === "Waitlist" && !r.cancelledAt);
 }
 
 function waitlistChip(book) {
@@ -1307,7 +1345,7 @@ function notificationActions(n) {
   if (n.kind === "my_waitlist_available" && n.book.status === "Available") {
     return `<div class="flex flex-wrap items-center gap-3 mt-2">
         ${myActionBtn("request-now", n.bookId, "my_btn_request_now", true)}
-        <button type="button" data-my-action="progress" data-book-id="${escapeHtml(n.bookId)}" class="book-btn-link cursor-pointer">${escapeHtml(t("progress_btn"))} →</button>
+        <button type="button" data-my-action="my-req" data-book-id="${escapeHtml(n.bookId)}" class="book-btn-link cursor-pointer">${escapeHtml(t("progress_btn"))} →</button>
       </div>`;
   }
   const id = escapeHtml(n.bookId);
@@ -1318,8 +1356,197 @@ function notificationActions(n) {
       : "";
   return `<div class="flex flex-wrap items-center gap-3 mt-2">
       ${passOn}
-      <button type="button" data-my-action="progress" data-book-id="${id}" class="book-btn-link cursor-pointer">${escapeHtml(t("progress_btn"))} →</button>
+      <button type="button" data-my-action="my-req" data-book-id="${id}" class="book-btn-link cursor-pointer">${escapeHtml(t("progress_btn"))} →</button>
     </div>`;
+}
+
+// ---------- My requests ----------
+// Books I asked for or am waiting for (my latest entry per book), with the
+// book's progress and a button to cancel. Cancelling a request that is still
+// waiting for the owner puts the book back to Available; leaving a waitlist
+// or removing a request that has ended only changes my own entry.
+const MY_REQ_STEPS = new Set(["requested", "handed_over", "returned", "passed_along", "available", "cancelled"]);
+const REQ_LIVE_WINDOW_MS = 10 * 60 * 1000; // a request is saved up to this long after the book move
+let myReqsVisible = MY_BOOKS_PAGE;
+let confirmCancelId = "";
+
+// Where my request stands: live (waiting for the owner), with_me (handed
+// over to me), waiting (waitlist), ended (fell through, cancelled by the
+// owner, or handed over and back), gone (no longer on the shelf).
+function myRequestState(r, book) {
+  if (!book) return "gone";
+  if (r.type === "Waitlist") return "waiting";
+  const at = reqTime(r);
+  const changedAt = toMillisOrNull(book.lastEventAt);
+  if (book.status === "Requested" && book.lastEvent === "requested") {
+    // Still my request if the book's "requested" stamp is mine (the request is
+    // saved together with it, or seconds after). A stamp still being saved counts.
+    if (changedAt === null || (at >= changedAt && at < changedAt + REQ_LIVE_WINDOW_MS)) return "live";
+    return "ended";
+  }
+  if (book.status === "Borrowed" && changedAt !== null && changedAt > at) {
+    // With me if the only step since my request is the handover (no return,
+    // and nobody else asked in between).
+    const steps = cachedEvents(book.id).filter((e) => e.at > at && MY_REQ_STEPS.has(e.type));
+    if (steps.length ? steps.every((e) => e.type === "handed_over") : book.lastEvent === "borrowed") {
+      return "with_me";
+    }
+  }
+  return "ended";
+}
+
+const MY_REQ_ORDER = { live: 0, with_me: 1, waiting: 2, ended: 3, gone: 4 };
+function myRequestsSorted() {
+  if (!currentMember) return [];
+  return myBorrowing()
+    .filter((r) => !memberData.bookIds.has(String(r.bookId)))
+    .map((r) => {
+      const book = bookById(r.bookId);
+      return { r, book, state: myRequestState(r, book) };
+    })
+    .sort((x, y) => MY_REQ_ORDER[x.state] - MY_REQ_ORDER[y.state] || reqTime(y.r) - reqTime(x.r));
+}
+
+function myRequestLine(x) {
+  const { r, book, state } = x;
+  const when = `<span title="${escapeHtml(exactTime(reqTime(r)))}">${escapeHtml(timeAgo(reqTime(r)))}</span>`;
+  const owner = book?.owner || r.owner || t("member_fallback");
+  const asked = fillTemplate(t(r.type === "Waitlist" ? "my_req_waitlisted" : "my_req_requested"), { owner: escapeHtml(owner) });
+  const stateText =
+    state === "waiting" && book?.status === "Available" ? t("my_req_state_waiting_available") : t(`my_req_state_${state}`);
+  return `<p class="text-[11px] text-sepia mt-2">${asked} · ${when}</p>
+    <p class="my-req-state is-${state} text-xs text-ink mt-1">${escapeHtml(fillTemplate(stateText, { owner }))}</p>`;
+}
+
+function myCancelHtml(x) {
+  const { r, state } = x;
+  const id = String(r.bookId);
+  if (state === "with_me") return `<p class="my-delete-row text-[11px] text-sepia">${escapeHtml(t("my_req_cant_cancel"))}</p>`;
+  const kind = state === "live" ? "cancel" : state === "waiting" ? "leave" : "remove";
+  if (confirmCancelId === id) {
+    const title = x.book?.title || r.bookTitle || "";
+    return `<div class="my-delete-row my-delete-confirm" role="alert">
+        <p class="text-xs text-ink">${escapeHtml(fillTemplate(t(`my_req_${kind}_confirm`), { title, owner: x.book?.owner || r.owner || t("member_fallback") }))}</p>
+        <div class="flex flex-wrap gap-2 mt-2">
+          <button type="button" data-my-action="req-cancel-yes" data-book-id="${escapeHtml(id)}" class="my-btn-danger cursor-pointer">${escapeHtml(t(`my_req_${kind}_yes`))}</button>
+          <button type="button" data-my-action="req-cancel-no" data-book-id="${escapeHtml(id)}" class="book-btn-secondary cursor-pointer">${escapeHtml(t("my_req_keep"))}</button>
+        </div>
+      </div>`;
+  }
+  return `<div class="my-delete-row"><button type="button" data-my-action="req-cancel" data-book-id="${escapeHtml(id)}" class="my-btn-delete cursor-pointer">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>${escapeHtml(t(`my_req_${kind}_btn`))}</button></div>`;
+}
+
+function renderMyRequestsPanel() {
+  const all = myRequestsSorted();
+  const list = all.slice(0, myReqsVisible);
+  const remaining = all.length - list.length;
+  ensureEvents(list.map((x) => x.book).filter(Boolean), renderMyPage);
+  if (!all.length) {
+    return `<div class="my-empty"><p>${escapeHtml(t("my_req_empty"))}</p>
+      <button type="button" onclick="closeModal('my-page-modal'); document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' })" class="btn btn-primary btn-sm mt-3 cursor-pointer">${escapeHtml(t("my_req_browse"))}</button></div>`;
+  }
+  return (
+    list
+      .map((x) => {
+        const { r, book, state } = x;
+        const id = String(r.bookId);
+        const head = book
+          ? myBookHead(book, false)
+          : `<h4 class="book-title">${escapeHtml(r.bookTitle || "")}</h4>`;
+        let actions = "";
+        if (state === "waiting" && book?.status === "Available") actions = myActionBtn("request-now", id, "my_btn_request_now", true);
+        if (state === "with_me" && book?.tier === "pass-along") actions = myActionBtn("pass-on", id, "my_btn_pass_on", true);
+        return `
+        <article class="my-card" data-my-req="${escapeHtml(id)}">
+          ${head}
+          ${myRequestLine(x)}
+          ${book ? `<div class="mt-3">${progressStepsHtml(book)}</div>` : ""}
+          ${actions ? `<div class="book-actions mt-3">${actions}</div>` : ""}
+          ${myCancelHtml(x)}
+        </article>`;
+      })
+      .join("") +
+    (remaining > 0
+      ? `<div class="mt-4 text-center"><button type="button" data-my-action="more-reqs" class="btn btn-outline btn-sm cursor-pointer">${escapeHtml(fillTemplate(t("shelf_show_more"), { n: String(Math.min(remaining, MY_BOOKS_PAGE)), total: String(all.length) }))}</button></div>`
+      : "")
+  );
+}
+
+// Cancel my live request (book back to Available, the owner is told), leave
+// a waitlist, or take an ended request off my list.
+async function cancelMyRequest(bookId) {
+  const x = myRequestsSorted().find((y) => String(y.r.bookId) === String(bookId));
+  if (!x || !currentMember) return;
+  if (isOffline()) {
+    showToast(t("my_req_err_title"), t("err_offline"));
+    return;
+  }
+  const { r, book, state } = x;
+  const kind = state === "live" ? "cancel" : state === "waiting" ? "leave" : "remove";
+  const reqRef = doc(db, "artifacts", appId, "public", "data", "requests", String(r.id));
+  document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = true));
+  // The owner's view of the request (names only) is marked too, so it drops
+  // off their list. Requests from before the private layout may not have
+  // one until the organizer's admin page adds it: then cancel without it.
+  const save = async (withOwnerView) => {
+    const batch = writeBatch(db);
+    batch.update(reqRef, { cancelledAt: serverTimestamp() });
+    if (withOwnerView) batch.update(doc(db, "artifacts", appId, "public", "data", "owner_requests", String(r.id)), { cancelledAt: serverTimestamp() });
+    if (state === "live" && book) {
+      // All in one batch (the rules check it): the book is Available again,
+      // its history gets a "cancelled" step, and request_cancels/{bookId}
+      // names the request, which lets me (not only the owner) move the book.
+      batch.update(doc(db, "artifacts", appId, "public", "data", "books", String(book.id)), {
+        status: "Available",
+        lastEvent: "available",
+        lastEventAt: serverTimestamp()
+      });
+      batch.set(doc(db, "artifacts", appId, "public", "data", "request_cancels", String(book.id)), {
+        bookId: String(book.id),
+        reqId: String(r.id),
+        requesterName: r.requesterName || currentMember.name || "",
+        cancelledAt: serverTimestamp()
+      });
+      addBookEvent(batch, book.id, "cancelled");
+    }
+    await withTimeout(batch.commit());
+  };
+  try {
+    try {
+      await save(true);
+    } catch (err) {
+      if (err?.code !== "not-found") throw err;
+      await save(false);
+    }
+  } catch (err) {
+    console.error("Cancel request error:", err?.code, err?.message, err);
+    document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = false));
+    const denied = err?.code === "permission-denied";
+    const expired = denied && (await loginExpired());
+    showToast(t("my_req_err_title"), expired ? t("my_err_relogin") : denied ? t("my_req_err_denied") : saveErrorText(err));
+    return;
+  }
+  confirmCancelId = "";
+  r.cancelledAt = Date.now();
+  if (state === "live" && book) {
+    book.status = "Available";
+    book.lastEvent = "available";
+    book.lastEventAt = Date.now();
+    eventCache.delete(String(book.id));
+    renderBooks();
+  }
+  renderMyPage();
+  const title = book?.title || r.bookTitle || "";
+  showToast(t(`my_req_${kind}_done_title`), fillTemplate(t(`my_req_${kind}_done_msg`), { title, owner: book?.owner || r.owner || "" }));
+  if (state === "live" && book) emailOwnerCancelled(book);
+}
+
+// Tell the owner by email that the request was cancelled, and the waitlist
+// that the book is available again (best effort; both are also on My page).
+// The circle's mail helper sends them: only it can see their addresses.
+async function emailOwnerCancelled(book) {
+  await callMailHelper("cancelled", { bookId: String(book.id) });
 }
 
 // Favourites: the books I starred that are still on the shelf, newest star
@@ -1401,7 +1628,7 @@ function renderMyPage() {
     badge.classList.toggle("hidden", count === 0);
   }
   // How many books on each of the other tabs (once the lists have loaded).
-  const tabCounts = { "my-books-count": myBooks().length, "my-fav-count": myFavoriteBooks().length };
+  const tabCounts = { "my-books-count": myBooks().length, "my-req-count": myRequestsSorted().length, "my-fav-count": myFavoriteBooks().length };
   for (const [id, n] of Object.entries(tabCounts)) {
     const el = document.getElementById(id);
     if (!el) continue;
@@ -1415,7 +1642,11 @@ function renderMyPage() {
     return;
   }
   panel.innerHTML =
-    myTab === "books" ? renderMyBooksPanel() : myTab === "favorites" ? renderFavoritesPanel() : renderNotificationsPanel();
+    myTab === "books" ? renderMyBooksPanel()
+    : myTab === "requests" ? renderMyRequestsPanel()
+    : myTab === "favorites" ? renderFavoritesPanel()
+    : renderNotificationsPanel();
+  focusedMyCard()?.classList.add("is-focus");
   if (myTab === "notifications") {
     // Seen: clear the header badge (the "New" labels stay while the page is open).
     setNotifSeen(Date.now());
@@ -1438,6 +1669,24 @@ async function onMyPageAction(action, bookId) {
   if (action === "more-books") {
     myBooksVisible += MY_BOOKS_PAGE;
     renderMyPage();
+    return;
+  }
+  if (action === "more-reqs") {
+    myReqsVisible += MY_BOOKS_PAGE;
+    renderMyPage();
+    return;
+  }
+  if (action === "my-req") {
+    showMyTab("requests", bookId);
+    return;
+  }
+  if (action === "req-cancel" || action === "req-cancel-no") {
+    confirmCancelId = action === "req-cancel" ? String(bookId) : "";
+    renderMyPage();
+    return;
+  }
+  if (action === "req-cancel-yes") {
+    await cancelMyRequest(bookId);
     return;
   }
   const book = bookById(bookId);
@@ -1585,6 +1834,38 @@ const I18N = {
     my_tab_notifications: "Notifications",
     my_tab_books: "My books",
     my_tab_favorites: "Favourites",
+    my_tab_requests: "Requests",
+    my_req_empty: "You haven't requested any books yet. Books you request or wait for show up here with their progress.",
+    my_req_browse: "Browse the Shelf",
+    my_req_requested: "You requested it from {owner}",
+    my_req_waitlisted: "You joined the waitlist",
+    my_req_state_live: "Waiting for {owner} to arrange the handoff.",
+    my_req_state_with_me: "Handed over to you. Enjoy the book!",
+    my_req_state_waiting: "You're on the waitlist. We'll let you know when it's available again.",
+    my_req_state_waiting_available: "It's available again: request it now (first come, first served).",
+    my_req_state_ended: "This request has ended.",
+    my_req_state_gone: "This book is no longer on the shelf.",
+    my_req_cant_cancel: "It's been handed over to you, so this request can't be cancelled.",
+    my_req_cancel_btn: "Cancel request",
+    my_req_cancel_confirm: "Cancel your request for “{title}”? It goes back on the shelf as Available and {owner} is told.",
+    my_req_cancel_yes: "Yes, cancel request",
+    my_req_cancel_done_title: "Request cancelled",
+    my_req_cancel_done_msg: "“{title}” is back on the shelf, and {owner} has been told.",
+    my_req_leave_btn: "Leave waitlist",
+    my_req_leave_confirm: "Leave the waitlist for “{title}”?",
+    my_req_leave_yes: "Yes, leave waitlist",
+    my_req_leave_done_title: "Left the waitlist",
+    my_req_leave_done_msg: "You're no longer waiting for “{title}”.",
+    my_req_remove_btn: "Remove from this list",
+    my_req_remove_confirm: "Remove “{title}” from My requests?",
+    my_req_remove_yes: "Yes, remove",
+    my_req_remove_done_title: "Removed",
+    my_req_remove_done_msg: "“{title}” is no longer in My requests.",
+    my_req_keep: "Keep it",
+    my_req_err_title: "Couldn't cancel",
+    my_req_err_denied: "This request may have just changed (for example, the owner marked it as handed over). Close My page and open it again; if it still fails, Log in again.",
+    my_notif_request_cancelled: "{name} cancelled their request for “{title}”. It's Available again.",
+    ev_cancelled: "Request cancelled, available again",
     my_fav_empty: "No favourites yet. Tap the ☆ on any book on the shelf to keep it here.",
     fav_add: "Add to favourites",
     fav_remove: "Remove from favourites",
@@ -1949,6 +2230,38 @@ const I18N = {
     my_tab_notifications: "お知らせ",
     my_tab_books: "登録した本",
     my_tab_favorites: "お気に入り",
+    my_tab_requests: "リクエスト",
+    my_req_empty: "まだ本をリクエストしていません。リクエストや順番待ちをした本は、進み具合とともにここに表示されます。",
+    my_req_browse: "本棚を見る",
+    my_req_requested: "{owner} さんにリクエストしました",
+    my_req_waitlisted: "順番待ちに登録しました",
+    my_req_state_live: "{owner} さんからの受け渡しの連絡を待っています。",
+    my_req_state_with_me: "受け取り済みです。読書をお楽しみください！",
+    my_req_state_waiting: "順番待ち中です。貸出可能になったらお知らせします。",
+    my_req_state_waiting_available: "貸出可能になりました。今すぐリクエストできます（先着順）。",
+    my_req_state_ended: "このリクエストは終了しました。",
+    my_req_state_gone: "この本は本棚から削除されました。",
+    my_req_cant_cancel: "受け渡し済みのため、このリクエストは取り消せません。",
+    my_req_cancel_btn: "リクエストを取り消す",
+    my_req_cancel_confirm: "「{title}」のリクエストを取り消しますか？本は「貸出可」に戻り、{owner} さんにお知らせします。",
+    my_req_cancel_yes: "取り消す",
+    my_req_cancel_done_title: "リクエストを取り消しました",
+    my_req_cancel_done_msg: "「{title}」は本棚に戻り、{owner} さんにお知らせしました。",
+    my_req_leave_btn: "順番待ちをやめる",
+    my_req_leave_confirm: "「{title}」の順番待ちをやめますか？",
+    my_req_leave_yes: "やめる",
+    my_req_leave_done_title: "順番待ちをやめました",
+    my_req_leave_done_msg: "「{title}」の順番待ちから外れました。",
+    my_req_remove_btn: "一覧から削除",
+    my_req_remove_confirm: "「{title}」をリクエスト一覧から削除しますか？",
+    my_req_remove_yes: "削除する",
+    my_req_remove_done_title: "削除しました",
+    my_req_remove_done_msg: "「{title}」をリクエスト一覧から削除しました。",
+    my_req_keep: "そのままにする",
+    my_req_err_title: "取り消せませんでした",
+    my_req_err_denied: "リクエストの状況が変わった可能性があります（持ち主が受け渡し済みにした等）。マイページを開き直してください。それでも失敗する場合は再度ログインしてください。",
+    my_notif_request_cancelled: "{name} さんが「{title}」のリクエストを取り消しました。「貸出可」に戻りました。",
+    ev_cancelled: "リクエスト取り消し（貸出可能に戻る）",
     my_fav_empty: "お気に入りはまだありません。本棚の本の ☆ をタップすると、ここに保存されます。",
     fav_add: "お気に入りに追加",
     fav_remove: "お気に入りから外す",

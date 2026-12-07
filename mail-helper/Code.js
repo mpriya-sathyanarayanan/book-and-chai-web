@@ -6,6 +6,8 @@
 //                  emails the book's owner.
 //   - "available": an owner marked a book Available again; emails everyone
 //                  on its waitlist.
+//   - "cancelled": a member cancelled their live request, so the book is
+//                  Available again; emails the owner and the waitlist.
 // It checks the caller's member login, and reads the database itself to see
 // that the thing really just happened, so it can't be used to email anyone
 // else or to send the same email twice.
@@ -47,6 +49,7 @@ function handle(body) {
   if (!member) return { ok: false, error: "not_logged_in" };
   if (body.action === "request") return sendRequestAlert(member, String(body.requestId || ""));
   if (body.action === "available") return sendAvailableAgain(member, String(body.bookId || ""));
+  if (body.action === "cancelled") return sendCancelled(member, String(body.bookId || ""));
   return { ok: false, error: "unknown_action" };
 }
 
@@ -131,8 +134,48 @@ function sendAvailableAgain(member, bookId) {
   }
   if (!claim("available_" + bookId + "_" + Date.parse(book.lastEventAt))) return { ok: true, sent: 0, duplicate: true };
 
-  // Each member's latest entry for the book; a later request of theirs
-  // takes them off the waitlist (the reader who just returned it, too).
+  return { ok: true, sent: emailWaitlist(bookId, book, [member.id]) };
+}
+
+// The member who asked for a book cancelled their live request (My
+// requests): the book is back to Available. request_cancels/{bookId} names
+// the request; it must be the caller's, and just now.
+function sendCancelled(member, bookId) {
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(bookId)) return { ok: false, error: "bad_request" };
+  var c = getDoc("request_cancels/" + bookId);
+  var book = getDoc("books/" + bookId);
+  if (!c || !book || !c.reqId) return { ok: false, error: "not_found" };
+  var r = getDoc("requests/" + c.reqId);
+  if (!r || r.requesterMemberId !== member.id || !r.cancelledAt) return { ok: false, error: "not_yours" };
+  if (book.status !== "Available" || book.lastEvent !== "available" || !isFresh(c.cancelledAt)
+      || Date.parse(c.cancelledAt) !== Date.parse(book.lastEventAt)) {
+    return { ok: false, error: "not_cancelled_now" };
+  }
+  if (!claim("cancelled_" + bookId + "_" + Date.parse(c.cancelledAt))) return { ok: true, sent: 0, duplicate: true };
+  var sent = 0;
+  var contacts = getDoc("book_contacts/" + bookId);
+  var title = String(book.title || "your book");
+  var name = String(c.requesterName || r.requesterName || "A member");
+  if (contacts && isEmail(contacts.ownerEmail) && contacts.ownerMemberId !== member.id) {
+    MailApp.sendEmail({
+      to: String(contacts.ownerEmail),
+      subject: 'Book & Chai: Request cancelled: "' + title + '"',
+      name: "Book & Chai",
+      htmlBody: emailHtml(
+        name + ' cancelled their request for your book "' + title + '". It\'s back on the shelf as Available.',
+        [["Book", title], ["Cancelled by", name], ["Status now", "Available"]],
+        "Nothing to do: members on the waitlist are told it's available again. " + CONFIG.SITE_URL
+      )
+    });
+    sent++;
+  }
+  return { ok: true, sent: sent + emailWaitlist(bookId, book, [member.id, contacts && contacts.ownerMemberId]) };
+}
+
+// "Available again" to everyone whose latest entry for the book is a
+// waitlist entry they haven't left. A later request of theirs (the reader
+// who just returned it, too) takes them off. Returns how many were emailed.
+function emailWaitlist(bookId, book, skip) {
   var latest = {};
   queryEqual("requests", "bookId", bookId).forEach(function (r) {
     var who = String(r.requesterMemberId || "");
@@ -143,7 +186,7 @@ function sendAvailableAgain(member, bookId) {
   var sent = 0;
   Object.keys(latest).forEach(function (who) {
     var r = latest[who];
-    if (who === member.id || r.type !== "Waitlist" || !isEmail(r.requesterContact)) return;
+    if (skip.indexOf(who) >= 0 || r.type !== "Waitlist" || r.cancelledAt || !isEmail(r.requesterContact)) return;
     if (MailApp.getRemainingDailyQuota() < 1) return;
     MailApp.sendEmail({
       to: String(r.requesterContact),
@@ -157,7 +200,7 @@ function sendAvailableAgain(member, bookId) {
     });
     sent++;
   });
-  return { ok: true, sent: sent };
+  return sent;
 }
 
 // ---------- email body ----------

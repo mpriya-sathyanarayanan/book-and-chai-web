@@ -102,6 +102,7 @@ export function putRequest(id: string, data: Record<string, unknown>) {
     handoff: full.handoff || "", station: full.station || "", createdAt: full.createdAt
   };
   if (full.requestedAt) view.requestedAt = full.requestedAt;
+  if (full.cancelledAt) view.cancelledAt = full.cancelledAt;
   putDoc(pathOf("owner_requests", id), view);
   if (full.type === "Request") {
     putDoc(pathOf("request_contacts", id), { bookId: full.bookId, requesterContact: full.requesterContact, requestedAt: full.requestedAt || full.createdAt });

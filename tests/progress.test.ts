@@ -53,6 +53,14 @@ describe("bookProgress", () => {
     expect(state(p)).toEqual(["now", "-", "-", "-"]);
   });
 
+  it("goes back to Listed when the requester cancels, and a new request starts clean", () => {
+    const p = bookProgress({ tier: "lend", status: "Available", createdAt: 1 }, [{ type: "requested", at: 2 }, { type: "contacted", at: 3 }, { type: "cancelled", at: 4 }]);
+    expect(state(p)).toEqual(["now", "-", "-", "-"]);
+    const p2 = bookProgress({ tier: "lend", status: "Requested", createdAt: 1 }, [{ type: "requested", at: 2 }, { type: "contacted", at: 3 }, { type: "cancelled", at: 4 }, { type: "requested", at: 5 }]);
+    expect(p2.steps[1].at).toBe(5);
+    expect(p2.steps[1].contactedAt).toBeUndefined();
+  });
+
   it("uses the status for books without history", () => {
     const p = bookProgress({ tier: "lend", status: "Borrowed", createdAt: 1, lastEvent: "borrowed", lastEventAt: 9 }, []);
     expect(state(p)).toEqual(["done", "done", "now", "-"]);

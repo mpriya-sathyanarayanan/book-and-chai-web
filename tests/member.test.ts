@@ -203,9 +203,9 @@ describe("My page", () => {
     expect(writesTo("events")[0].data).toMatchObject({ type: "returned" });
   });
 
-  it("has Notifications, My books and Favourites", async () => {
+  it("has Notifications, My books, My requests and Favourites", async () => {
     await logIn(VARUN);
-    expect([...document.querySelectorAll("[data-my-tab]")].map((b) => (b as HTMLElement).dataset.myTab)).toEqual(["notifications", "books", "favorites"]);
+    expect([...document.querySelectorAll("[data-my-tab]")].map((b) => (b as HTMLElement).dataset.myTab)).toEqual(["notifications", "books", "requests", "favorites"]);
   });
 
   it("shows my own requests in Notifications, without counting them as new", async () => {
@@ -218,7 +218,7 @@ describe("My page", () => {
     expect(isHidden("member-nav-badge")).toBe(true);
   });
 
-  it("tells me when a book I asked for is handed over, with a link to its progress", async () => {
+  it("tells me when a book I asked for is handed over; its Progress opens My requests at that book", async () => {
     seedRequest();
     putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Borrowed", lastEvent: "borrowed", lastEventAt: Date.now() });
     await logIn(VARUN);
@@ -226,9 +226,16 @@ describe("My page", () => {
 
     expect(panel()).toContain("“The Psychology of Money” was marked as handed over");
     expect(panel()).toContain("New");
-    click(document.querySelector('#my-panel [data-my-action="progress"][data-book-id="lend-1"]'));
+    click(document.querySelector('#my-panel [data-my-action="my-req"][data-book-id="lend-1"]'));
     await settle();
-    expect(isHidden("progress-modal")).toBe(false);
+    expect(isHidden("my-page-modal")).toBe(false);
+    expect(document.querySelector('[data-my-tab="requests"]')?.getAttribute("aria-selected")).toBe("true");
+    const card = document.querySelector('#my-panel [data-my-req="lend-1"]');
+    expect(card?.classList.contains("is-focus")).toBe(true);
+    expect(card?.textContent).toContain("Handed over to you");
+    expect(card?.querySelector(".progress-steps")).not.toBeNull();
+    // Handed over: it can't be cancelled any more.
+    expect(card?.querySelector('[data-my-action="req-cancel"]')).toBeNull();
   });
 
   it("compares my request with the handover by the server's clock, not my device's", async () => {
@@ -1062,5 +1069,161 @@ describe("Favourites", () => {
     await settle();
     await (window as any).logoutMember();
     expect(star("pass-1")).toBeNull();
+  });
+});
+
+describe("My requests", () => {
+  beforeEach(loadSite);
+  const card = (id: string) => document.querySelector(`#my-panel [data-my-req="${id}"]`);
+  const act = (a: string, id = "lend-1") => click(document.querySelector(`#my-panel [data-my-action="${a}"][data-book-id="${id}"]`));
+
+  it("lists the book I requested with its progress, waiting for the owner", async () => {
+    seedRequest();
+    await logIn(VARUN);
+    tab("requests");
+    expect(text("my-req-count")).toBe("1");
+    expect(card("lend-1")?.textContent).toContain("You requested it from Priya");
+    expect(card("lend-1")?.textContent).toContain("Waiting for Priya to arrange the handoff.");
+    expect(card("lend-1")?.querySelectorAll(".progress-steps li.is-current")[0]?.textContent).toContain("Requested");
+  });
+
+  it("cancels a live request after confirming: book back to Available, owner emailed", async () => {
+    seedRequest();
+    await logIn(VARUN);
+    tab("requests");
+    act("req-cancel");
+    expect(panel()).toContain("Cancel your request for “The Psychology of Money”?");
+    fake.writes = [];
+    fake.emails = [];
+    act("req-cancel-yes");
+    await settle();
+
+    expect(writesTo("books")[0].data).toMatchObject({ status: "Available", lastEvent: "available" });
+    expect(writesTo("requests")[0]).toMatchObject({ op: "update", path: pathOf("requests", "r1") });
+    expect(writesTo("requests")[0].data).toHaveProperty("cancelledAt");
+    expect(writesTo("request_cancels")[0]).toMatchObject({ path: pathOf("request_cancels", "lend-1"), data: { bookId: "lend-1", reqId: "r1", requesterName: "Varun" } });
+    expect(writesTo("events")[0].data).toMatchObject({ type: "cancelled" });
+    expect(fake.store.get(pathOf("books", "lend-1"))).toMatchObject({ status: "Available" });
+    // Gone from My requests and from my notifications.
+    expect(card("lend-1")).toBeNull();
+    tab("notifications");
+    expect(panel()).not.toContain("You requested “The Psychology of Money”");
+    // The owner's view is marked too, so it drops off their list.
+    expect(writesTo("owner_requests")[0]).toMatchObject({ op: "update", path: pathOf("owner_requests", "r1") });
+    // The mail helper tells the owner (and the waitlist); the page never sees their addresses.
+    expect(fake.emails).toHaveLength(0);
+    expect(fake.helperCalls.map((c) => c.body)).toEqual([{ action: "cancelled", idToken: "token-for-anon-test", bookId: "lend-1" }]);
+    expect(fake.helperEmails).toEqual([{ to: PRIYA.email, kind: "cancelled", bookId: "lend-1" }]);
+  });
+
+  it("still cancels an older request that has no owner's view yet", async () => {
+    seedRequest();
+    fake.store.delete(pathOf("owner_requests", "r1"));
+    await logIn(VARUN);
+    tab("requests");
+    act("req-cancel");
+    act("req-cancel-yes");
+    await settle();
+    expect(fake.store.get(pathOf("requests", "r1"))).toHaveProperty("cancelledAt");
+    expect(fake.store.get(pathOf("books", "lend-1"))).toMatchObject({ status: "Available" });
+  });
+
+  it("Keep it closes the question and changes nothing", async () => {
+    seedRequest();
+    await logIn(VARUN);
+    tab("requests");
+    act("req-cancel");
+    fake.writes = [];
+    act("req-cancel-no");
+    await settle();
+    expect(fake.writes.length).toBe(0);
+    expect(card("lend-1")?.querySelector('[data-my-action="req-cancel"]')).not.toBeNull();
+  });
+
+  it("keeps the request when the cancel is refused", async () => {
+    seedRequest();
+    await logIn(VARUN);
+    tab("requests");
+    act("req-cancel");
+    fake.failWrite = (_op, path) => (path.includes("/books/") ? Object.assign(new Error("nope"), { code: "unavailable" }) : null);
+    act("req-cancel-yes");
+    await settle();
+    expect(fake.store.get(pathOf("books", "lend-1"))).toMatchObject({ status: "Requested" });
+    expect(card("lend-1")).not.toBeNull();
+    expect(document.getElementById("toast-container")?.textContent).toContain("Couldn't cancel");
+  });
+
+  it("leaves a waitlist without touching the book, and the owner's waitlist drops me", async () => {
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Borrowed", lastEvent: "borrowed", lastEventAt: Date.now() - 50000 });
+    putDoc(pathOf("requests", "w1"), { bookId: "lend-1", bookTitle: "The Psychology of Money", tier: "lend", owner: PRIYA.name, ownerMemberId: PRIYA.id, requesterMemberId: VARUN.id, requesterName: VARUN.name, requesterContact: VARUN.email, type: "Waitlist", createdAt: Date.now() - 1000 });
+    await logIn(VARUN);
+    tab("requests");
+    expect(card("lend-1")?.textContent).toContain("You're on the waitlist");
+    act("req-cancel");
+    expect(panel()).toContain("Leave the waitlist for “The Psychology of Money”?");
+    fake.writes = [];
+    act("req-cancel-yes");
+    await settle();
+    expect(writesTo("books").length).toBe(0);
+    expect(writesTo("request_cancels").length).toBe(0);
+    expect(writesTo("requests")[0]).toMatchObject({ op: "update", path: pathOf("requests", "w1") });
+    expect(card("lend-1")).toBeNull();
+
+    (window as any).logoutMember();
+    await settle();
+    await logIn(PRIYA);
+    tab("books");
+    expect(document.querySelector('[data-my-book="lend-1"] [data-waitlist-count]')?.getAttribute("data-waitlist-count")).toBe("0");
+  });
+
+  it("offers Request now on a waitlisted book that is available again", async () => {
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Available", lastEvent: "available", lastEventAt: Date.now() });
+    putDoc(pathOf("requests", "w1"), { bookId: "lend-1", bookTitle: "The Psychology of Money", type: "Waitlist", requesterMemberId: VARUN.id, requesterName: VARUN.name, requesterContact: VARUN.email, createdAt: Date.now() - 5000 });
+    await logIn(VARUN);
+    tab("requests");
+    expect(card("lend-1")?.textContent).toContain("It's available again");
+    expect(card("lend-1")?.querySelector('[data-my-action="request-now"]')).not.toBeNull();
+  });
+
+  it("a request that fell through has ended: Remove only marks my own entry", async () => {
+    seedRequest({ createdAt: Date.now() - 60000 });
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Available", lastEvent: "available", lastEventAt: Date.now() });
+    await logIn(VARUN);
+    tab("requests");
+    expect(card("lend-1")?.textContent).toContain("This request has ended.");
+    act("req-cancel");
+    fake.writes = [];
+    act("req-cancel-yes");
+    await settle();
+    expect(writesTo("books").length).toBe(0);
+    expect(writesTo("requests")[0].path).toBe(pathOf("requests", "r1"));
+    expect(card("lend-1")).toBeNull();
+  });
+
+  it("another member's later request means mine has ended (no cancel of theirs)", async () => {
+    seedRequest({ createdAt: Date.now() - 3600000 });
+    await logIn(VARUN);
+    tab("requests");
+    expect(card("lend-1")?.textContent).toContain("This request has ended.");
+    expect(card("lend-1")?.textContent).toContain("Remove from this list");
+  });
+
+  it("tells the owner when a request is cancelled", async () => {
+    seedRequest({ cancelledAt: Date.now() });
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Available", lastEvent: "available", lastEventAt: Date.now() });
+    await logIn(PRIYA);
+    tab("notifications");
+    expect(panel()).toContain("Varun cancelled their request for “The Psychology of Money”. It's Available again.");
+    expect(document.querySelector('#my-panel [data-my-action="email"]')).toBeNull();
+  });
+
+  it("speaks Japanese", async () => {
+    seedRequest();
+    (window as any).setLanguage("ja");
+    await logIn(VARUN);
+    tab("requests");
+    expect(document.querySelector('[data-my-tab="requests"]')?.textContent).toContain("リクエスト");
+    expect(card("lend-1")?.textContent).toContain("リクエストを取り消す");
+    (window as any).setLanguage("en");
   });
 });

@@ -242,6 +242,14 @@ function mailHelper(body: Record<string, unknown>) {
     fake.helperEmails.push({ to: String(owner.ownerEmail), kind: String(r.type), bookId: String(r.bookId) });
     return { ok: true, sent: 1 };
   }
+  if (body.action === "cancelled") {
+    const c = fake.store.get(`${DATA}/request_cancels/${body.bookId}`);
+    const r = c && fake.store.get(`${DATA}/requests/${c.reqId}`);
+    if (!r || r.requesterMemberId !== me) return { ok: false, error: "not_yours" };
+    const owner = fake.store.get(`${DATA}/book_contacts/${body.bookId}`);
+    if (owner) fake.helperEmails.push({ to: String(owner.ownerEmail), kind: "cancelled", bookId: String(body.bookId) });
+    return { ok: true, sent: owner ? 1 : 0 };
+  }
   if (body.action === "available") {
     if (ownerOf(body.bookId) !== me) return { ok: false, error: "not_owner" };
     const latest = new Map<string, Record<string, unknown>>();
@@ -252,7 +260,7 @@ function mailHelper(body: Record<string, unknown>) {
     }
     let sent = 0;
     for (const [who, r] of latest) {
-      if (who === me || r.type !== "Waitlist") continue;
+      if (who === me || r.type !== "Waitlist" || r.cancelledAt) continue;
       fake.helperEmails.push({ to: String(r.requesterContact), kind: "available", bookId: String(body.bookId) });
       sent++;
     }
