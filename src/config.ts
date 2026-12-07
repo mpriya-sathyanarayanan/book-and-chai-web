@@ -2,6 +2,7 @@
 // Settings read from the environment (.env / GitHub secrets), and EmailJS setup.
 
 import emailjs from "@emailjs/browser";
+import { SITE_ENV, firebaseConfigFor } from "./environments";
 
 export const FORMSPREE_ENDPOINT = import.meta.env.VITE_FORMSPREE_ENDPOINT || "";
 // Trigger to turn Formspree ON/OFF for non-contact forms (Join Circle, Add Book, Request Book, Confirm Status).
@@ -21,15 +22,8 @@ export const EMAILJS_SERVICE_ID = import.meta.env.VITE_EMAILJS_SERVICE_ID;
 export const EMAILJS_TEMPLATE_ID = import.meta.env.VITE_EMAILJS_TEMPLATE_ID;
 export const EMAILJS_REQUEST_TEMPLATE_ID = import.meta.env.VITE_EMAILJS_REQUEST_TEMPLATE_ID;
 
-export const MANUAL_FIREBASE_CONFIG = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
-  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID
-};
+// This build's database: production, or the test project for the test site.
+export const MANUAL_FIREBASE_CONFIG = firebaseConfigFor(SITE_ENV);
 
 if (emailjs && EMAILJS_PUBLIC_KEY) {
   emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });

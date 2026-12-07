@@ -18,7 +18,7 @@
 var CONFIG = {
   PROJECT_ID: "book-and-chai",
   APP_ID: "book-and-chai-japan",
-  SITE_URL: "https://mpriya-sathyanarayanan.github.io/book-and-chai-web/",
+  SITE_URL: "https://book-and-chai.web.app/",
   // How long after a request / a book coming back the email may be sent.
   FRESH_MINUTES: 15,
   // Member logins last this long (same as the site and the Firestore rules).

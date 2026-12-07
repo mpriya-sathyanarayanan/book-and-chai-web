@@ -1,6 +1,7 @@
 // @ts-nocheck  -- migrated from the single-file admin page; add types gradually
 import "./admin.css";
 import { emailKey } from "./emailKey";
+import { adminDbEnv, firebaseConfigFor, switchAdminDb } from "./environments";
     import { initializeApp } from "firebase/app";
     import {
       getAuth,
@@ -27,20 +28,25 @@ import { emailKey } from "./emailKey";
     const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || "").toLowerCase();
     const APP_ID = import.meta.env.VITE_APP_ID || "book-and-chai-japan";
 
-    const firebaseConfig = {
-      apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-      authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-      projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-      storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-      messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-      appId: import.meta.env.VITE_FIREBASE_APP_ID,
-      measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID
-    };
+    // Test / Production toggle in the header: shows which database this page
+    // uses; clicking the other one opens that site's admin page.
+    const DB_ENV = adminDbEnv();
+    const firebaseConfig = firebaseConfigFor(DB_ENV);
+    document.documentElement.dataset.dbEnv = DB_ENV;
+    document.querySelectorAll("[data-db-env]").forEach((btn) => {
+      const on = btn.dataset.dbEnv === DB_ENV;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-pressed", String(on));
+      btn.addEventListener("click", () => {
+        if (on) return;
+        switchAdminDb(btn.dataset.dbEnv);
+      });
+    });
 
     // Named app = separate sign-in storage. Without this, the admin page and the
     // member site share one sign-in per browser, and signing out a non-admin here
     // also signs out the member site's anonymous visitor in other tabs.
-    const app = initializeApp(firebaseConfig, "admin");
+    const app = initializeApp(firebaseConfig, "admin-" + DB_ENV);
     const auth = getAuth(app);
     const db = getFirestore(app);
     const provider = new GoogleAuthProvider();
@@ -425,12 +431,6 @@ import { emailKey } from "./emailKey";
       }
       set("kpi-followups-hint", open ? "Click to review →" : "All clear ✓");
 
-      set("count-members", store.members.length);
-      set("count-books", store.books.length);
-      set("count-requests", store.requests.length);
-      set("count-confirmations", store.confirmations.length);
-      set("count-deletions", delBooks);
-      set("count-deleted-members", delMembers);
 
       renderFollowUpPanel();
       renderTestBooksPanel();
@@ -450,15 +450,85 @@ import { emailKey } from "./emailKey";
         </li>`).join("");
     }
 
+    // ---------- Search ----------
+    // The search box matches any value in a record (Member ID, email, name,
+    // title, status, note, date as 2026-12-07...), not the field names. Every
+    // word typed must appear. While searching, each tab shows "matches/total",
+    // and an empty tab points to the tabs that do have matches.
+    const SEARCH_TABS = [
+      ["members", "count-members", "Members"],
+      ["books", "count-books", "Books"],
+      ["requests", "count-requests", "Requests"],
+      ["confirmations", "count-confirmations", "Status Updates"],
+      ["deletions", "count-deletions", "Deleted Books"],
+      ["deletedMembers", "count-deleted-members", "Deleted Members"]
+    ];
+    const searchTerms = () =>
+      (document.getElementById("admin-search").value || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const rowTextCache = new WeakMap();
+    function rowText(row) {
+      if (rowTextCache.has(row)) return rowTextCache.get(row);
+      const parts = [];
+      const walk = (v) => {
+        if (v == null || v === "") return;
+        if (typeof v === "object") {
+          if (typeof v.toDate === "function") return parts.push(v.toDate().toISOString().slice(0, 10));
+          return Object.values(v).forEach(walk);
+        }
+        // Millisecond times (e.g. 1796280526079) also match as a date.
+        if (typeof v === "number" && v > 1e12 && v < 1e13) parts.push(new Date(v).toISOString().slice(0, 10));
+        parts.push(String(v));
+      };
+      walk(row);
+      const text = parts.join(" \u0001 ").toLowerCase();
+      rowTextCache.set(row, text);
+      return text;
+    }
+    const rowMatches = (row, terms) => terms.every((t) => rowText(row).includes(t));
+
+    function updateTabCounts() {
+      const terms = searchTerms();
+      const elsewhere = [];
+      for (const [tab, countId, label] of SEARCH_TABS) {
+        const rows = rowsFor(tab);
+        const el = document.getElementById(countId);
+        if (!terms.length) {
+          el.textContent = rows.length;
+          el.classList.remove("has-match", "no-match");
+          continue;
+        }
+        const n = rows.filter((r) => rowMatches(r, terms)).length;
+        el.textContent = `${n}/${rows.length}`;
+        el.classList.toggle("has-match", n > 0);
+        el.classList.toggle("no-match", n === 0);
+        if (n && tab !== activeTab) elsewhere.push([tab, label, n]);
+      }
+      const empty = document.getElementById("table-empty");
+      if (!terms.length) {
+        empty.textContent = "No records in this view yet.";
+      } else if (elsewhere.length) {
+        empty.innerHTML = `No match in this tab. Found in: ${elsewhere
+          .map(([tab, label, n]) => `<button type="button" class="search-jump" data-jump-tab="${tab}">${esc(label)} (${n})</button>`)
+          .join(" ")}`;
+      } else {
+        empty.textContent = "No match in any tab.";
+      }
+    }
+    document.getElementById("table-empty").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-jump-tab]");
+      if (btn) switchTab(btn.dataset.jumpTab);
+    });
+
     function renderTable() {
-      const q = (document.getElementById("admin-search").value || "").trim().toLowerCase();
+      const terms = searchTerms();
+      updateTabCounts();
       const head = document.getElementById("table-head");
       const body = document.getElementById("table-body");
       const empty = document.getElementById("table-empty");
 
       const filterRows = (rows) => {
-        if (!q) return rows;
-        return rows.filter((r) => JSON.stringify(r).toLowerCase().includes(q));
+        if (!terms.length) return rows;
+        return rows.filter((r) => rowMatches(r, terms));
       };
 
       if (activeTab === "members") {
@@ -1000,6 +1070,9 @@ import { emailKey } from "./emailKey";
     });
 
     document.getElementById("admin-search").addEventListener("input", renderTable);
+    document.getElementById("admin-search").addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.target.value = ""; renderTable(); }
+    });
 
     document.getElementById("export-csv-btn").addEventListener("click", () => {
       const rows = rowsFor(activeTab);
