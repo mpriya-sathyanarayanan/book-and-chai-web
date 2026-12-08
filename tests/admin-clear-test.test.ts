@@ -1,0 +1,66 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { fake, settle } from "./site";
+
+// Admin page on Test: "Clear test database" empties it in one step, keeping
+// only the Email switches. (The rules allow it only on the test project.)
+const DATA = "artifacts/book-and-chai-japan/public/data";
+const adminHtml = readFileSync(resolve(__dirname, "../admin.html"), "utf8");
+
+describe("Admin page: Clear test database", () => {
+  beforeAll(async () => {
+    localStorage.setItem("book_and_chai_admin_db_v1", "test"); // the header toggle on Test (local page)
+    document.body.outerHTML = adminHtml
+      .slice(adminHtml.indexOf("<body"), adminHtml.lastIndexOf("</body>") + 7)
+      .replace(/<script[\s\S]*?<\/script>/g, "");
+    fake.store.clear();
+    const set = (path: string, data: Record<string, unknown>) => fake.store.set(`${DATA}/${path}`, data);
+    set("members/BC-PRIY-001", { memberId: "BC-PRIY-001", name: "Priya", email: "priya@example.com", createdAt: 1 });
+    set("members/BC-VARU-002", { memberId: "BC-VARU-002", name: "Varun", email: "varun@example.com", createdAt: 2 });
+    set("books/lend-1", { id: "lend-1", title: "Educated", author: "Tara Westover", tier: "lend", owner: "Priya", status: "Available", createdAt: 2 });
+    set("books/lend-1/events/e1", { type: "listed", at: 2 });
+    set("book_contacts/lend-1", { ownerMemberId: "BC-PRIY-001", updatedAt: 2 });
+    set("chats/r1", { bookId: "lend-1", memberName: "Varun", messages: [] });
+    set("mail_log/x", { at: 1 });
+    set("meta/email_switches", { join_welcome: true });
+    set("meta/member_counter", { count: 3 });
+    fake.adminUser = { uid: "admin", email: "circle@example.com", getIdToken: async () => "t" };
+    vi.spyOn(window, "prompt").mockImplementation(() => "clear");
+    vi.spyOn(window, "confirm").mockImplementation(() => true);
+    await import("../src/admin.ts");
+    await settle();
+  });
+
+  it("Test books: choose several members from the Members dropdown", async () => {
+    const list = document.getElementById("testbooks-member-list")!;
+    const tick = (sel: string, on: boolean) => {
+      const box = list.querySelector(sel) as HTMLInputElement;
+      box.checked = on;
+      box.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    tick("[data-test-member-all]", true); // both members
+    expect(document.getElementById("testbooks-member-summary")?.textContent).toBe("Varun, Priya"); // newest member first, as in the Members tab
+    tick('[data-test-member="BC-PRIY-001"]', false); // just Varun
+    tick('[data-test-member="BC-PRIY-001"]', true); // both again
+    (document.getElementById("testbooks-n") as HTMLInputElement).value = "1";
+    document.getElementById("testbooks-add")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await settle();
+    const owners = [...fake.store.entries()]
+      .filter(([k, v]) => k.startsWith(`${DATA}/book_contacts/test-`) && v)
+      .map(([, v]) => (v as { ownerMemberId: string }).ownerMemberId)
+      .sort();
+    expect(owners).toEqual(["BC-PRIY-001", "BC-VARU-002"]);
+  });
+
+  it("shows on Test, and deletes everything but the Email switches after typing CLEAR", async () => {
+    expect(document.getElementById("cleartest-panel")?.classList.contains("hidden")).toBe(false);
+    expect(document.getElementById("cleartest-btn")?.getAttribute("title")).toContain("Production is never touched");
+    document.getElementById("cleartest-btn")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await settle();
+    await settle();
+    const left = [...fake.store.keys()].filter((k) => k.startsWith(DATA)).map((k) => k.slice(DATA.length + 1));
+    expect(left).toEqual(["meta/email_switches"]);
+    expect(document.getElementById("cleartest-status")?.textContent).toContain("Cleared the test database");
+  });
+});

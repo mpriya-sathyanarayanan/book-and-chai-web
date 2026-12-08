@@ -807,6 +807,13 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ---------- test database: clear everything (admin page) ----------
+    // Only the organizer, and only on the test project: a Firebase login's
+    // audience (aud) is its project, so this never applies to production.
+    match /artifacts/book-and-chai-japan/public/data/{document=**} {
+      allow read, delete: if isAdmin() && request.auth.token.aud == 'book-and-chai-test';
+    }
+
     // ---------- deletion audit log ----------
     // Organizer-only, except that a member deleting their own book from My
     // page writes its entry ({bookId}_owner) in the same batch.

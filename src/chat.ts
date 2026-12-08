@@ -251,7 +251,7 @@ function chatStateChip(chat) {
 
 function chatListHtml() {
   const chats = [...memberData.chats.values()].sort((a, b) => lastAtOf(b) - lastAtOf(a));
-  if (!chats.length) return `<p class="text-xs text-sepia">${escapeHtml(t("chat_empty"))}</p>`;
+  if (!chats.length) return `<div class="my-empty"><p>${escapeHtml(t("chat_empty"))}</p></div>`;
   return `<ul class="chat-list">${chats
     .map((c) => {
       const book = bookById(c.bookId);

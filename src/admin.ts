@@ -1056,21 +1056,28 @@ import { REPORTS, reportMs, reportProgress } from "./reportThread";
     ];
     const isTestBookId = (id) => String(id || "").startsWith("test-");
     const testBooks = () => store.shelfBooks.filter((b) => b.isTest === true || isTestBookId(b.id));
-    let testPicked = null; // Member IDs ticked in the panel
+    let testPicked = null; // Member IDs chosen in the Members dropdown
     let testBusy = false;
 
     function renderTestBooksPanel() {
       document.getElementById("testbooks-count").textContent = testBooks().length;
-      const box = document.getElementById("testbooks-members");
       const members = store.members.filter((m) => m.email);
-      if (!testPicked && members.length) testPicked = new Set(members.slice(0, 3).map((m) => m.memberId || m.id));
-      box.innerHTML = members.length
-        ? members.map((m) => {
+      const ids = members.map((m) => m.memberId || m.id);
+      if (!testPicked) testPicked = new Set(ids.slice(0, 1));
+      for (const id of [...testPicked]) if (!ids.includes(id)) testPicked.delete(id);
+      const list = document.getElementById("testbooks-member-list");
+      const allOn = members.length > 0 && ids.every((id) => testPicked.has(id));
+      list.innerHTML = members.length
+        ? `<label class="ms-drop-item ms-drop-all"><input type="checkbox" data-test-member-all${allOn ? " checked" : ""} /> Select all (${members.length})</label>` +
+          members.map((m) => {
             const id = m.memberId || m.id;
-            return `<label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-test-member="${esc(id)}"${testPicked?.has(id) ? " checked" : ""} /> ${esc(m.name || id)} <span class="text-[#5f6577]">(${esc(id)})</span></label>`;
+            return `<label class="ms-drop-item"><input type="checkbox" data-test-member="${esc(id)}"${testPicked.has(id) ? " checked" : ""} /> ${esc(m.name || id)} <span class="text-[#5f6577]">(${esc(id)})</span></label>`;
           }).join("")
-        : `<span class="text-[#5f6577]">No members yet.</span>`;
-      document.getElementById("testbooks-add").disabled = testBusy;
+        : `<p class="ms-drop-item text-[#5f6577]">No members yet.</p>`;
+      const names = members.filter((m) => testPicked.has(m.memberId || m.id)).map((m) => m.name || m.memberId || m.id);
+      document.getElementById("testbooks-member-summary").textContent =
+        !names.length ? "Choose members" : allOn && names.length > 2 ? `All members (${names.length})` : names.length > 3 ? `${names.slice(0, 2).join(", ")} +${names.length - 2}` : names.join(", ");
+      document.getElementById("testbooks-add").disabled = testBusy || !members.length;
       document.getElementById("testbooks-remove").disabled = testBusy || testBooks().length === 0;
     }
 
@@ -1078,18 +1085,28 @@ import { REPORTS, reportMs, reportProgress } from "./reportThread";
       document.getElementById("testbooks-status").textContent = msg;
     }
 
-    document.getElementById("testbooks-members").addEventListener("change", (e) => {
-      const box = e.target.closest("[data-test-member]");
-      if (!box) return;
+    // Members dropdown: tick any number of members (or Select all).
+    document.getElementById("testbooks-member-list").addEventListener("change", (e) => {
       testPicked = testPicked || new Set();
-      if (box.checked) testPicked.add(box.dataset.testMember);
-      else testPicked.delete(box.dataset.testMember);
+      if (e.target.matches("[data-test-member-all]")) {
+        const ids = store.members.filter((m) => m.email).map((m) => m.memberId || m.id);
+        testPicked = new Set(e.target.checked ? ids : []);
+      } else if (e.target.matches("[data-test-member]")) {
+        if (e.target.checked) testPicked.add(e.target.dataset.testMember);
+        else testPicked.delete(e.target.dataset.testMember);
+      }
+      renderTestBooksPanel();
+    });
+    // Close the dropdown when clicking elsewhere.
+    document.addEventListener("click", (e) => {
+      const drop = document.getElementById("testbooks-member");
+      if (drop?.open && !drop.contains(e.target)) drop.open = false;
     });
 
     async function addTestBooks() {
       const perMember = Math.max(1, Math.min(50, Number(document.getElementById("testbooks-n").value) || 0));
       const members = store.members.filter((m) => m.email && testPicked?.has(m.memberId || m.id));
-      if (!members.length) return setTestStatus("Tick at least one member first.");
+      if (!members.length) return setTestStatus("Choose at least one member first.");
       if (!confirm(`Add ${perMember * members.length} test books (${perMember} each for ${members.map((m) => m.name || m.memberId || m.id).join(", ")})? They show on the public shelf until you remove them.`)) return;
       testBusy = true;
       renderTestBooksPanel();
@@ -1209,6 +1226,62 @@ import { REPORTS, reportMs, reportProgress } from "./reportThread";
         renderTestBooksPanel();
       }
     }
+
+    // ---------- Clear test database (Test only) ----------
+    // Every collection of the site's data; books also have their history.
+    // The rules allow this only to the organizer on the test project.
+    const TEST_COLLECTIONS = [
+      "books", "book_contacts", "members", "member_directory", "member_emails", "member_sessions",
+      "requests", "owner_requests", "request_contacts", "request_cancels", "confirmations",
+      "checkin_notes", "my_reports", "reports", "report_marks", "waitlist_marks", "favorites",
+      "deletions", "chats", "mail_log", "meta"
+    ];
+    const KEEP_DOCS = new Set(["meta/" + EMAIL_SWITCHES_DOC[1]]); // the Email switches stay
+    const clearPanel = document.getElementById("cleartest-panel");
+    if (DB_ENV === "test" && clearPanel) {
+      clearPanel.classList.remove("hidden");
+      clearPanel.classList.add("inline-flex");
+    }
+    async function clearTestDatabase() {
+      if (DB_ENV !== "test") return;
+      const statusEl = document.getElementById("cleartest-status");
+      const say = (msg) => { if (statusEl) statusEl.textContent = msg; };
+      const typed = prompt("This deletes EVERYTHING in the TEST database (books, members, requests, conversations, logins, logs). Email switches are kept. Production is not touched.\n\nType CLEAR to continue.");
+      if (String(typed || "").trim().toUpperCase() !== "CLEAR") return say("Nothing deleted.");
+      const btn = document.getElementById("cleartest-btn");
+      if (btn) btn.disabled = true;
+      const base = ["artifacts", APP_ID, "public", "data"];
+      try {
+        const refs = [];
+        for (const col of TEST_COLLECTIONS) {
+          say(`Reading ${col}…`);
+          const snap = await getDocs(collection(db, ...base, col));
+          const docs = [];
+          snap.forEach((d) => docs.push(d));
+          for (const d of docs) {
+            if (KEEP_DOCS.has(`${col}/${d.id}`)) continue;
+            if (col === "books") {
+              const events = await getDocs(collection(db, ...base, "books", d.id, "events"));
+              events.forEach((e) => refs.push(doc(db, ...base, "books", d.id, "events", e.id)));
+            }
+            refs.push(doc(db, ...base, col, d.id));
+          }
+        }
+        say(`Deleting ${refs.length} records…`);
+        await commitDeletes(refs);
+        say(`Cleared the test database (${refs.length} records). Reloading…`);
+        showToast(`Cleared the test database: ${refs.length} records.`);
+        setTimeout(() => location.reload(), 1200);
+      } catch (err) {
+        console.error("Clear test database error:", err);
+        say(`Stopped: ${err.message}. Press the button again to finish.`);
+        if (btn) btn.disabled = false;
+      }
+    }
+    document.getElementById("cleartest-btn")?.addEventListener("click", (e) => {
+      e.preventDefault();
+      clearTestDatabase();
+    });
 
     document.getElementById("testbooks-add").addEventListener("click", addTestBooks);
     document.getElementById("testbooks-remove").addEventListener("click", removeTestBooks);

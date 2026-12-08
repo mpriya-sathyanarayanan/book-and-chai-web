@@ -179,7 +179,7 @@ function sendRequestAlert(member, requestId) {
       isRequest ? name + ' just requested your book "' + title + '" on Book & Chai!' : name + ' joined the waitlist for your book "' + title + '" on Book & Chai.',
       rows,
       isRequest
-        ? "Reply to this email to arrange the handoff with " + name + ". It's also on your My page, where you can mark it as handed over."
+        ? "Reply to this email to arrange the handoff with " + name + ". You can also message " + name + " in Conversations on your My page to arrange the handoff: " + SITE_URL + " (mark it as handed over there too)."
         : name + " will be emailed when the book is available again. You can see your waitlist on My page: " + SITE_URL
     )
   };
