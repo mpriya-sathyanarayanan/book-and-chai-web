@@ -5,7 +5,7 @@ import { deleteDoc, doc } from "firebase/firestore";
 import { appId } from "./config";
 import { currentUser, db } from "./firebase";
 import { t } from "./i18n";
-import { lastIssuedEmail, lastIssuedMemberId, renderJoinPopup } from "./join";
+import { lastIssuedEmail, lastIssuedMemberId, renderJoinPopup, resetJoinForm } from "./join";
 import { currentMember, setCurrentMember, verifyExistingMember } from "./member";
 import { openMyPage } from "./mypage";
 import { newNotificationCount } from "./notifications";
@@ -179,7 +179,21 @@ export async function logoutMember() {
     }
   }
   setCurrentMember(null);
+  clearMemberForms();
   showToast(t("logout_title"), t("logout_msg"));
+}
+
+// After Log out nothing of that account stays in the forms: Join back to an
+// empty form, the login form and the member fields of Request / Add book
+// emptied (the next person on this browser starts fresh).
+export function clearMemberForms() {
+  resetJoinForm();
+  document.getElementById("login-form")?.reset();
+  document.getElementById("login-reason")?.classList.add("hidden");
+  for (const id of ["req-member-id", "req-contact", "req-member-name", "new-member-id", "new-owner-email", "new-owner"]) {
+    const el = document.getElementById(id);
+    if (el) el.value = "";
+  }
 }
 
 // Header button: "Log in" or "My page" with the number of new notifications.

@@ -24,6 +24,21 @@ import { EMAIL_OFF_NOTE } from "./emailSwitchList";
 export let lastIssuedMemberId = "";
 export let lastIssuedEmail = "";
 
+// Back to an empty Join form (after Log out): no Member ID from before.
+export function resetJoinForm() {
+  lastIssuedMemberId = "";
+  lastIssuedEmail = "";
+  const form = document.getElementById("inv-form");
+  form?.reset();
+  form?.classList.remove("hidden");
+  document.getElementById("inv-issued-box")?.classList.add("hidden");
+  const id = document.getElementById("inv-issued-id");
+  if (id) id.textContent = "";
+  const status = document.getElementById("inv-auto-email-status");
+  if (status) status.textContent = "";
+  document.getElementById("inv-error")?.classList.add("hidden");
+}
+
 // Join pop-up (lower right): for visitors who aren't logged in, once they've
 // scrolled past the first screen. Closing it keeps it away for this visit.
 const JOIN_POPUP_KEY = "bc_join_popup_closed";
