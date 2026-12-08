@@ -8,6 +8,7 @@ import { currentMember, memberData } from "./member";
 import { highlightSharedBook, sharedBookId, sharedBookShown, sharedHighlightUntil } from "./share";
 import { myOpenReportFor, myRequestOn, onWaitlistFor } from "./myrequests";
 import { appState } from "./state";
+import { findCopies } from "./bookMatch";
 import { activityHtml, escapeHtml, fillTemplate } from "./util";
 
 export let activeTierFilter = "all";
@@ -114,6 +115,17 @@ function shelfPagerHtml(total, count) {
 
 export function isMyBook(book) {
   return Boolean(currentMember && book && memberData.bookIds.has(String(book.id)));
+}
+
+// Another member's copy of this book that can be requested right now (for
+// someone about to join, or already on, this copy's waitlist).
+export function otherAvailableCopy(book) {
+  if (!book) return null;
+  return (
+    findCopies(appState.books, book.title, book.author).find(
+      (b) => String(b.id) !== String(book.id) && b.status === "Available" && !isMyBook(b)
+    ) || null
+  );
 }
 
 function myBookBadge() {

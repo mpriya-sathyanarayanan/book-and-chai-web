@@ -18,7 +18,7 @@ import { requireLogin } from "./login";
 import { callMailHelper, mailExtras } from "./mail";
 import { currentMember, verifyExistingMember } from "./member";
 import { openMyPage } from "./mypage";
-import { isMyBook, renderBooks } from "./shelf";
+import { isMyBook, otherAvailableCopy, renderBooks } from "./shelf";
 import { appState } from "./state";
 import { hideInlineError, openModal, showInlineError, showToast } from "./ui";
 import { fillTemplate, isOffline, saveErrorText, withTimeout } from "./util";
@@ -66,6 +66,9 @@ export function openRequestModal(bookId) {
         : "Local Station Handoff (Free)";
   }
   toggleRequestPostalNote();
+  // Joining a waitlist while another member's copy (one or more) is on the
+  // shelf and available: a message to check the shelf. Joining stays possible.
+  document.getElementById("req-other-copy")?.classList.toggle("hidden", isAvailable || !otherAvailableCopy(book));
   openModal("request-modal");
 }
 

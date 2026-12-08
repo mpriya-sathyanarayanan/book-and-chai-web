@@ -1,5 +1,6 @@
-// Is this book already on the shelf? Used by Add Book (members) and the
-// admin page's test books, so the same book isn't listed twice.
+// Is this book already on the shelf? A second copy from another member is
+// welcome; the same member listing the same book twice is not. Used by Add
+// Book (members) and the admin page's test books.
 //
 // Two books are the same when their main titles match and their authors share
 // a name:
@@ -43,7 +44,12 @@ export function sameBook(a: { title?: string; author?: string }, b: { title?: st
   return false;
 }
 
-/** The shelf book this one would duplicate, if any. */
+/** Every shelf copy of this book. */
+export function findCopies<T extends { title?: string; author?: string }>(books: T[], title: string, author: string): T[] {
+  return books.filter((b) => sameBook(b, { title, author }));
+}
+
+/** The first shelf copy of this book, if any. */
 export function findDuplicate<T extends { title?: string; author?: string }>(books: T[], title: string, author: string): T | null {
   return books.find((b) => sameBook(b, { title, author })) || null;
 }

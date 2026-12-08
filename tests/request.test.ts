@@ -338,4 +338,33 @@ describe("Waitlist card on My page", () => {
     expect(card?.querySelector(".progress-steps")).toBeNull();
     expect(card?.textContent).toContain("Leave waitlist");
   });
+
+  it("says another copy is available when another member's copy is on the shelf", async () => {
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Borrowed", lastEvent: "borrowed", lastEventAt: Date.now() - 1000 });
+    putDoc(pathOf("books", "copy-2"), { ...fake.store.get(pathOf("books", "lend-1")), id: "copy-2", owner: "Aiko", status: "Available", lastEvent: "listed" });
+    fill({ "login-member-id": VARUN.id, "login-email": VARUN.email });
+    await submit("submitLogin", "#login-form");
+    (window as unknown as Record<string, (id: string) => void>).openRequestModal("lend-1");
+    await settle();
+    const note = document.getElementById("req-other-copy");
+    expect(note?.classList.contains("hidden")).toBe(false);
+    expect(note?.textContent).toContain("Another copy of this book is available on the shelf");
+    expect(note?.querySelector("button")).toBeNull();
+
+    fill(asVarun("lend-1"));
+    await submit("submitBookRequest", FORM);
+    (window as unknown as Record<string, (t: string) => void>).openMyPage("requests");
+    await settle();
+    const card = document.querySelector('#my-panel [data-my-req="lend-1"]');
+    expect(card?.textContent).toContain("Another copy of this book is available on the shelf");
+  });
+
+  it("shows no such message when there's only one copy", async () => {
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Borrowed", lastEvent: "borrowed", lastEventAt: Date.now() - 1000 });
+    fill({ "login-member-id": VARUN.id, "login-email": VARUN.email });
+    await submit("submitLogin", "#login-form");
+    expect(document.getElementById("req-other-copy")?.classList.contains("hidden")).toBe(true);
+    (window as unknown as Record<string, (id: string) => void>).openRequestModal("lend-1");
+    expect(document.getElementById("req-other-copy")?.classList.contains("hidden")).toBe(true);
+  });
 });

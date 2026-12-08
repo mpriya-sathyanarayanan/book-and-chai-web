@@ -1096,14 +1096,21 @@ import { REPORTS, reportMs, reportProgress } from "./reportThread";
       const base = ["artifacts", APP_ID, "public", "data"];
       const run = Date.now();
       let added = 0;
-      // Titles not on the shelf yet (one listing per book), each used once.
-      const free = TEST_TITLES.filter(([title, author]) => !findDuplicate(store.shelfBooks, title, author));
-      let next = 0;
+      // Each member gets titles they don't list yet (a second copy from
+      // another member is fine, like on the site).
+      const ownerOf = new Map(store.bookContacts.map((c) => [String(c.id), String(c.ownerMemberId || "").toUpperCase()]));
       try {
         for (const [mi, m] of members.entries()) {
           const memberId = m.memberId || m.id;
           const batch = writeBatch(db);
           let inBatch = 0;
+          const mine = store.shelfBooks.filter((b) => ownerOf.get(String(b.id)) === String(memberId).toUpperCase());
+          // Start each member at a different title, so the shelf gets a mix
+          // (copies of the same book still happen once titles wrap round).
+          const shift = (mi * perMember) % TEST_TITLES.length;
+          const rotated = [...TEST_TITLES.slice(shift), ...TEST_TITLES.slice(0, shift)];
+          const free = rotated.filter(([title, author]) => !findDuplicate(mine, title, author));
+          let next = 0;
           for (let i = 0; i < perMember; i++) {
             const n = i * members.length + mi; // interleave members on the shelf
             if (next >= free.length) break; // no unused titles left
@@ -1142,7 +1149,7 @@ import { REPORTS, reportMs, reportProgress } from "./reportThread";
         const asked = perMember * members.length;
         setTestStatus(
           added < asked
-            ? `Added ${added} of ${asked} test books: every test title is on the shelf now (one listing per book). No emails were sent.`
+            ? `Added ${added} of ${asked} test books: those members already list every test title. No emails were sent.`
             : `Added ${added} test books. No emails were sent.`
         );
         showToast(`Added ${added} test books.`);
