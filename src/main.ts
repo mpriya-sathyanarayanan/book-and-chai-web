@@ -2,7 +2,7 @@
 // Entry point: loads every module, exposes the handlers that index.html
 // calls (onclick="..."), and starts the page.
 
-import { initReports } from "./reports";
+import { initChat, openChatAbout } from "./chat";
 import "./style.css";
 import { submitNewBook } from "./addbook";
 import { submitContactForm } from "./contact";
@@ -24,9 +24,8 @@ import {
 import { myPages, onMyPageAction, openMyPage, renderMyPage, setMyTab } from "./mypage";
 import { openRequestModal, submitBookRequest, toggleRequestPostalNote } from "./requests";
 import { hideSharePanel, shareBookFromCard } from "./share";
-import { goToShelfPage, onShelfFilterChange, renderBooks, resetFilters, setTierFilter } from "./shelf";
+import { goToShelfPage, onShelfFilterChange, renderBooks, resetFilters, setShelfScope, setTierFilter } from "./shelf";
 import { appState } from "./state";
-import { openConfirmStatusModal, submitConfirmStatus } from "./status";
 import {
   ALL_MODAL_IDS,
   closeModal,
@@ -43,6 +42,7 @@ window.switchToInviteModal = switchToInviteModal;
 window.switchFromRequestToInviteModal = switchFromRequestToInviteModal;
 window.setTierFilter = setTierFilter;
 window.resetFilters = resetFilters;
+window.setShelfScope = setShelfScope;
 window.renderBooks = renderBooks;
 window.onShelfFilterChange = onShelfFilterChange;
 window.openRequestModal = openRequestModal;
@@ -54,8 +54,6 @@ window.useIssuedIdToAddBook = useIssuedIdToAddBook;
 window.loginWithIssuedId = loginWithIssuedId;
 window.onShelfAddClick = onShelfAddClick;
 window.submitNewBook = submitNewBook;
-window.openConfirmStatusModal = openConfirmStatusModal;
-window.submitConfirmStatus = submitConfirmStatus;
 window.submitContactForm = submitContactForm;
 window.submitLogin = submitLogin;
 window.logoutMember = logoutMember;
@@ -72,7 +70,7 @@ window.addEventListener("click", (e) => {
 });
 
 window.addEventListener("DOMContentLoaded", () => {
-  initReports();
+  initChat(renderMyPage);
   appState.memberChecked = false;
   document.getElementById("share-add-another")?.addEventListener("click", hideSharePanel);
   document.getElementById("shelf-more")?.addEventListener("click", (e) => {
@@ -93,7 +91,7 @@ window.addEventListener("DOMContentLoaded", () => {
       return;
     }
     if (btn.dataset.bookAction === "request") openRequestModal(btn.dataset.bookId);
-    else if (btn.dataset.bookAction === "confirm") openConfirmStatusModal(btn.dataset.bookId);
+    else if (btn.dataset.bookAction === "chat") openChatAbout(btn.dataset.bookId);
     else if (btn.dataset.bookAction === "share") shareBookFromCard(btn.dataset.bookId);
     else if (btn.dataset.bookAction === "progress") openProgressModal(btn.dataset.bookId);
     else if (btn.dataset.bookAction === "mine") openMyPage("books", btn.dataset.bookId);

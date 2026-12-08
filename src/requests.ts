@@ -1,30 +1,20 @@
 // @ts-nocheck  -- migrated from the single-file site; remove this line and add types gradually
 // Requesting a book (Request / Pass Along form).
 
-import emailjs from "@emailjs/browser";
 import { doc, getDoc, serverTimestamp, writeBatch } from "firebase/firestore";
-import {
-  CIRCLE_EMAIL,
-  EMAILJS_PUBLIC_KEY,
-  EMAILJS_REQUEST_TEMPLATE_ID,
-  EMAILJS_SERVICE_ID,
-  EMAILJS_TEMPLATE_ID,
-  appId
-} from "./config";
+import { appId } from "./config";
 import { currentUser, db } from "./firebase";
 import { addBookEvent, eventCache } from "./history";
-import { currentLang, t } from "./i18n";
+import { t } from "./i18n";
 import { requireLogin } from "./login";
-import { callMailHelper, mailExtras } from "./mail";
+import { callMailHelper } from "./mail";
 import { currentMember, verifyExistingMember } from "./member";
 import { openMyPage } from "./mypage";
 import { isMyBook, otherAvailableCopy, renderBooks } from "./shelf";
 import { appState } from "./state";
 import { hideInlineError, openModal, showInlineError, showToast } from "./ui";
 import { fillTemplate, isOffline, saveErrorText, withTimeout } from "./util";
-import { emailOn } from "./emailSwitches";
 import { myRequestOn, onWaitlistFor } from "./myrequests";
-import { EMAIL_OFF_NOTE } from "./emailSwitchList";
 
 export function openRequestModal(bookId) {
   const book = appState.books.find((b) => String(b.id) === String(bookId));
@@ -207,51 +197,10 @@ export async function submitBookRequest(event) {
     renderBooks();
   }
 
-  // Emails go out in the background, both at once, so the member sees the
-  // request as done as soon as it's saved. The owner's alert goes through the
-  // circle's mail helper (it knows the owner's address; this page doesn't).
-  // The requester's own copy is sent from here: it only needs their address.
+  // The owner's alert goes out in the background (the circle's mail helper:
+  // it knows the owner's address; this page doesn't). The member gets no
+  // email: the request and the conversation with the owner are on My page.
   const ownerAlert = callMailHelper("request", { requestId: reqId });
-  const requesterCopy = (async () => {
-    const requestTemplateId = EMAILJS_REQUEST_TEMPLATE_ID || EMAILJS_TEMPLATE_ID;
-    if (!(await emailOn("request_copy"))) return { sent: false, reason: EMAIL_OFF_NOTE };
-    if (!(emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && requestTemplateId && contact.includes("@"))) {
-      return { sent: false, reason: "" };
-    }
-    try {
-      await emailjs.send(
-        EMAILJS_SERVICE_ID,
-        requestTemplateId,
-        {
-          to_name: memberName,
-          to_email: contact,
-          email_intro: wasAvailable
-            ? `Your request for "${book.title}" has been sent to ${book.owner}. Here are your handoff details:`
-            : `You're on the waitlist for "${book.title}". We'll email you when it's available again.`,
-          ...mailExtras({
-            subject: wasAvailable ? `Your request for "${book.title}"` : `You're on the waitlist for "${book.title}"`,
-            rows: [["Book", book.title], ["Shared by", book.owner], ["Handoff", handoff], ["Station / City", station]],
-            footer: wasAvailable
-              ? `${book.owner} will email you to arrange the handoff. You can follow it on your My page.`
-              : `First come, first served: when it's back, tap Request now on your My page.`
-          }),
-          book_title: book.title,
-          owner_name: book.owner,
-          owner_email: "",
-          requester_name: memberName,
-          requester_contact: contact,
-          handoff_method: handoff,
-          station_or_city: station,
-          reply_to: CIRCLE_EMAIL || contact
-        },
-        { publicKey: EMAILJS_PUBLIC_KEY }
-      );
-      return { sent: true, reason: "" };
-    } catch (err) {
-      console.error("EmailJS requester confirmation error:", err);
-      return { sent: false, reason: err?.text || err?.message || "EmailJS delivery blocked" };
-    }
-  })();
 
   const reqForm = document.getElementById("req-form");
   const reqSentBox = document.getElementById("req-sent-box");
@@ -263,38 +212,10 @@ export async function submitBookRequest(event) {
     reqForm.classList.add("hidden");
   }
 
-  // Shown at once; updated below when the requester's copy has gone out. A
-  // copy switched off on the admin page isn't a failure for the member: they
-  // just don't get the "check your inbox" wording.
-  const setText = (id, key) => {
-    const el = document.getElementById(id);
-    if (!el) return;
-    el.dataset.i18n = key;
-    el.textContent = t(key);
-  };
-  const setSentStatus = (copy) => {
-    const failed = copy && !copy.sent && copy.reason && copy.reason !== EMAIL_OFF_NOTE;
-    setText("req-sent-badge", copy?.sent ? "req_sent_badge" : "req_sent_badge_plain");
-    setText("req-sent-hint", copy?.sent ? "req_sent_hint" : "req_sent_hint_no_copy");
-    if (!reqSentStatus) return;
-    if (copy?.sent) {
-      reqSentStatus.className = "text-xs text-forest font-medium mt-1.5 leading-relaxed";
-      reqSentStatus.textContent =
-        currentLang === "ja"
-          ? `✓ 「${book.title}」のリクエストメールを送信しました。`
-          : `✓ Email sent for "${book.title}".`;
-    } else if (failed) {
-      reqSentStatus.className = "text-xs text-terracotta font-medium mt-1.5 leading-relaxed";
-      reqSentStatus.textContent = fillTemplate(t("req_email_failed"), { reason: copy.reason });
-    } else {
-      reqSentStatus.className = "text-xs text-ink mt-1.5 leading-relaxed";
-      reqSentStatus.textContent =
-        currentLang === "ja"
-          ? `✓ 「${book.title}」のリクエストを受け付けました。`
-          : `✓ Request submitted for "${book.title}".`;
-    }
-  };
-  setSentStatus(null);
+  if (reqSentStatus) {
+    reqSentStatus.className = "text-xs text-ink mt-1.5 leading-relaxed";
+    reqSentStatus.textContent = fillTemplate(t(wasAvailable ? "req_sent_done" : "req_sent_done_waitlist"), { title: book.title });
+  }
 
   if (reqSentBox) {
     reqSentBox.classList.remove("hidden");
@@ -305,7 +226,5 @@ export async function submitBookRequest(event) {
     fillTemplate(t(wasAvailable ? "req_toast_request_msg" : "req_toast_waitlist_msg"), { title: book.title })
   );
 
-  // Now wait for the emails (the screen already shows the request as done).
-  const [, copy] = await Promise.all([ownerAlert, requesterCopy]);
-  setSentStatus(copy);
+  await ownerAlert;
 }

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { collectionsWritten, fake, fill, loadSite, PRIYA, savedWrites, setOffline, settle, submit, text, VARUN, writesTo } from "./site";
-import { emailjsModule, pathOf, putDoc } from "./fakes";
+import { pathOf, putDoc } from "./fakes";
 
 const FORM = "#req-form";
 const asVarun = (bookId: string) => ({
@@ -55,33 +55,14 @@ describe("Request / Waitlist form (submitBookRequest)", () => {
     expect(JSON.stringify(view)).not.toContain(VARUN.id);
   });
 
-  it("asks the mail helper to alert the owner, and emails the requester a copy", async () => {
+  it("asks the mail helper to alert the owner; the requester gets no email (it's all on My page)", async () => {
     fill(asVarun("lend-1"));
     await submit("submitBookRequest", FORM);
 
     const id = writesTo("requests")[0].path.split("/").pop();
     expect(fake.helperCalls).toEqual([{ action: "request", body: { action: "request", idToken: "token-for-anon-test", requestId: id } }]);
     expect(fake.helperEmails).toEqual([{ to: PRIYA.email, kind: "Request", bookId: "lend-1" }]);
-    // The page itself only emails the requester.
-    expect(fake.emails.map((e) => e.params.to_email)).toEqual([VARUN.email]);
-    expect(fake.emails[0].templateId).toBe("tpl-request");
-    expect(fake.emails[0].params.subject).toBe('Book & Chai: Your request for "The Psychology of Money"');
-    expect(String(fake.emails[0].params.footer_note)).toContain("Priya will email you to arrange the handoff");
-    expect(fake.emails[0].params).toMatchObject({ reply_to: "circle@example.com", owner_email: "" });
-  });
-
-  it("never puts a Member ID in the requester's email", async () => {
-    fill(asVarun("lend-1"));
-    await submit("submitBookRequest", FORM);
-    expect(fake.emails).toHaveLength(1);
-    expect(JSON.stringify(fake.emails[0].params)).not.toContain(VARUN.id);
-  });
-
-  it("escapes what members typed in the HTML details box", async () => {
-    fill({ ...asVarun("lend-1"), "req-station": "<b>Shibuya</b>" });
-    await submit("submitBookRequest", FORM);
-    expect(String(fake.emails[0].params.details_html)).toContain("&lt;b&gt;Shibuya&lt;/b&gt;");
-    expect(String(fake.emails[0].params.details_html)).not.toContain("<b>Shibuya");
+    expect(fake.emails).toHaveLength(0);
   });
 
   it("still saves the request when the mail helper can't be reached", async () => {
@@ -174,33 +155,31 @@ describe("Request / Waitlist form (submitBookRequest)", () => {
 describe("Request / Waitlist form: speed", () => {
   beforeEach(loadSite);
 
-  it("shows the request as done once it's saved, before the emails have gone out", async () => {
-    // Hold the requester's copy until the test lets it go.
+  it("shows the request as done once it's saved, before the owner's alert has gone out", async () => {
+    // Hold the mail helper until the test lets it go.
     let release = () => {};
-    emailjsModule.default.send.mockImplementationOnce(
-      (serviceId: string, templateId: string, params: Record<string, unknown>) =>
-        new Promise((resolve) => {
-          release = () => {
-            fake.emails.push({ serviceId, templateId, params });
-            resolve({ status: 200, text: "OK" });
-          };
-        })
-    );
-    fill(asVarun("lend-1"));
-    const form = document.querySelector(FORM) as HTMLFormElement;
-    const pending = (window as unknown as Record<string, (e: unknown) => Promise<void>>).submitBookRequest({ preventDefault() {}, target: form });
-    await settle();
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = ((url: string, init?: RequestInit) =>
+      String(url).includes("mail-helper")
+        ? new Promise((resolve) => (release = () => resolve(realFetch(url, init))))
+        : realFetch(url, init)) as typeof fetch;
+    try {
+      fill(asVarun("lend-1"));
+      const form = document.querySelector(FORM) as HTMLFormElement;
+      const pending = (window as unknown as Record<string, (e: unknown) => Promise<void>>).submitBookRequest({ preventDefault() {}, target: form });
+      await settle();
 
-    expect(writesTo("requests")).toHaveLength(1);
-    expect(document.getElementById("req-sent-box")?.classList.contains("hidden")).toBe(false);
-    expect(text("req-sent-status")).toContain("Request submitted");
-    expect(fake.helperCalls.map((c) => c.action)).toEqual(["request"]); // the owner's alert started at once
-    expect(fake.emails).toHaveLength(0);
+      expect(writesTo("requests")).toHaveLength(1);
+      expect(document.getElementById("req-sent-box")?.classList.contains("hidden")).toBe(false);
+      expect(text("req-sent-status")).toContain("Request sent for");
+      expect(fake.helperEmails).toEqual([]); // the owner's alert is still on its way
 
-    release();
-    await pending;
-    expect(fake.emails).toHaveLength(1);
-    expect(text("req-sent-status")).toContain("Email sent");
+      release();
+      await pending;
+      expect(fake.helperEmails).toEqual([{ to: PRIYA.email, kind: "Request", bookId: "lend-1" }]);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 });
 

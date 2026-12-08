@@ -29,17 +29,19 @@ describe("Admin page: Email switches panel", () => {
     const box = (env: string, key: string) =>
       document.querySelector<HTMLInputElement>(`[data-sw-env="${env}"][data-sw-key="${key}"]`);
     expect(box("production", "join_welcome")?.checked).toBe(false); // saved off
-    expect(box("production", "request_copy")?.checked).toBe(true); // default on
+    expect(box("production", "helper_request")?.checked).toBe(true); // default on
+    // Only these four emails are left: the rest are in the chat / on My page now.
+    expect(EMAIL_SWITCHES.map((s) => s.key)).toEqual(["join_welcome", "helper_request", "helper_available", "contact"]);
     expect(box("test", "join_welcome")?.checked).toBe(false); // test default off
     expect(box("test", "helper_request")?.checked).toBe(false); // mail helper: serves test too, off by default
   });
 
   it("saves a switch when it's flipped", async () => {
-    const box = document.querySelector<HTMLInputElement>('[data-sw-env="production"][data-sw-key="request_copy"]')!;
+    const box = document.querySelector<HTMLInputElement>('[data-sw-env="production"][data-sw-key="helper_request"]')!;
     box.checked = false;
     box.dispatchEvent(new Event("change", { bubbles: true }));
     await settle();
-    expect(fake.store.get(SWITCHES)).toMatchObject({ join_welcome: false, request_copy: false });
+    expect(fake.store.get(SWITCHES)).toMatchObject({ join_welcome: false, helper_request: false });
   });
 
   it("shows a skipped welcome email as Email off, not Failed", () => {

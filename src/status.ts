@@ -2,92 +2,16 @@
 // Confirming a book's status (handed over, returned, passed along...) and
 // telling the waitlist when it is back.
 
-import { myOpenReportFor, myRequestOn } from "./myrequests";
 import { doc, serverTimestamp, setDoc, writeBatch } from "firebase/firestore";
 import { appId } from "./config";
 import { currentUser, db } from "./firebase";
 import { addBookEvent } from "./history";
 import { t } from "./i18n";
-import { requireLogin } from "./login";
-import { callMailHelper, sendCircleEmail } from "./mail";
+import { callMailHelper } from "./mail";
 import { currentMember, ownsBook } from "./member";
-import { loginExpired, myBorrowing, renderMyPage, statusLabel } from "./mypage";
-import { isMyBook, renderBooks } from "./shelf";
-import { appState } from "./state";
-import { closeModal, hideInlineError, openModal, showInlineError, showToast } from "./ui";
-import { fillTemplate, isOffline, saveErrorText, withTimeout } from "./util";
-import { emailOn } from "./emailSwitches";
-
-// Report status: the member whose request is live (waiting for the owner)
-// tells the owner and the organizer that its status looks wrong. Nobody else
-// can report on a book, so there is one clear conversation. Owners change
-// their own books' status on My page, so on their own book this shows a
-// link there instead.
-export function openConfirmStatusModal(bookId) {
-  const book = appState.books.find((b) => String(b.id) === String(bookId));
-  if (!book) return;
-  if (!currentMember) {
-    requireLogin("login_reason_confirm", () => openConfirmStatusModal(bookId));
-    return;
-  }
-  document.getElementById("confirm-book-id").value = String(book.id);
-  document.getElementById("confirm-modal-title").textContent = book.title;
-  document.getElementById("confirm-modal-meta").textContent = fillTemplate(t("conf_meta"), { owner: book.owner || "", status: statusLabel(book.status) });
-  hideInlineError("confirm-error");
-  const own = isMyBook(book);
-  const notMine = !own && myRequestOn(book) !== "live";
-  document.getElementById("confirm-own-note")?.classList.toggle("hidden", !own);
-  document.getElementById("confirm-not-requester")?.classList.toggle("hidden", !notMine);
-  document.getElementById("confirm-form")?.classList.toggle("hidden", own || notMine);
-  openModal("confirm-status-modal");
-}
-
-export async function submitConfirmStatus(event) {
-  event.preventDefault();
-  const bookId = String(document.getElementById("confirm-book-id").value);
-  const note = document.getElementById("confirm-note").value.trim().slice(0, 500);
-  const book = appState.books.find((b) => String(b.id) === bookId);
-  if (!book || isMyBook(book)) return;
-  if (!currentMember) {
-    requireLogin("login_reason_confirm", () => openConfirmStatusModal(bookId));
-    return;
-  }
-  // Only the member whose request is waiting reports on it.
-  if (myRequestOn(book) !== "live") {
-    showInlineError("confirm-error", "confirm-error-text", t("conf_not_requester"), false);
-    return;
-  }
-  if (!note) {
-    showInlineError("confirm-error", "confirm-error-text", t("conf_err_note_required"), false);
-    return;
-  }
-  // One open message per book: wait until the previous one is closed.
-  if (myOpenReportFor(bookId)) {
-    showInlineError("confirm-error", "confirm-error-text", t("conf_err_open_report"), false);
-    return;
-  }
-  if (isOffline()) {
-    showInlineError("confirm-error", "confirm-error-text", t("err_offline"), false);
-    return;
-  }
-  hideInlineError("confirm-error");
-  const btn = event.target.querySelector("button[type='submit']");
-  if (btn) btn.disabled = true;
-  const mine = myBorrowing().find((r) => String(r.bookId) === String(book.id) && r.type !== "Waitlist");
-  const result = await applyStatusChange({ book, action: "flag-checkin", member: currentMember, note, requestId: mine?.id || "" });
-  if (btn) btn.disabled = false;
-  if (!result.ok) {
-    if (result.err?.code === "permission-denied" && (await loginExpired())) {
-      closeModal("confirm-status-modal");
-      return;
-    }
-    showInlineError("confirm-error", "confirm-error-text", result.error === "connection" ? t("err_connection") : saveErrorText(result.err), false);
-    return;
-  }
-  showToast(t("conf_checkin_title"), t("conf_checkin_logged"));
-  event.target.reset();
-  closeModal("confirm-status-modal");
-}
+import { renderMyPage } from "./mypage";
+import { renderBooks } from "./shelf";
+import { withTimeout } from "./util";
 
 // The book is back on the shelf: the circle's mail helper emails everyone on
 // its waitlist (first come, first served; they request it from My page).
@@ -253,18 +177,5 @@ export async function applyStatusChange({ book, action, member, recipientEmail =
     }
   }
 
-  // The note to the circle inbox goes in the background too.
-  emailStatusToCircle({ book, member, recipientEmail, note });
-
   return { ok: true, isCheckInFlag };
-}
-
-async function emailStatusToCircle({ book, member, recipientEmail, note }) {
-  if (!(await emailOn("status_copy"))) return;
-  await sendCircleEmail({
-    subject: `Status: ${book.title} → ${book.status}`,
-    intro: `${member.name || member.id} updated a book's status.`,
-    rows: [["Book", book.title], ["New status", book.status], ["By", `${member.name || ""} (${member.id})`], ["Their email", member.email], ["Borrower email", recipientEmail], ["Note", note]],
-    replyTo: member.email
-  });
 }

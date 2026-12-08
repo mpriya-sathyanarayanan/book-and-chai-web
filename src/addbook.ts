@@ -4,7 +4,6 @@
 import { findCopies } from "./bookMatch";
 import { doc, serverTimestamp, writeBatch } from "firebase/firestore";
 import { appId } from "./config";
-import { sendCircleEmail } from "./mail";
 import { currentUser, db } from "./firebase";
 import { addBookEvent } from "./history";
 import { t } from "./i18n";
@@ -14,7 +13,6 @@ import { COVER_PALETTES } from "./shelf";
 import { appState } from "./state";
 import { hideInlineError, showInlineError } from "./ui";
 import { fillTemplate, isOffline, saveErrorText, withTimeout } from "./util";
-import { emailOn } from "./emailSwitches";
 
 export async function submitNewBook(event) {
   event.preventDefault();
@@ -95,16 +93,4 @@ export async function submitNewBook(event) {
 
   event.target.reset();
   showSharePanel(bookId, title);
-
-  // A note to the circle inbox (EmailJS), after the share panel is up so it
-  // never delays it.
-  void (async () => {
-    if (!(await emailOn("addbook_copy"))) return;
-    await sendCircleEmail({
-      subject: `New book: ${title}`,
-      intro: `${owner} added a book to the shelf.`,
-      rows: [["Title", title], ["Author", author], ["Tier", tier], ["City", city], ["Owner", owner], ["Member ID", memberId], ["Owner email", ownerEmail], ["Note", note]],
-      replyTo: ownerEmail
-    });
-  })();
 }

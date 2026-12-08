@@ -73,7 +73,7 @@ export function switchFromRequestToInviteModal() {
   openModal("invite-modal");
 }
 
-export const ALL_MODAL_IDS = ["request-modal", "add-book-modal", "invite-modal", "confirm-status-modal", "contact-modal", "mail-modal", "login-modal", "my-page-modal", "progress-modal"];
+export const ALL_MODAL_IDS = ["request-modal", "add-book-modal", "invite-modal", "contact-modal", "mail-modal", "login-modal", "my-page-modal", "progress-modal"];
 
 export function showToast(title, message) {
   const container = document.getElementById("toast-container");

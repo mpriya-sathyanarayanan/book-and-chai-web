@@ -207,9 +207,9 @@ describe("My page", () => {
     expect(writesTo("events")[0].data).toMatchObject({ type: "returned" });
   });
 
-  it("has Notifications, My books, My requests and Favourites", async () => {
+  it("has Notifications, My books, My requests and Conversations (starred books are on the shelf)", async () => {
     await logIn(VARUN);
-    expect([...document.querySelectorAll("[data-my-tab]")].map((b) => (b as HTMLElement).dataset.myTab)).toEqual(["notifications", "books", "requests", "favorites"]);
+    expect([...document.querySelectorAll("[data-my-tab]")].map((b) => (b as HTMLElement).dataset.myTab)).toEqual(["notifications", "books", "requests", "messages"]);
   });
 
   it("shows my own requests in Notifications, without counting them as new", async () => {
@@ -430,7 +430,7 @@ describe("My page: Mark as handed over / Mark as returned", () => {
     expect(eventsOf("lend-1")).toEqual(["handed_over", "returned"]);
     // Returned: listed again straight away, a new round starts at Listed.
     expect(stepClasses()).toEqual(["is-current", "", "", ""]);
-    expect(panel()).toContain("Returned just now and listed again for the next reader.");
+    expect(panel()).not.toContain("listed again for the next reader"); // the timeline already says Listed · just now
     expect(btn("returned")).toBeNull();
 
     // Each change is also in the organizer's status updates.
@@ -522,23 +522,6 @@ describe("My page: Mark as handed over / Mark as returned", () => {
     expect(isHidden("login-modal")).toBe(true);
     expect(text("member-nav-label")).toBe("My page");
   });
-
-  it("does the same for Yes, I sent it", async () => {
-    seedRequest();
-    await logIn(PRIYA);
-    tab("notifications");
-    const email = btn("email") as HTMLAnchorElement;
-    email.addEventListener("click", (e) => e.preventDefault());
-    click(email);
-    await settle();
-    putDoc(SESSION, { ...fake.store.get(SESSION), verifiedAt: Date.now() - 31 * 24 * 60 * 60 * 1000 });
-    fake.failWrite = () => Object.assign(new Error("denied"), { code: "permission-denied" });
-    click(btn("email-sent"));
-    await settle();
-
-    expect(text("toast-container")).toContain("Your login has expired");
-    expect(isHidden("login-modal")).toBe(false);
-  });
 });
 
 // Requesting, joining a waitlist, confirming a status and adding a book need a login.
@@ -590,8 +573,8 @@ describe("Login required for member actions", () => {
     expect(btn.dataset.tip).toBeUndefined();
   });
 
-  it("Report status shows only for a book the member requested or is waiting for", async () => {
-    const link = () => document.querySelector('[data-book-action="confirm"][data-book-id="lend-1"]');
+  it("Message owner shows only for a book the member requested or is waiting for", async () => {
+    const link = () => document.querySelector('[data-book-action="chat"][data-book-id="lend-1"]');
     expect(link()).toBeNull(); // logged out
     await logIn(VARUN);
     expect(link()).toBeNull(); // logged in, but not asked for it
@@ -600,9 +583,9 @@ describe("Login required for member actions", () => {
       "req-handoff": "Local Station Handoff (Free)", "req-station": "Shibuya"
     });
     await submit("submitBookRequest", "#req-form");
-    expect(link()).not.toBeNull(); // requested: they can report its status
+    expect(link()).not.toBeNull(); // requested: they can message the owner
     click(link());
-    expect(isHidden("confirm-status-modal")).toBe(false);
+    expect(document.querySelector("#my-panel .chat-thread")).not.toBeNull();
   });
 
   it("Add a book opens the login screen first, then the form, filled in", async () => {
@@ -786,35 +769,36 @@ describe("Waitlist count and actionable notifications", () => {
     expect(document.querySelector('[data-my-book="lend-1"] .my-waitlist')?.textContent).toBe("Waitlist: 0");
   });
 
-  it("request: Email the requester, confirm it was sent, then asks whether it was handed over", async () => {
+  it("request: Message the requester (a conversation, no email), then asks whether it was handed over", async () => {
     seedRequest();
     await logIn(PRIYA);
     tab("notifications");
-    const email = btn("email") as HTMLAnchorElement;
-    expect(email.textContent).toContain("Email Varun");
-    expect(email.getAttribute("href")).toMatch(/^mailto:varun%40example\.com\?subject=/);
-    expect(decodeURIComponent(email.getAttribute("href")!)).toContain("Thanks for requesting “The Psychology of Money”");
+    const msgBtn = btn("owner-chat");
+    expect(msgBtn?.textContent).toContain("Message Varun");
+    expect(document.querySelector('#my-panel a[href^="mailto:"]')).toBeNull();
     // The requester's email isn't on any public record.
     expect(JSON.stringify(fake.store.get(pathOf("books", "lend-1")))).not.toContain(VARUN.email);
 
-    email.addEventListener("click", (e) => e.preventDefault()); // no real navigation in tests
-    click(email);
+    // An empty conversation opens: the owner writes first.
+    click(msgBtn);
     await settle();
-    expect(panel()).toContain("Did you send the email to Varun?");
-    click(btn("email-not-yet"));
+    expect(document.querySelector("[data-my-tab].is-active")?.getAttribute("data-my-tab")).toBe("messages");
+    expect(document.querySelector(".chat-thread")?.textContent).toContain("With Varun");
+    const ta = document.getElementById("chat-text") as HTMLTextAreaElement;
+    ta.value = "Hi Varun! Shibuya on Saturday at 11?";
+    document.querySelector("[data-chat-form]")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await settle();
-    expect(btn("email")).not.toBeNull();
-
-    click(btn("email"));
-    await settle();
-    click(btn("email-sent"));
+    const chatDoc = fake.store.get(pathOf("chats", "r1"));
+    expect(chatDoc).toMatchObject({ bookId: "lend-1", memberName: "Varun", ownerMemberId: PRIYA.id, lastFrom: "owner", messages: [{ from: "owner" }] });
+    expect(chatDoc).not.toHaveProperty("memberId");
     await settle();
     expect(eventsOf("lend-1")).toContain("contacted");
-    expect(panel()).toContain("You emailed Varun");
+
+    tab("notifications");
+    expect(panel()).toContain("You messaged Varun");
     expect(panel()).toContain("Did you hand over “The Psychology of Money” to Varun?");
-    // Progress on My books shows it.
     tab("books");
-    expect(panel()).toContain("Emailed");
+    expect(panel()).toContain("Messaged");
 
     // Answer the follow-up: Handed over updates the book and its history.
     tab("notifications");
@@ -825,30 +809,15 @@ describe("Waitlist count and actionable notifications", () => {
     expect(panel()).not.toContain("Did you hand over");
   });
 
-  it("status check: the owner confirms it is still available", async () => {
-    // A member asked to check the status: a check-in step in the book's history.
-    putDoc(pathOf("checkin_notes", "c1"), { bookId: "lend-1", note: "", at: Date.now() - 1000 });
-    await logIn(PRIYA);
-    tab("notifications");
-    expect(panel()).toContain("It shows as Available now. Is that right?");
-    click(btn("confirm-still"));
-    await settle();
-    expect(eventsOf("lend-1")).toContain("confirmed");
-    expect(fake.store.get(pathOf("books", "lend-1"))?.status).toBe("Available");
-    expect(panel()).toContain("Confirmed: Available");
-    expect(btn("confirm-still")).toBeNull();
-  });
-
-  it("status check on a requested book: Request fell through makes it available", async () => {
+  it("the requester sees the owner's message in their own conversation", async () => {
     seedRequest();
-    putDoc(pathOf("checkin_notes", "c1"), { bookId: "lend-1", note: "", at: Date.now() });
-    await logIn(PRIYA);
-    tab("notifications");
-    const item = [...document.querySelectorAll(".my-notifs li")].find((li) => li.textContent?.includes("check the status")) as HTMLElement;
-    click(item.querySelector('[data-my-action="fell-through"]'));
+    putDoc(pathOf("chats", "r1"), { bookId: "lend-1", bookTitle: "The Psychology of Money", memberName: "Varun", ownerMemberId: PRIYA.id, messages: [{ from: "owner", text: "See you Saturday", at: Date.now() }], lastFrom: "owner", lastAt: Date.now() });
+    await logIn(VARUN);
+    (window as any).openMyPage("messages");
     await settle();
-    expect(fake.store.get(pathOf("books", "lend-1"))?.status).toBe("Available");
-    expect(eventsOf("lend-1")).toContain("available");
+    const row = document.querySelector('[data-chat-open="r1"]');
+    expect(row?.classList.contains("is-unread")).toBe(true);
+    expect(row?.textContent).toContain("See you Saturday");
   });
 });
 
@@ -880,8 +849,8 @@ describe("Waitlist: the book is available again", () => {
     // The page never sees the waitlisters' addresses: the helper sends.
     expect(fake.helperCalls.map((c) => c.body)).toEqual([{ action: "available", idToken: "token-for-anon-test", bookId: "lend-1" }]);
     expect(fake.helperEmails.map((e) => e.to).sort()).toEqual([AIKO.email, "kenji@example.com"]);
-    // From the page itself only the status note to the circle inbox goes out.
-    expect(fake.emails.map((e) => e.params.to_email)).toEqual(["circle@example.com"]);
+    // The page itself sends nothing (no circle-inbox note any more).
+    expect(fake.emails).toHaveLength(0); // no circle-inbox note any more
     expect(text("toast-container")).toContain("We emailed 2 member(s) on the waitlist.");
   });
 
@@ -1090,7 +1059,7 @@ describe("Favourites", () => {
     expect(star("lend-1")).toBeNull(); // Priya's own book
   });
 
-  it("stars a book, lists it under Favourites on My page, and removes it", async () => {
+  it("stars a book, shows it under the shelf's Starred filter, and unstars it there", async () => {
     await logIn(PRIYA);
     (window as any).closeModal("my-page-modal");
     fake.writes = [];
@@ -1099,29 +1068,22 @@ describe("Favourites", () => {
     expect(writesTo("favorites")[0]).toMatchObject({ path: expect.stringContaining(`/favorites/${PRIYA.id}_pass-1`), data: { memberId: PRIYA.id, bookId: "pass-1" } });
     expect(star("pass-1")?.getAttribute("aria-pressed")).toBe("true");
 
-    (window as any).openMyPage("favorites");
-    expect(panel()).toContain("Ikigai");
-    // Favourites cards only offer "Remove from favourites" (request from the shelf).
-    expect(document.querySelector('#my-panel [data-my-fav="pass-1"] [data-my-action="request-now"]')).toBeNull();
-    expect(document.querySelectorAll('#my-panel [data-my-fav="pass-1"] button').length).toBe(1);
-
-    click(document.querySelector('#my-panel [data-my-action="unfav"][data-book-id="pass-1"]'));
-    await settle();
-    expect(fake.deletes).toContain(pathOf("favorites", `${PRIYA.id}_pass-1`));
-    expect(panel()).toContain("No favourites yet");
-  });
-
-  it("shows how many books are on the My books and Favourites tabs", async () => {
-    await logIn(PRIYA);
-    expect(text("my-books-count")).toBe("1");
-    expect(isHidden("my-books-count")).toBe(false);
-    expect(isHidden("my-fav-count")).toBe(true); // none yet
-    (window as any).closeModal("my-page-modal");
+    (window as any).setShelfScope("starred");
+    const shown = () => [...document.querySelectorAll("#books-list [data-book-action=\"fav\"]")].map((b) => (b as HTMLElement).dataset.bookId);
+    expect(shown()).toEqual(["pass-1"]);
     click(star("pass-1"));
     await settle();
-    (window as any).openMyPage("books");
-    expect(text("my-fav-count")).toBe("1");
-    expect(isHidden("my-fav-count")).toBe(false);
+    expect(fake.deletes).toContain(pathOf("favorites", `${PRIYA.id}_pass-1`));
+    expect(shown()).toEqual([]);
+    expect(document.getElementById("empty-state")?.textContent).toContain("No favourites yet");
+    expect(document.getElementById("shelf-more")?.textContent?.trim()).toBe(""); // no page numbers left over
+  });
+
+  it("the Starred filter is for members only: logging out goes back to All", async () => {
+    await logIn(PRIYA);
+    (window as any).setShelfScope("starred");
+    await (window as any).logoutMember();
+    expect(document.querySelector('[data-scope="starred"]')?.classList.contains("is-active")).toBe(false);
   });
 
   it("forgets the stars on log out", async () => {
@@ -1148,7 +1110,7 @@ describe("My requests", () => {
     expect(card("lend-1")?.querySelectorAll(".progress-steps li.is-current")[0]?.textContent).toContain("Requested");
   });
 
-  it("cancels a live request after confirming: book back to Available, owner emailed", async () => {
+  it("cancels a live request after confirming: book back to Available, no email (the owner sees it on My page)", async () => {
     seedRequest();
     await logIn(VARUN);
     tab("requests");
@@ -1171,10 +1133,10 @@ describe("My requests", () => {
     expect(panel()).not.toContain("You requested “The Psychology of Money”");
     // The owner's view is marked too, so it drops off their list.
     expect(writesTo("owner_requests")[0]).toMatchObject({ op: "update", path: pathOf("owner_requests", "r1") });
-    // The mail helper tells the owner (and the waitlist); the page never sees their addresses.
+    // No email: the cancellation shows on the owner's My page.
     expect(fake.emails).toHaveLength(0);
-    expect(fake.helperCalls.map((c) => c.body)).toEqual([{ action: "cancelled", idToken: "token-for-anon-test", bookId: "lend-1" }]);
-    expect(fake.helperEmails).toEqual([{ to: PRIYA.email, kind: "cancelled", bookId: "lend-1" }]);
+    expect(fake.helperCalls).toEqual([]);
+    expect(fake.helperEmails).toEqual([]);
   });
 
   it("still cancels an older request that has no owner's view yet", async () => {

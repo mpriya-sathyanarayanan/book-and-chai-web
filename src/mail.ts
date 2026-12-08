@@ -20,7 +20,7 @@ import { emailOn } from "./emailSwitches";
 // address. It checks this member's login and the database itself, so it only
 // sends what the database shows really happened. Best effort: returns the
 // helper's answer ({ ok, sent }) or null.
-const HELPER_SWITCH = { request: "helper_request", available: "helper_available", cancelled: "helper_cancelled" };
+const HELPER_SWITCH = { request: "helper_request", available: "helper_available" };
 export async function callMailHelper(action, data) {
   if (!MAIL_HELPER_URL || !auth?.currentUser?.getIdToken) return null;
   // Each kind of helper email has a switch on the admin page (Email switches).

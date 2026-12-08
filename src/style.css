@@ -45,6 +45,13 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   outline: 2px solid var(--bc-green) !important;
   outline-offset: 3px;
 }
+/* Shelf search and Book status: focus shows on the pill's own border (no
+   ring floating outside it, which Chrome also shows after a mouse click). */
+.filter-bar input:focus-visible, .filter-bar select:focus-visible {
+  outline: none !important;
+  border-color: var(--bc-green) !important;
+  box-shadow: 0 0 0 1px var(--bc-green);
+}
 
 /* Fonts used by the modals and older markup */
 .font-brand { font-family: "Newsreader", Georgia, serif; }
@@ -175,22 +182,32 @@ html[lang="ja"] .section-title { letter-spacing: 0; }
 .stamp-lend { color: var(--bc-rust); background: rgba(180, 83, 47, .1); }
 
 /* ---------- Shelf ---------- */
-.filter-bar { display: flex; flex-direction: column; gap: .9rem; padding: .9rem; border-radius: var(--bc-radius); background: #fff; border: 1px solid var(--bc-line); }
-@media (min-width: 640px) { .filter-bar { flex-direction: row; align-items: center; justify-content: space-between; } }
-.tier-btn { padding: .55rem 1rem; border-radius: 999px; font-size: .82rem; font-weight: 600; color: var(--bc-text); background: var(--bc-soft); border: 1px solid transparent; }
-.tier-btn:hover { color: var(--bc-ink); border-color: var(--bc-line); }
-.tier-btn.is-active { background: var(--bc-ink); color: #fff; }
+/* Filters. Row 1 (members): My books / Favourites. Row 2 (everyone):
+   search, All / Pass Along / Lend · 30d and Status, all 2.6rem tall. */
+.filter-bar { display: flex; flex-direction: column; gap: .75rem; padding: .9rem; border-radius: var(--bc-radius); background: #fff; border: 1px solid var(--bc-line); }
+.scope-row { display: flex; align-items: center; gap: .5rem; }
+.scope-btn, .tier-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+  height: 2.6rem; padding: 0 1.1rem; border-radius: 999px; font-size: .85rem; font-weight: 600; line-height: 1;
+  color: var(--bc-ink); background: #fff; border: 1px solid var(--bc-line); white-space: nowrap; flex-shrink: 0;
+}
+.scope-btn:hover, .tier-btn:hover { border-color: var(--bc-green); }
+.scope-btn.is-active, .tier-btn.is-active { background: var(--bc-ink); border-color: var(--bc-ink); color: #fff; }
+.scope-star { width: .95rem; height: .95rem; color: var(--bc-gold); }
+.filter-row { display: flex; align-items: center; gap: .6rem; }
+.filter-row .search-wrap { flex: 0 1 22rem; min-width: 12rem; }
+.tier-row { display: flex; align-items: center; gap: .5rem; margin-left: auto; }
 .tier-btn .tier-short { display: none; }
-/* Phones: the filter pills stay on one row ("Lend · 30d" shortens to "Lend"). */
-@media (max-width: 520px) {
-  .tier-row { flex-wrap: nowrap; gap: .3rem; overflow-x: auto; scrollbar-width: none; }
-  .tier-btn { flex-shrink: 0; white-space: nowrap; padding: .5rem .7rem; font-size: .78rem; }
+/* Phones: My books and Favourites share row 1; search gets its own row;
+   All · Pass Along · Lend · Status scroll sideways if they must. */
+@media (max-width: 639px) {
+  .scope-btn { flex: 1 1 0; }
+  .filter-row { flex-wrap: wrap; }
+  .filter-row .search-wrap { flex-basis: 100%; min-width: 0; }
+  .tier-row { width: 100%; margin-left: 0; gap: .4rem; overflow-x: auto; scrollbar-width: none; }
+  .tier-btn { padding: 0 .85rem; font-size: .8rem; }
   .tier-btn .tier-long { display: none; }
   .tier-btn .tier-short { display: inline; }
-}
-@media (max-width: 380px) {
-  .tier-row { gap: .25rem; }
-  .tier-btn { padding: .45rem .5rem; font-size: .72rem; }
 }
 .search-wrap { position: relative; flex: 1 1 auto; }
 .search-wrap svg { position: absolute; left: .8rem; top: 50%; width: 1rem; height: 1rem; transform: translateY(-50%); color: var(--bc-muted); pointer-events: none; }
@@ -199,9 +216,8 @@ html[lang="ja"] .section-title { letter-spacing: 0; }
   font-size: .85rem; color: var(--bc-ink);
 }
 #search-input { width: 100%; padding: 0 1rem 0 2.3rem; }
-@media (min-width: 640px) { #search-input { width: 15rem; } }
 #search-input:focus, #status-filter:focus { outline: none; border-color: var(--bc-green); background-color: #fff; }
-#status-filter { padding-left: 1rem; }
+#status-filter { padding-left: 1rem; background-color: #fff; font-weight: 600; flex-shrink: 0; color: var(--bc-ink); }
 select.editorial-select {
   appearance: none; -webkit-appearance: none; -moz-appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b716d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
@@ -345,7 +361,6 @@ select.editorial-select {
 }
 
 @media (max-width: 639px) {
-  #status-filter { max-width: 8.5rem; }
   .search-wrap { min-width: 0; }
 }
 /* .btn sets display, so keep Tailwind's hidden / sm:inline-flex working on buttons */
@@ -706,3 +721,58 @@ details.my-reports > summary > span:first-child { flex: 1; }
 .rep-step.is-done { color: var(--bc-ink); font-weight: 600; }
 .rep-step.is-done .rep-dot { background: var(--bc-gold); border-color: var(--bc-gold); }
 .rep-time { font-weight: 400; color: var(--bc-muted); font-size: .62rem; }
+
+/* ---------- My page → Messages (chats about a book) ---------- */
+.chat-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.chat-row { width: 100%; text-align: left; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 12px 14px; border: 1px solid var(--bc-line); border-radius: 12px; background: #fff; }
+.chat-row:hover { border-color: var(--bc-green); }
+.chat-row.is-unread { background: var(--bc-gold-tint); border-color: rgba(224, 165, 38, .45); }
+.chat-row-title { font-weight: 600; color: var(--bc-ink); font-size: 14px; }
+.chat-row-time { grid-row: 1; grid-column: 2; font-size: 11px; color: var(--bc-muted); white-space: nowrap; }
+.chat-row-who { grid-column: 1 / -1; font-size: 12px; color: var(--bc-muted); }
+.chat-row-last { grid-column: 1 / -1; font-size: 12px; color: var(--bc-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-row.is-unread .chat-row-last { font-weight: 600; color: var(--bc-ink); }
+.chat-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--bc-gold); vertical-align: middle; }
+.chat-head { margin: 8px 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--bc-line); }
+.chat-messages { display: flex; flex-direction: column; gap: 8px; max-height: 340px; overflow-y: auto; overscroll-behavior: contain; padding: 4px 2px 8px; }
+.chat-msg { max-width: 78%; padding: 8px 12px; border-radius: 14px; font-size: 13px; line-height: 1.45; }
+.chat-msg.is-mine { align-self: flex-end; background: var(--bc-green); color: #fff; border-bottom-right-radius: 4px; }
+.chat-msg.is-theirs { align-self: flex-start; background: var(--bc-soft); color: var(--bc-ink); border: 1px solid var(--bc-line); border-bottom-left-radius: 4px; }
+.chat-text { margin: 0; white-space: pre-wrap; word-break: break-word; }
+.chat-time { display: block; margin-top: 2px; font-size: 10px; opacity: .7; }
+.chat-msg.is-mine .chat-time { text-align: right; }
+.chat-tag { display: inline-block; margin-bottom: 3px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; opacity: .8; }
+.chat-compose { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--bc-line); }
+.chat-chip { display: inline-block; margin-bottom: 6px; padding: 3px 10px; border: 1px solid var(--bc-line); border-radius: 999px; background: #fff; font-size: 11px; color: var(--bc-text); }
+.chat-chip:hover { border-color: var(--bc-green); color: var(--bc-ink); }
+/* What happened with the book, between the chat messages. */
+.chat-event { align-self: center; margin: 2px 0; padding: 3px 12px; border-radius: 999px; background: var(--bc-soft); border: 1px solid var(--bc-line); font-size: 11px; color: var(--bc-muted); text-align: center; }
+.chat-event-returned, .chat-event-passed, .chat-event-passed_on { background: var(--bc-green-tint); color: var(--bc-green); }
+.chat-state { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 10px; font-weight: 600; background: var(--bc-soft); color: var(--bc-text); border: 1px solid var(--bc-line); vertical-align: middle; }
+.chat-state-returned, .chat-state-passed, .chat-state-passed_on { background: var(--bc-green-tint); color: var(--bc-green); border-color: transparent; }
+.chat-state-handed { background: var(--bc-gold-tint); color: var(--bc-gold-ink); border-color: transparent; }
+/* One conversation: a framed panel with a header strip (back to the list,
+   the book and who it's with), the messages, then the reply box. */
+.chat-thread { border: 1px solid var(--bc-line); border-radius: 16px; background: #fff; box-shadow: var(--bc-shadow-sm); overflow: hidden; }
+.chat-thread .chat-head { margin: 0; padding: .9rem 1.1rem; background: var(--bc-soft); border-bottom: 1px solid var(--bc-line); }
+.chat-back { display: inline-flex; align-items: center; gap: .3rem; margin-bottom: .75rem; padding: .35rem .85rem; border-radius: 999px; font-size: .8rem; font-weight: 600; color: #fff; background: var(--bc-ink); border: 1px solid var(--bc-ink); }
+.chat-back:hover { background: var(--bc-green-dark); }
+.chat-thread .chat-messages { padding: 1rem 1.1rem; }
+.chat-thread .chat-compose { margin: 0; padding: .9rem 1.1rem 1rem; background: #fff; }
+.chat-compose textarea:focus-visible { outline: none !important; border-color: var(--bc-green) !important; box-shadow: 0 0 0 1px var(--bc-green); }
+/* My page cards: action buttons keep their natural width, left-aligned,
+   all the same height (filled and outlined alike). */
+.my-card .book-actions > .book-btn-primary,
+.my-card .book-actions > .book-btn-secondary {
+  display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+  min-height: 2.4rem; padding: .4rem 1rem; border: 1px solid transparent; line-height: 1.2;
+}
+.my-card .book-actions > .book-btn-secondary { border-color: var(--bc-line); }
+/* "Requested by …" with Message on the right of the same block. */
+.my-req-info { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.my-msg-compact { flex-shrink: 0; min-height: 2.2rem; padding: .35rem .85rem; border: 1px solid var(--bc-line); display: inline-flex; align-items: center; gap: .4rem; }
+/* Notifications: the first line is the header (bold, larger); Progress is a
+   visible button, not grey link text. */
+.my-notif-title { font-size: .9rem; font-weight: 700; color: var(--bc-ink); line-height: 1.35; }
+.my-progress-btn { display: inline-flex; align-items: center; gap: .3rem; min-height: 2.2rem; padding: .35rem .95rem; border: 1px solid var(--bc-green) !important; color: var(--bc-green); background: var(--bc-green-tint); }
+.my-progress-btn:hover { background: var(--bc-green); color: #fff; }

@@ -79,22 +79,19 @@ function progressFor(book) {
 
 // The four-step timeline: listed, requested, handed over, returned / passed along.
 export function progressStepsHtml(book) {
-  const { steps, lastRound } = progressFor(book);
+  const { steps } = progressFor(book);
   const items = steps
     .map((s) => {
       const cls = s.current ? "is-current" : s.done ? "is-done" : "";
       const when = s.at ? `<span class="step-time" title="${escapeHtml(exactTime(s.at))}">${escapeHtml(timeAgo(s.at))}</span>` : "";
       const contacted = s.contactedAt
-        ? `<span class="step-time step-contacted" title="${escapeHtml(exactTime(s.contactedAt))}">✉ ${escapeHtml(t("step_contacted"))}</span>`
+        ? `<span class="step-time step-contacted" title="${escapeHtml(exactTime(s.contactedAt))}">✓ ${escapeHtml(t("step_contacted"))}</span>`
         : "";
       return `<li class="${cls}"><span class="step-dot" aria-hidden="true"></span><span class="step-label">${escapeHtml(t(`step_${s.key}`))}</span>${when}${contacted}</li>`;
     })
     .join("");
-  // After a return / pass-along the book is listed again; say when that was.
-  const note = lastRound
-    ? `<p class="text-[11px] text-sepia mt-2">${escapeHtml(fillTemplate(t(lastRound.key === "passed_along" ? "progress_relisted_pass" : "progress_relisted_lend"), { when: lastRound.at ? timeAgo(lastRound.at) : "" }))}</p>`
-    : "";
-  return `<ol class="progress-steps" aria-label="${escapeHtml(t("progress_title"))}">${items}</ol>${note}`;
+  // (After a return / pass-along the book shows "Listed · just now" again: no extra note.)
+  return `<ol class="progress-steps" aria-label="${escapeHtml(t("progress_title"))}">${items}</ol>`;
 }
 
 // The progress of MY round with a book (My page → Requests, once my request
@@ -102,6 +99,36 @@ export function progressStepsHtml(book) {
 // what the book does after that. outcome: "returned" (Lend, I gave it
 // back), "passed" (Pass Along, it was passed to me), or "ended" (it fell
 // through, was cancelled, or someone else got it).
+/**
+ * One member's round with a book, from the book's history: when they asked
+ * (lined up with the book's own "requested" step), when it was handed over
+ * (Pass Along: passed to them) and when it came back, or when the request
+ * ended without a handover (someone else got it, cancelled, fell through).
+ */
+export function roundSteps(book, reqAt) {
+  const events = [...cachedEvents(book.id)].sort((a, b) => a.at - b.at);
+  const mine = events
+    .filter((e) => e.type === "requested" && Math.abs(e.at - reqAt) < 10 * 60 * 1000)
+    .sort((a, b) => Math.abs(a.at - reqAt) - Math.abs(b.at - reqAt))[0];
+  if (mine) reqAt = mine.at;
+  let handed = null;
+  let finished = null;
+  let ended = null;
+  for (const e of events) {
+    if (e.at <= reqAt) continue;
+    if (!handed && (e.type === "available" || e.type === "cancelled" || e.type === "requested")) {
+      ended = e.at;
+      break;
+    }
+    if (!handed && e.type === "handed_over") handed = e.at;
+    else if (handed && (e.type === "returned" || e.type === "passed_along")) {
+      finished = e.at;
+      break;
+    }
+  }
+  return { requestedAt: reqAt, handedAt: handed, finishedAt: finished, endedAt: ended, passAlong: book.tier === "pass-along" };
+}
+
 export function myRoundProgress(book, reqAt) {
   const events = [...cachedEvents(book.id)].sort((a, b) => a.at - b.at);
   // Older requests carry the device's time, not the server's: line it up with
