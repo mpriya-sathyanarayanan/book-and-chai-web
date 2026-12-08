@@ -2,7 +2,7 @@
 // Confirming a book's status (handed over, returned, passed along...) and
 // telling the waitlist when it is back.
 
-import { myOpenReportFor } from "./myrequests";
+import { myOpenReportFor, myRequestOn } from "./myrequests";
 import { doc, serverTimestamp, setDoc, writeBatch } from "firebase/firestore";
 import { appId } from "./config";
 import { currentUser, db } from "./firebase";
@@ -18,10 +18,11 @@ import { closeModal, hideInlineError, openModal, showInlineError, showToast } fr
 import { fillTemplate, isOffline, saveErrorText, withTimeout } from "./util";
 import { emailOn } from "./emailSwitches";
 
-// Report status: a logged-in member tells the owner and the organizer that
-// a book's status looks wrong (a check-in, with an optional note). Owners
-// change their own books' status on My page, so on their own book this
-// shows a link there instead.
+// Report status: the member whose request is live (waiting for the owner)
+// tells the owner and the organizer that its status looks wrong. Nobody else
+// can report on a book, so there is one clear conversation. Owners change
+// their own books' status on My page, so on their own book this shows a
+// link there instead.
 export function openConfirmStatusModal(bookId) {
   const book = appState.books.find((b) => String(b.id) === String(bookId));
   if (!book) return;
@@ -34,8 +35,10 @@ export function openConfirmStatusModal(bookId) {
   document.getElementById("confirm-modal-meta").textContent = fillTemplate(t("conf_meta"), { owner: book.owner || "", status: statusLabel(book.status) });
   hideInlineError("confirm-error");
   const own = isMyBook(book);
+  const notMine = !own && myRequestOn(book) !== "live";
   document.getElementById("confirm-own-note")?.classList.toggle("hidden", !own);
-  document.getElementById("confirm-form")?.classList.toggle("hidden", own);
+  document.getElementById("confirm-not-requester")?.classList.toggle("hidden", !notMine);
+  document.getElementById("confirm-form")?.classList.toggle("hidden", own || notMine);
   openModal("confirm-status-modal");
 }
 
@@ -47,6 +50,11 @@ export async function submitConfirmStatus(event) {
   if (!book || isMyBook(book)) return;
   if (!currentMember) {
     requireLogin("login_reason_confirm", () => openConfirmStatusModal(bookId));
+    return;
+  }
+  // Only the member whose request is waiting reports on it.
+  if (myRequestOn(book) !== "live") {
+    showInlineError("confirm-error", "confirm-error-text", t("conf_not_requester"), false);
     return;
   }
   if (!note) {

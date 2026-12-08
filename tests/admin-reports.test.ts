@@ -43,7 +43,8 @@ describe("Admin page: status message conversations", () => {
     expect(fake.store.get(`${DATA}/books/lend-1`)?.status).toBe("Available");
     const rep = fake.store.get(`${DATA}/reports/c1`)!;
     expect(rep).toMatchObject({ state: "resolved", resolvedBy: "admin", fixedStatus: "Available" });
-    expect((rep.messages as { from: string; text: string }[]).at(-1)).toMatchObject({ from: "admin", text: "Fixed the status: it's now Available." });
+    // No extra English message: members see the change in their own language (from fixedStatus).
+    expect((rep.messages as { from: string }[]).some((m) => m.from === "admin")).toBe(false);
     expect(fake.store.get(`${DATA}/confirmations/c1`)?.followUpResolved).toBe(true);
     expect(document.getElementById("followup-panel")?.classList.contains("hidden")).toBe(true);
   });

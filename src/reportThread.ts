@@ -26,10 +26,9 @@ export function reportMs(v: any): number | null {
 }
 
 /**
- * Where a status message stands. Shown as a progress bar:
- *   Reported (sent) → In progress (the owner or the organizer opened it or
- *   replied) → Fixed (resolved by anyone, or the organizer fixed the status).
- * `status` is the line under it (who is being waited on / who replied).
+ * Where a status message stands: `status` is "waiting" (the member wrote
+ * last), "replied" (the owner or the organizer wrote last) or "resolved"
+ * (closed by anyone, or the organizer fixed the status). Shown as one line.
  */
 export function reportProgress(rep: Report) {
   const messages = rep.messages || [];

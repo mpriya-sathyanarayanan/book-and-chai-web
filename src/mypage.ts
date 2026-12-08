@@ -445,7 +445,7 @@ function renderNotificationsPanel() {
   // History is needed only for my books a notification is about (emailed the
   // requester, status checks) and for books that are asked for.
   const notifIds = new Set(items.map((n) => String(n.bookId)));
-  // Opening the list counts as "seen" for status messages about my books (In progress).
+  // Opening the list counts as "seen" for status messages about my books (the member sees a reply is coming).
   markReportsSeenByOwner(items.filter((n) => n.kind === "checkin" && n.report).map((n) => n.report));
   ensureEvents(myBooks().filter((b) => b.status === "Requested" || notifIds.has(String(b.id))), renderMyPage);
   if (!items.length) return `<div class="my-empty"><p>${escapeHtml(t("my_notif_empty"))}</p></div>`;

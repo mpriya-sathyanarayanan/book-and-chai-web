@@ -22,6 +22,35 @@ function report(bookId: string, note = "") {
 describe("Report status", () => {
   beforeEach(loadSite);
 
+  // Only the member who requested a book can report on it.
+  async function logInAndRequest() {
+    await logIn(VARUN);
+    fill({
+      "req-book-id": "lend-1", "req-member-id": VARUN.id, "req-member-name": VARUN.name, "req-contact": VARUN.email,
+      "req-handoff": "Local Station Handoff (Free)", "req-station": "Shibuya"
+    });
+    await submit("submitBookRequest", "#req-form");
+    fake.writes = [];
+  }
+
+  it("only the member who requested the book can report its status", async () => {
+    await logIn(VARUN);
+    expect(document.querySelector('[data-book-action="confirm"][data-book-id="lend-1"]')).toBeNull();
+    (window as any).openConfirmStatusModal("lend-1");
+    expect(isHidden("confirm-not-requester")).toBe(false);
+    expect(isHidden("confirm-form")).toBe(true);
+    expect(text("confirm-not-requester")).toContain("Only the member who requested this book can report its status.");
+    // Even if the form is sent anyway, nothing is saved.
+    await report("lend-1", "Looks wrong");
+    expect(fake.writes).toHaveLength(0);
+    // Once Varun has requested it, the link and the form are there.
+    await logInAndRequest();
+    expect(document.querySelector('[data-book-action="confirm"][data-book-id="lend-1"]')).not.toBeNull();
+    (window as any).openConfirmStatusModal("lend-1");
+    expect(isHidden("confirm-not-requester")).toBe(true);
+    expect(isHidden("confirm-form")).toBe(false);
+  });
+
   it("asks visitors to log in first", () => {
     (window as any).openConfirmStatusModal("lend-1");
     expect(isHidden("login-modal")).toBe(false);
@@ -29,7 +58,7 @@ describe("Report status", () => {
   });
 
   it("logs a check-in with the member's note, without changing the book", async () => {
-    await logIn(VARUN);
+    await logInAndRequest();
     await report("lend-1", "I think it was lent out last week.");
 
     expect(writesTo("books")).toHaveLength(0);
@@ -49,14 +78,14 @@ describe("Report status", () => {
   });
 
   it("needs a message: an empty one saves nothing", async () => {
-    await logIn(VARUN);
+    await logInAndRequest();
     await report("lend-1");
     expect(fake.writes).toHaveLength(0);
     expect(text("confirm-error-text")).toContain("write a short message");
   });
 
   it("keeps the sender's own copy for My page → Requests, readable only by them", async () => {
-    await logIn(VARUN);
+    await logInAndRequest();
     await report("lend-1", "It says Available but Priya lent it to me.");
     const conf = writesTo("confirmations")[0];
     const id = conf.path.split("/").pop();
@@ -67,7 +96,7 @@ describe("Report status", () => {
   });
 
   it("shows the note to the owner on My page", async () => {
-    await logIn(VARUN);
+    await logInAndRequest();
     await report("lend-1", "Looks lent out");
     await (window as any).logoutMember();
     await logIn(PRIYA);
@@ -78,18 +107,19 @@ describe("Report status", () => {
   it("points the owner to My page instead, and hides the link on their own cards", async () => {
     await logIn(PRIYA);
     expect(document.querySelector('[data-book-action="confirm"][data-book-id="lend-1"]')).toBeNull();
-    // Not on books the member hasn't requested or waitlisted either.
+    // Not on books the member hasn't requested either.
     expect(document.querySelector('[data-book-action="confirm"][data-book-id="pass-1"]')).toBeNull();
     (window as any).openConfirmStatusModal("lend-1");
     expect(isHidden("confirm-own-note")).toBe(false);
     expect(isHidden("confirm-form")).toBe(true);
     (window as any).openConfirmStatusModal("pass-1");
     expect(isHidden("confirm-own-note")).toBe(true);
-    expect(isHidden("confirm-form")).toBe(false);
+    expect(isHidden("confirm-form")).toBe(true); // Priya hasn't requested it
+    expect(isHidden("confirm-not-requester")).toBe(false);
   });
 
   it("reports a failed save", async () => {
-    await logIn(VARUN);
+    await logInAndRequest();
     (window as any).openConfirmStatusModal("lend-1");
     fake.failWrite = () => Object.assign(new Error("x"), { code: "unavailable" });
     await submit("submitConfirmStatus", FORM);
@@ -97,7 +127,7 @@ describe("Report status", () => {
   });
 
   it("tells the member they're offline and saves nothing", async () => {
-    await logIn(VARUN);
+    await logInAndRequest();
     (window as any).openConfirmStatusModal("lend-1");
     fill({ "confirm-note": "Looks wrong" });
     fake.writes = [];
@@ -128,7 +158,7 @@ describe("Status messages on My page", () => {
     return writesTo("reports")[0].path.split("/").pop()!;
   }
 
-  it("starts a conversation with no Member ID in it, shown to the member as Reported", async () => {
+  it("starts a conversation with no Member ID in it, shown to the member as sent", async () => {
     const id = await varunRequestsAndReports();
     const rep = fake.store.get(REPORT(id))!;
     expect(rep).toMatchObject({ bookId: "lend-1", state: "open", messages: [{ from: "member", text: "Has the owner seen my request?" }] });
@@ -137,8 +167,8 @@ describe("Status messages on My page", () => {
     (window as any).openMyPage("requests");
     const card = document.querySelector('#my-panel [data-my-req="lend-1"] .rep-card');
     expect(card?.textContent).toContain("Has the owner seen my request?");
-    expect(card?.textContent).toContain("Waiting for the owner or the organizer to reply");
-    expect([...card!.querySelectorAll(".rep-step.is-done > span:not(.rep-dot):not(.rep-time)")].map((e) => e.textContent)).toEqual(["Reported"]);
+    expect(card?.textContent).toContain("Sent. The owner or the organizer will reply here.");
+    expect(card?.querySelector(".rep-steps")).toBeNull(); // no progress bar
   });
 
   it("owner sees it anonymously, opening it puts it In progress, and their reply reaches the member", async () => {
@@ -165,13 +195,12 @@ describe("Status messages on My page", () => {
     const card = document.querySelector('#my-panel [data-my-req="lend-1"] .rep-card');
     expect(card?.textContent).toContain("Yes, I'll email you today.");
     expect(card?.textContent).toContain("Owner replied");
-    expect(card?.querySelectorAll(".rep-step.is-done")).toHaveLength(2); // Reported, In progress
 
     // The member closes it: Fixed.
     click(card!.querySelector(`[data-report-action="resolve"]`));
     await settle();
     expect(fake.store.get(REPORT(id))).toMatchObject({ state: "resolved", resolvedBy: "member" });
-    expect(document.querySelector('#my-panel [data-my-req="lend-1"] .rep-card')?.querySelectorAll(".rep-step.is-done")).toHaveLength(3);
+    expect(document.querySelector('#my-panel [data-my-req="lend-1"] .rep-card .rep-status')?.textContent).toBe("Closed by You");
   });
 });
 
@@ -192,17 +221,27 @@ describe("Fixed by the organizer", () => {
     const { putDoc } = await import("./fakes");
     putDoc(path, {
       ...rep, state: "resolved", resolvedBy: "admin", resolvedAt: Date.now(), fixedStatus: "Available",
-      messages: [...(rep.messages as unknown[]), { from: "admin", text: "Fixed the status: it's now Available.", at: Date.now() }]
+    });
+    putDoc("artifacts/book-and-chai-japan/public/data/books/lend-1", {
+      ...fake.store.get("artifacts/book-and-chai-japan/public/data/books/lend-1"), status: "Available"
     });
     await settle();
     const panel = () => document.getElementById("my-panel")?.textContent?.replace(/\s+/g, " ") || "";
 
     (window as any).openMyPage("notifications");
-    expect(panel()).toContain("The organizer fixed the status of “The Psychology of Money”: now Available");
+    expect(panel()).toContain("The organizer changed the status of “The Psychology of Money” to Available");
+
+    // My request has clearly ended: request it again.
+    (window as any).openMyPage("requests");
+    const reqCard = document.querySelector('#my-panel [data-my-req="lend-1"]')!;
+    expect(reqCard.textContent).toContain("The organizer changed this book's status to Available.");
+    expect(reqCard.textContent).toContain("Your request has ended. The book is available again");
+    expect(reqCard.querySelector('[data-my-action="request-now"]')?.textContent).toBe("Request again");
+    expect(reqCard.querySelector(".rep-status")?.textContent).toBe("The organizer changed the status to Available.");
 
     await logIn(PRIYA);
     (window as any).openMyPage("notifications");
-    expect(panel()).toContain("The organizer fixed the status of “The Psychology of Money”: now Available");
+    expect(panel()).toContain("The organizer changed the status of “The Psychology of Money” to Available");
   });
 });
 
@@ -258,6 +297,11 @@ describe("Returning a borrowed Lend book", () => {
     putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Borrowed", lastEvent: "borrowed", lastEventAt: at + 1 });
     await settle();
 
+    // Once the book is with the borrower, Report status is gone (only "I've returned it").
+    expect(document.querySelector('[data-book-action="confirm"][data-book-id="lend-1"]')).toBeNull();
+    (window as any).openConfirmStatusModal("lend-1");
+    expect(isHidden("confirm-form")).toBe(true);
+    (window as any).closeModal("confirm-status-modal");
     (window as any).openMyPage("requests");
     await settle();
     const btn = () => document.querySelector('#my-panel [data-my-action="return-it"][data-book-id="lend-1"]');
@@ -300,7 +344,7 @@ describe("Returning a borrowed Lend book", () => {
     (window as any).openMyPage("requests");
     const details = document.querySelector('#my-panel details.my-reports') as HTMLDetailsElement;
     expect(details.open).toBe(false);
-    expect(details.querySelector("summary")?.textContent).toContain("Your status messages (1)");
+    expect(details.querySelector("summary")?.textContent).toContain("Messages about this book (1)");
     expect(details.querySelector("summary")?.textContent).toContain("Waiting for a reply");
   });
 });

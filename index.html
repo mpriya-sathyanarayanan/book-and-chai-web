@@ -635,6 +635,10 @@
         <button type="button" onclick="closeModal('confirm-status-modal'); openMyPage('books', document.getElementById('confirm-book-id').value)" data-i18n="conf_own_btn" class="mt-2 btn btn-primary btn-sm cursor-pointer">Open My page</button>
       </div>
 
+      <div id="confirm-not-requester" class="hidden mt-4 p-2.5 rounded-sm bg-[#FFF6DF] border border-[#E0A526]/50 text-xs text-ink" role="status">
+        <p data-i18n="conf_not_requester">Only the member who requested this book can report its status.</p>
+      </div>
+
       <form id="confirm-form" onsubmit="submitConfirmStatus(event)" class="mt-4 space-y-3.5">
         <input type="hidden" id="confirm-book-id" />
         <p data-i18n="conf_intro" class="text-xs text-ink leading-relaxed">Write to the owner and the organizer about this book's status. You can follow your message on My page → Requests.</p>

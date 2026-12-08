@@ -1251,7 +1251,9 @@ describe("My requests", () => {
     putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Available", lastEvent: "available", lastEventAt: Date.now() });
     await logIn(VARUN);
     tab("requests");
-    expect(card("lend-1")?.textContent).toContain("This request has ended.");
+    expect(card("lend-1")?.textContent).toContain("Your request has ended. The book is available again");
+    expect(card("lend-1")?.querySelector('[data-my-action="request-now"]')?.textContent).toBe("Request again");
+    expect(card("lend-1")?.querySelector(".progress-steps")).not.toBeNull(); // the book's line stays
     act("req-cancel");
     fake.writes = [];
     act("req-cancel-yes");
@@ -1265,7 +1267,9 @@ describe("My requests", () => {
     seedRequest({ createdAt: Date.now() - 3600000 });
     await logIn(VARUN);
     tab("requests");
-    expect(card("lend-1")?.textContent).toContain("This request has ended.");
+    // The book is Requested by someone else: join the waitlist instead.
+    expect(card("lend-1")?.textContent).toContain("Your request has ended. The book isn't available right now");
+    expect(card("lend-1")?.querySelector('[data-my-action="request-now"]')?.textContent).toBe("Join waitlist");
     expect(card("lend-1")?.textContent).toContain("Remove from this list");
   });
 

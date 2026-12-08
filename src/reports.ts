@@ -1,6 +1,6 @@
 // @ts-nocheck  -- member site code, like the other src/*.ts modules
-// Status messages on the member site: the conversation card (progress bar,
-// messages, reply box) shown to the member who sent it (My page → Requests)
+// Status messages on the member site: the conversation card (one line on
+// where it stands, the messages, reply box) shown to the member who sent it (My page → Requests)
 // and to the book's owner (Notifications), and saving replies / resolving.
 // The organizer's side is on the admin page. Data: src/reportThread.ts.
 
@@ -25,7 +25,7 @@ function statusLine(p, viewer) {
   if (p.status === "resolved") {
     const by = who(p.resolvedBy, viewer);
     return p.fixedStatus
-      ? fillTemplate(t("rep_status_fixed"), { who: by, status: statusLabel(p.fixedStatus) })
+      ? fillTemplate(t("rep_status_fixed"), { status: statusLabel(p.fixedStatus) })
       : fillTemplate(t("rep_status_resolved"), { who: by });
   }
   if (p.status === "replied") {
@@ -59,15 +59,6 @@ export function reportCardHtml(rep, viewer) {
   if (!rep?.id) return "";
   const p = reportProgress(rep);
   const id = escapeHtml(rep.id);
-  const steps = [
-    ["rep_step_reported", p.reportedAt],
-    ["rep_step_in_progress", p.inProgressAt],
-    ["rep_step_fixed", p.fixedAt]
-  ]
-    .map(([key, at]) => `<li class="rep-step${at ? " is-done" : ""}"><span class="rep-dot" aria-hidden="true"></span><span>${escapeHtml(t(key))}</span>${
-      at ? `<span class="rep-time" title="${escapeHtml(exactTime(at))}">${escapeHtml(timeAgo(at))}</span>` : ""
-    }</li>`)
-    .join("");
   const messages = (rep.messages || [])
     .map((m) => `<li class="rep-msg from-${escapeHtml(m.from)}${m.from === viewer ? " is-mine" : ""}">
         <p class="rep-meta"><b>${escapeHtml(who(m.from, viewer))}</b> · <span title="${escapeHtml(exactTime(m.at))}">${escapeHtml(timeAgo(m.at))}</span></p>
@@ -85,7 +76,6 @@ export function reportCardHtml(rep, viewer) {
       </div>`
     : "";
   return `<div class="rep-card rep-${p.status}" data-report="${id}">
-      <ol class="rep-steps">${steps}</ol>
       <p class="rep-status">${escapeHtml(statusLine(p, viewer))}</p>
       <ul class="rep-msgs">${messages}</ul>
       ${form}
