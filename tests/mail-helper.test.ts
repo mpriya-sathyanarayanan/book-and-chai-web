@@ -125,6 +125,9 @@ describe("mail helper: request alerts", () => {
     expect(sent[0]).toMatchObject({ to: PRIYA.email, replyTo: VARUN.email, subject: 'Book & Chai: New request for "The Psychology of Money"', name: "Book & Chai" });
     expect(sent[0].htmlBody).toContain("Varun just requested your book");
     expect(sent[0].htmlBody).not.toContain(VARUN.id);
+    // Reply by email, or talk in Conversations on My page.
+    expect(sent[0].htmlBody).toContain("Reply to this email to arrange the handoff with Varun");
+    expect(sent[0].htmlBody).toContain("message Varun in Conversations on your My page");
     // Database reads are made as the circle Gmail; the session read with the member's token.
     expect(calls[0]).toMatchObject({ url: expect.stringContaining("member_sessions/u-varun"), auth: `Bearer ${token("u-varun")}` });
   });
