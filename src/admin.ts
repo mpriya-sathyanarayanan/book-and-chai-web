@@ -4,6 +4,7 @@ import { emailKey } from "./emailKey";
 import { adminDbEnv, firebaseConfigFor, switchAdminDb } from "./environments";
 import { setupEmailSwitches } from "./adminEmailSwitches";
 import { EMAIL_OFF_NOTE, EMAIL_SWITCHES_DOC, defaultSwitch } from "./emailSwitchList";
+import { findDuplicate } from "./bookMatch";
 import { REPORTS, reportMs, reportProgress } from "./reportThread";
     import { initializeApp } from "firebase/app";
     import {
@@ -1095,13 +1096,19 @@ import { REPORTS, reportMs, reportProgress } from "./reportThread";
       const base = ["artifacts", APP_ID, "public", "data"];
       const run = Date.now();
       let added = 0;
+      // Titles not on the shelf yet (one listing per book), each used once.
+      const free = TEST_TITLES.filter(([title, author]) => !findDuplicate(store.shelfBooks, title, author));
+      let next = 0;
       try {
         for (const [mi, m] of members.entries()) {
           const memberId = m.memberId || m.id;
           const batch = writeBatch(db);
+          let inBatch = 0;
           for (let i = 0; i < perMember; i++) {
             const n = i * members.length + mi; // interleave members on the shelf
-            const [title, author] = TEST_TITLES[n % TEST_TITLES.length];
+            if (next >= free.length) break; // no unused titles left
+            inBatch++;
+            const [title, author] = free[next++];
             const tier = n % 3 === 0 ? "pass-along" : "lend";
             const id = `test-${run}-${String(n + 1).padStart(3, "0")}`;
             batch.set(doc(db, ...base, "books", id), {
@@ -1127,11 +1134,17 @@ import { REPORTS, reportMs, reportProgress } from "./reportThread";
             });
             batch.set(doc(db, ...base, "books", id, "events", `listed-${id}`), { type: "listed", at: serverTimestamp() });
           }
+          if (!inBatch) break;
           await batch.commit();
-          added += perMember;
+          added += inBatch;
           setTestStatus(`Added ${added} of ${perMember * members.length}…`);
         }
-        setTestStatus(`Added ${added} test books. No emails were sent.`);
+        const asked = perMember * members.length;
+        setTestStatus(
+          added < asked
+            ? `Added ${added} of ${asked} test books: every test title is on the shelf now (one listing per book). No emails were sent.`
+            : `Added ${added} test books. No emails were sent.`
+        );
         showToast(`Added ${added} test books.`);
       } catch (err) {
         console.error("Add test books error:", err);
