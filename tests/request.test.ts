@@ -322,3 +322,20 @@ describe("Rules-backed records", () => {
     });
   });
 });
+
+describe("Waitlist card on My page", () => {
+  beforeEach(loadSite);
+
+  it("only says the member is waiting: no book status, no progress bar", async () => {
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Borrowed", lastEvent: "borrowed", lastEventAt: Date.now() - 1000 });
+    fill(asVarun("lend-1"));
+    await submit("submitBookRequest", FORM);
+    (window as unknown as Record<string, (t: string) => void>).openMyPage("requests");
+    await settle();
+    const card = document.querySelector('#my-panel [data-my-req="lend-1"]');
+    expect(card?.textContent).toContain("You're on the waitlist");
+    expect(card?.textContent).not.toContain("Borrowed");
+    expect(card?.querySelector(".progress-steps")).toBeNull();
+    expect(card?.textContent).toContain("Leave waitlist");
+  });
+});

@@ -160,7 +160,9 @@ export function statusLabel(status) {
   return status === "Available" ? t("status_available_label") : status === "Requested" ? t("status_requested_label") : t("status_borrowed_label");
 }
 
-export function myBookHead(book, withWaitlist = true) {
+// withStatus: false on a waitlist card (where the book is now is someone
+// else's business; the member only needs to know they're waiting).
+export function myBookHead(book, withWaitlist = true, withStatus = true) {
   const stamp = book.tier === "pass-along"
     ? `<span class="stamp-pass">${escapeHtml(t("filter_pass"))}</span>`
     : `<span class="stamp-lend">${escapeHtml(t("filter_lend"))}</span>`;
@@ -169,7 +171,7 @@ export function myBookHead(book, withWaitlist = true) {
       <div class="min-w-0">
         ${stamp}
         <h4 class="book-title mt-1.5">${escapeHtml(book.title)}</h4>
-        <p class="text-xs text-sepia mt-0.5">${escapeHtml(t("card_by"))} ${escapeHtml(book.author)} · ${escapeHtml(statusLabel(book.status))}</p>
+        <p class="text-xs text-sepia mt-0.5">${escapeHtml(t("card_by"))} ${escapeHtml(book.author)}${withStatus ? ` · ${escapeHtml(statusLabel(book.status))}` : ""}</p>
       </div>
       ${withWaitlist ? waitlistChip(book) : ""}
     </div>`;

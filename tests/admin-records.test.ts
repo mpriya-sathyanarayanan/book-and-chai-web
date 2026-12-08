@@ -100,3 +100,23 @@ describe("Admin page: edit, delete and undo", () => {
     expect(fake.store.has(`${DATA}/member_emails/${await emailKey("priya.new@example.com")}`)).toBe(true);
   });
 });
+
+describe("Admin fix to Borrowed records the handover", () => {
+  it("sets the book's live request as the one it went to", async () => {
+    const set = (path: string, data: Record<string, unknown>) => fake.store.set(`${DATA}/${path}`, data);
+    set("books/pass-9", { id: "pass-9", title: "Ikigai", tier: "pass-along", owner: "Priya", status: "Requested", lastEvent: "requested", lastEventAt: 9, createdAt: 9 });
+    set("book_contacts/pass-9", { ownerMemberId: "BC-PRIY-001", ownerEmail: "priya@example.com", updatedAt: 9 });
+    set("requests/r9", { bookId: "pass-9", bookTitle: "Ikigai", type: "Request", requesterMemberId: "BC-VARU-002", requesterName: "Varun", createdAt: 10 });
+    set("confirmations/c9", { bookId: "pass-9", bookTitle: "Ikigai", actionType: "checkin_flag", followUpRequired: true, memberId: "BC-VARU-002", confirmedAt: 11 });
+    set("reports/c9", { bookId: "pass-9", state: "open", messages: [{ from: "member", text: "Got it?", at: 11 }] });
+    const { putDoc } = await import("./fakes");
+    putDoc(`${DATA}/books/pass-9`, fake.store.get(`${DATA}/books/pass-9`)!); // let the page see the new records
+    await settle();
+    const select = document.querySelector('[data-report-fix-status="c9"]') as HTMLSelectElement;
+    select.value = "Borrowed";
+    click(document.querySelector('[data-report-fix="c9"]'));
+    await settle();
+    expect(fake.store.get(`${DATA}/books/pass-9`)).toMatchObject({ status: "Borrowed", lastEvent: "borrowed" });
+    expect(fake.store.get(`${DATA}/book_contacts/pass-9`)).toMatchObject({ handoverRequestId: "r9" });
+  });
+});

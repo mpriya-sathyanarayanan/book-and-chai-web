@@ -224,8 +224,11 @@ export function renderMyRequestsPanel() {
       .map((x) => {
         const { r, book, state } = x;
         const id = String(r.bookId);
+        // On a waitlist (not yet available again): just "you're waiting",
+        // without the book's status or progress (another member's round).
+        const waitingOnly = state === "waiting" && book?.status !== "Available";
         const head = book
-          ? myBookHead(book, false)
+          ? myBookHead(book, false, !waitingOnly)
           : `<h4 class="book-title">${escapeHtml(r.bookTitle || "")}</h4>`;
         let actions = "";
         const again = requestAgainKind(x);
@@ -244,7 +247,7 @@ export function renderMyRequestsPanel() {
         <article class="my-card" data-my-req="${escapeHtml(id)}">
           ${head}
           ${myRequestLine(x)}
-          ${book && !again ? `<div class="mt-3">${state === "ended" ? myRoundProgress(book, reqTime(r)).html : progressStepsHtml(book)}</div>` : ""}
+          ${book && !again && !waitingOnly ? `<div class="mt-3">${state === "ended" ? myRoundProgress(book, reqTime(r)).html : progressStepsHtml(book)}</div>` : ""}
           ${actions ? `<div class="book-actions mt-3">${actions}</div>` : ""}
           ${myReportsHtml(id)}
           ${myCancelHtml(x)}
