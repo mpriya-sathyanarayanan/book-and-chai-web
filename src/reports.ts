@@ -75,7 +75,18 @@ export function reportCardHtml(rep, viewer) {
         </div>
       </div>`
     : "";
+  // The message's own progress: Sent → Replied → Closed.
+  const steps = [
+    ["rep_step_sent", p.sentAt],
+    ["rep_step_replied", p.repliedAt],
+    ["rep_step_closed", p.resolvedAt]
+  ]
+    .map(([key, at]) => `<li class="rep-step${at ? " is-done" : ""}"><span class="rep-dot" aria-hidden="true"></span><span class="rep-step-label">${escapeHtml(t(key))}</span>${
+      at ? `<span class="rep-time" title="${escapeHtml(exactTime(at))}">${escapeHtml(timeAgo(at))}</span>` : ""
+    }</li>`)
+    .join("");
   return `<div class="rep-card rep-${p.status}" data-report="${id}">
+      <ol class="rep-steps" aria-label="${escapeHtml(t("rep_steps_label"))}">${steps}</ol>
       <p class="rep-status">${escapeHtml(statusLine(p, viewer))}</p>
       <ul class="rep-msgs">${messages}</ul>
       ${form}

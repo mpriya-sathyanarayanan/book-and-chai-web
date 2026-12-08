@@ -168,7 +168,8 @@ describe("Status messages on My page", () => {
     const card = document.querySelector('#my-panel [data-my-req="lend-1"] .rep-card');
     expect(card?.textContent).toContain("Has the owner seen my request?");
     expect(card?.textContent).toContain("Sent. The owner or the organizer will reply here.");
-    expect(card?.querySelector(".rep-steps")).toBeNull(); // no progress bar
+    // The message's own progress: Sent done, Replied and Closed still to come.
+    expect([...card!.querySelectorAll(".rep-step")].map((li) => li.classList.contains("is-done"))).toEqual([true, false, false]);
   });
 
   it("owner sees it anonymously, opening it puts it In progress, and their reply reaches the member", async () => {

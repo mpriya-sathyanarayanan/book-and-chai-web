@@ -695,3 +695,14 @@ details.my-reports > summary > span:first-child { flex: 1; }
 .rep-card { border-radius: 12px; padding: .8rem .9rem; }
 .rep-card.rep-resolved { background: #fafbfc; }
 .rep-msg { font-size: .78rem; }
+
+/* A message's progress: Sent → Replied → Closed */
+.rep-steps { display: flex; list-style: none; padding: 0; margin: 0 0 .55rem; }
+.rep-step { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; font-size: .68rem; color: var(--bc-muted); position: relative; }
+.rep-step::before { content: ""; position: absolute; top: .35rem; left: -50%; width: 100%; height: 2px; background: var(--bc-line); }
+.rep-step:first-child::before { display: none; }
+.rep-step.is-done::before { background: var(--bc-gold); }
+.rep-dot { width: .75rem; height: .75rem; border-radius: 50%; border: 2px solid var(--bc-line); background: #fff; position: relative; z-index: 1; margin-bottom: .2rem; }
+.rep-step.is-done { color: var(--bc-ink); font-weight: 600; }
+.rep-step.is-done .rep-dot { background: var(--bc-gold); border-color: var(--bc-gold); }
+.rep-time { font-weight: 400; color: var(--bc-muted); font-size: .62rem; }
