@@ -44,8 +44,7 @@ describe("Email switches (admin page)", () => {
     expect(text("inv-auto-email-status")).not.toContain("Turned off in admin");
   });
 
-  it("Request: with the copy off, the member sees no admin wording and no 'check your inbox'", async () => {
-    switchesOff("request_copy");
+  it("Request: the member gets no email; the box points to Conversations on My page", async () => {
     fill({
       "req-book-id": "lend-1",
       "req-member-id": VARUN.id,
@@ -58,8 +57,9 @@ describe("Email switches (admin page)", () => {
 
     expect(writesTo("requests")).toHaveLength(1);
     expect(text("req-sent-badge")).toBe("Request Logged");
-    expect(text("req-sent-hint")).toContain("follow it on My page");
-    expect(text("req-sent-status")).toContain("Request submitted");
+    expect(text("req-sent-hint")).toContain("Conversations on My page");
+    expect(text("req-sent-status")).toContain("Request sent for");
+    expect(fake.emails).toHaveLength(0);
     expect(text("req-sent-box")).not.toContain("Turned off in admin");
     expect(text("req-sent-box")).not.toContain("check your inbox");
   });

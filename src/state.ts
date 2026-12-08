@@ -14,5 +14,6 @@ export const appState = {
   // True once the saved login has been checked on page load.
   memberChecked: false,
   // The request whose "Cancel this request?" question is showing on My page.
-  confirmCancelId: ""
+  confirmCancelId: "",
+  openChatId: "" // My page → Messages: the chat that is open ("" = the list)
 };

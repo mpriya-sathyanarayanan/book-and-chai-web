@@ -732,6 +732,81 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ---------- chats (My page → Conversations) ----------
+    // One chat per request: chats/{requestId}, between the member who made
+    // the request (they asked for the book or joined its waitlist) and the
+    // book's owner; either may write first. It holds the requester's name,
+    // never their Member ID (the owner reads it). Only those two read it,
+    // not the organizer. Messages are only ever added, each by its sender.
+    match /artifacts/book-and-chai-japan/public/data/chats/{chatId} {
+      // The member who made this request (from the request itself).
+      function isRequester() {
+        return exists(requestPath(chatId))
+          && get(requestPath(chatId)).data.requesterMemberId == sessionMember();
+      }
+      // The owner: the book's owner now, or the one who stamped the chat
+      // (ownerMemberId), so a Pass Along book's chats stay with its owner
+      // after the book moves to its reader.
+      function isChatOwner() {
+        return resource.data.get('ownerMemberId', '') == sessionMember()
+          || bookOwnerId(resource.data.bookId) == sessionMember();
+      }
+      function chatRole() {
+        return isRequester() ? 'member' : isChatOwner() ? 'owner' : '';
+      }
+      function validChatMsg(m, role) {
+        return m is map && m.keys().hasOnly(['from', 'text', 'at', 'kind'])
+          && m.from == role && m.text is string && m.text.size() > 0 && m.text.size() <= 1000
+          && m.at is int
+          && (!('kind' in m) || m.kind in ['status', 'returned']);
+      }
+      function seenKey(role) {
+        return role == 'member' ? 'memberSeenAt' : 'ownerSeenAt';
+      }
+      function chatUpdateOk(role) {
+        let before = resource.data.messages;
+        let after = request.resource.data.messages;
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        return (changed.hasOnly([seenKey(role)]) && request.resource.data[seenKey(role)] == request.time)
+          // The owner stamps the chat as theirs once (see isChatOwner).
+          || (role == 'owner' && changed.hasOnly(['ownerMemberId'])
+              && !('ownerMemberId' in resource.data)
+              && request.resource.data.ownerMemberId == sessionMember())
+          || (after.size() == before.size() + 1 && after.size() <= 300
+              && after[0:before.size()] == before
+              && validChatMsg(after[before.size()], role)
+              && request.resource.data.lastAt == request.time
+              && request.resource.data.lastFrom == role
+              && changed.hasOnly(['messages', 'lastAt', 'lastFrom', seenKey(role)])
+              && (!(seenKey(role) in changed) || request.resource.data[seenKey(role)] == request.time));
+      }
+      function newChatOk(role) {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['bookId', 'bookTitle', 'memberName', 'ownerMemberId',
+                                 'messages', 'createdAt', 'lastAt', 'lastFrom', seenKey(role)])
+          && d.createdAt == request.time && d.lastAt == request.time && d[seenKey(role)] == request.time
+          && d.lastFrom == role
+          && d.messages is list && d.messages.size() == 1 && validChatMsg(d.messages[0], role)
+          && str(d.bookTitle, 300) && str(d.memberName, 100);
+      }
+
+      allow create: if hasSession()
+        && exists(requestPath(chatId))
+        && request.resource.data.bookId is string
+        && get(requestPath(chatId)).data.bookId == request.resource.data.bookId
+        && ((isRequester()
+             && !('ownerMemberId' in request.resource.data)
+             && bookOwnerId(request.resource.data.bookId) != sessionMember()
+             && newChatOk('member'))
+            || (bookOwnerId(request.resource.data.bookId) == sessionMember()
+                && request.resource.data.ownerMemberId == sessionMember()
+                && newChatOk('owner')));
+      allow read: if hasSession() && (isRequester() || isChatOwner());
+      allow update: if hasSession() && chatRole() != '' && chatUpdateOk(chatRole());
+      // Removing a member or a book (admin page) may clear their chats.
+      allow delete: if isAdmin();
+    }
+
     // ---------- deletion audit log ----------
     // Organizer-only, except that a member deleting their own book from My
     // page writes its entry ({bookId}_owner) in the same batch.

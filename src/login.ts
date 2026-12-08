@@ -10,9 +10,9 @@ import { currentMember, setCurrentMember, verifyExistingMember } from "./member"
 import { openMyPage } from "./mypage";
 import { newNotificationCount } from "./notifications";
 import { openRequestModal } from "./requests";
-import { activeTierFilter, bookById, setTierFilter } from "./shelf";
+import { activeScope, bookById, setShelfScope } from "./shelf";
 import { appState } from "./state";
-import { openConfirmStatusModal } from "./status";
+import { openChatAbout, unreadChatCount } from "./chat";
 import { ALL_MODAL_IDS, closeModal, hideInlineError, openModal, showInlineError, showToast } from "./ui";
 import { fillTemplate, isOffline, withTimeout } from "./util";
 
@@ -47,8 +47,8 @@ export function showLockPopover(btn, reasonKey = "", continueWith = null) {
   const action = btn.dataset.bookAction;
   const bookId = btn.dataset.bookId;
   const book = bookById(bookId);
-  reasonKey ||= action === "confirm" ? "login_reason_confirm" : book?.status === "Available" ? "login_reason_request" : "login_reason_waitlist";
-  continueWith ||= () => (action === "confirm" ? openConfirmStatusModal(bookId) : openRequestModal(bookId));
+  reasonKey ||= action === "chat" ? "login_reason_message" : book?.status === "Available" ? "login_reason_request" : "login_reason_waitlist";
+  continueWith ||= () => (action === "chat" ? openChatAbout(bookId) : openRequestModal(bookId));
   const pop = document.createElement("div");
   pop.id = "lock-pop";
   pop.className = "lock-pop";
@@ -204,10 +204,10 @@ export function onMemberNavClick() {
 
 export function renderMemberNav() {
   const label = currentMember ? t("nav_my_page") : t("nav_login");
-  const count = currentMember ? newNotificationCount() : 0;
+  const count = currentMember ? newNotificationCount() + unreadChatCount() : 0;
   document.body.classList.toggle("is-member", Boolean(currentMember));
   // "My books" is for logged-in members only: back to All after Log out.
-  if (!currentMember && activeTierFilter === "mine") setTierFilter("all");
+  if (!currentMember && activeScope !== "all") setShelfScope("all");
   renderLoginTicker();
   renderShelfAddBtn();
   for (const id of ["member-nav-label"]) {

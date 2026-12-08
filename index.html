@@ -193,26 +193,29 @@
         </button>
       </div>
 
-      <!-- Filter Controls -->
+      <!-- Filter Controls: row 1 (members) My books / Favourites; row 2 (everyone) search, kind and status -->
       <div class="filter-bar">
-        <div class="tier-row flex flex-wrap items-center gap-2">
-          <button data-tier="all" onclick="setTierFilter('all')" data-i18n="filter_all" class="tier-btn is-active cursor-pointer">All</button>
-          <button data-tier="pass-along" onclick="setTierFilter('pass-along')" data-i18n="filter_pass" class="tier-btn cursor-pointer">Pass Along</button>
-          <button data-tier="lend" onclick="setTierFilter('lend')" class="tier-btn cursor-pointer"><span data-i18n="filter_lend" class="tier-long">Lend · 30d</span><span data-i18n="filter_lend_short" class="tier-short">Lend</span></button>
-          <button data-tier="mine" onclick="setTierFilter('mine')" data-i18n="filter_mine" class="member-only tier-btn cursor-pointer">My books</button>
+        <div class="scope-row member-only" role="group" aria-label="Which books">
+          <button type="button" data-scope="mine" onclick="setShelfScope('mine')" class="scope-btn cursor-pointer" aria-pressed="false"><span data-i18n="filter_mine">My books</span></button>
+          <button type="button" data-scope="starred" onclick="setShelfScope('starred')" class="scope-btn cursor-pointer" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" class="scope-star" aria-hidden="true"><path d="M12 2.8l2.85 5.78 6.38.93-4.62 4.5 1.09 6.35L12 17.36l-5.7 3 1.09-6.35-4.62-4.5 6.38-.93z"/></svg><span data-i18n="filter_starred">Favourites</span></button>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="filter-row">
           <div class="search-wrap">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
             <input type="text" id="search-input" oninput="onShelfFilterChange()" data-i18n-placeholder="search_placeholder" placeholder="Search title, author, city..." aria-label="Search the shelf" />
           </div>
-          <select id="status-filter" onchange="onShelfFilterChange()" class="editorial-select cursor-pointer" aria-label="Filter by status">
-            <option value="all" data-i18n="status_all">All Status</option>
-            <option value="Available" data-i18n="status_available">Available</option>
-            <option value="Requested" data-i18n="status_requested">Requested</option>
-            <option value="Borrowed" data-i18n="status_borrowed">Borrowed</option>
-          </select>
+          <div class="tier-row">
+            <button type="button" data-tier="all" onclick="setTierFilter('all')" data-i18n="filter_all" class="tier-btn is-active cursor-pointer" aria-pressed="true">All</button>
+            <button type="button" data-tier="pass-along" onclick="setTierFilter('pass-along')" data-i18n="filter_pass" class="tier-btn cursor-pointer" aria-pressed="false">Pass along</button>
+            <button type="button" data-tier="lend" onclick="setTierFilter('lend')" class="tier-btn cursor-pointer" aria-pressed="false"><span data-i18n="filter_lend" class="tier-long">Lend · 30d</span><span data-i18n="filter_lend_short" class="tier-short">Lend</span></button>
+            <select id="status-filter" onchange="onShelfFilterChange()" class="editorial-select cursor-pointer" aria-label="Filter by book status">
+              <option value="all" data-i18n="status_all">Book status</option>
+              <option value="Available" data-i18n="status_available">Available</option>
+              <option value="Requested" data-i18n="status_requested">Requested</option>
+              <option value="Borrowed" data-i18n="status_borrowed">Borrowed</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -384,10 +387,10 @@
       </div>
 
       <div id="req-sent-box" class="hidden mt-5 p-4 bg-white border border-forest/30 rounded-sm">
-        <p id="req-sent-badge" data-i18n="req_sent_badge" class="text-[10px] uppercase tracking-wider text-forest font-semibold">Request Logged · Check Your Inbox</p>
+        <p id="req-sent-badge" data-i18n="req_sent_badge_plain" class="text-[10px] uppercase tracking-wider text-forest font-semibold">Request Logged</p>
         <p id="req-sent-status" class="text-xs text-ink mt-1.5 leading-relaxed"></p>
-        <p id="req-sent-hint" data-i18n="req_sent_hint" class="text-[11px] text-sepia mt-1.5 leading-relaxed">
-          We’ve sent a copy of your request details to your email—please check your inbox (and spam folder just in case). The owner will email you to arrange the handover of the book.
+        <p id="req-sent-hint" data-i18n="req_sent_hint_no_copy" class="text-[11px] text-sepia mt-1.5 leading-relaxed">
+          The owner will message you in Conversations on My page to arrange the handover. You can message them there too.
         </p>
         <div class="mt-3 pt-2.5 border-t border-hairline flex items-center justify-end">
           <button type="button" onclick="closeModal('request-modal')" data-i18n="req_btn_done" class="link-quiet text-xs text-sepia hover:text-ink cursor-pointer">
@@ -625,43 +628,6 @@
   <!-- ========================================== -->
   <!-- MODAL 4: CONFIRM STATUS / HANDOFF          -->
   <!-- ========================================== -->
-  <div id="confirm-status-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/45 p-4 overflow-y-auto">
-    <div class="bg-cream rounded-sm max-w-md w-full p-6 sm:p-7 border border-hairline shadow-xl relative my-8">
-      <button onclick="closeModal('confirm-status-modal')" class="absolute top-4 right-4 text-sepia hover:text-ink text-sm cursor-pointer" aria-label="Close">✕</button>
-
-      <p data-i18n="conf_eyebrow" class="text-[11px] uppercase tracking-widest text-terracotta">Report status</p>
-      <h3 id="confirm-modal-title" class="font-editorial text-2xl text-ink mt-1"></h3>
-      <p id="confirm-modal-meta" class="text-xs text-sepia mt-1"></p>
-
-      <!-- Own book: status changes happen on My page -->
-      <div id="confirm-own-note" class="hidden mt-4 p-2.5 rounded-sm bg-[#FFF6DF] border border-[#E0A526]/50 text-xs text-ink" role="status">
-        <p data-i18n="conf_own_note">This is your book. Update its status on My page (My books).</p>
-        <button type="button" onclick="closeModal('confirm-status-modal'); openMyPage('books', document.getElementById('confirm-book-id').value)" data-i18n="conf_own_btn" class="mt-2 btn btn-primary btn-sm cursor-pointer">Open My page</button>
-      </div>
-
-      <div id="confirm-not-requester" class="hidden mt-4 p-2.5 rounded-sm bg-[#FFF6DF] border border-[#E0A526]/50 text-xs text-ink" role="status">
-        <p data-i18n="conf_not_requester">Only the member who requested this book can report its status.</p>
-      </div>
-
-      <form id="confirm-form" onsubmit="submitConfirmStatus(event)" class="mt-4 space-y-3.5">
-        <input type="hidden" id="confirm-book-id" />
-        <p data-i18n="conf_intro" class="text-xs text-ink leading-relaxed">Write to the owner and the organizer about this book's status. You can follow your message on My page → Requests.</p>
-        <div>
-          <label for="confirm-note" data-i18n="conf_note_label" class="block text-xs font-medium text-ink mb-1">Your message</label>
-          <textarea id="confirm-note" rows="4" maxlength="500" required data-i18n-placeholder="conf_note_ph" placeholder="For example: it says Available, but I think Aiko lent it out last week." class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink"></textarea>
-        </div>
-
-        <div id="confirm-error" class="hidden text-[11px] text-terracotta leading-relaxed" role="alert">
-          <span id="confirm-error-text"></span>
-        </div>
-
-        <button type="submit" data-i18n="conf_btn_submit" class="w-full py-2.5 rounded-sm bg-ink text-cream text-xs font-medium hover:bg-ink/90 transition-colors cursor-pointer">
-          Send report
-        </button>
-        <p data-i18n="conf_footer" class="text-[11px] text-sepia leading-relaxed">To change the status of your own book, use My page.</p>
-      </form>
-    </div>
-  </div>
 
   <!-- ========================================== -->
   <!-- MEMBER LOGIN                               -->
@@ -715,7 +681,7 @@
         <button type="button" role="tab" data-my-tab="notifications" class="cursor-pointer"><span data-i18n="my_tab_notifications">Notifications</span> <span id="my-notif-count" class="member-badge hidden">0</span></button>
         <button type="button" role="tab" data-my-tab="books" class="cursor-pointer"><span data-i18n="my_tab_books">My books</span> <span id="my-books-count" class="my-tab-count hidden">0</span></button>
         <button type="button" role="tab" data-my-tab="requests" class="cursor-pointer"><span data-i18n="my_tab_requests">Requests</span> <span id="my-req-count" class="my-tab-count hidden">0</span></button>
-        <button type="button" role="tab" data-my-tab="favorites" class="cursor-pointer"><svg viewBox="0 0 24 24" fill="currentColor" class="w-3.5 h-3.5 text-[#E0A526]" aria-hidden="true"><path d="M12 2.8l2.85 5.78 6.38.93-4.62 4.5 1.09 6.35L12 17.36l-5.7 3 1.09-6.35-4.62-4.5 6.38-.93z"/></svg><span data-i18n="my_tab_favorites">Favourites</span> <span id="my-fav-count" class="my-tab-count hidden">0</span></button>
+        <button type="button" role="tab" data-my-tab="messages" class="cursor-pointer"><span data-i18n="my_tab_messages">Conversations</span> <span id="my-msg-count" class="member-badge hidden">0</span></button>
       </div>
       <div id="my-panel" class="mt-4" role="tabpanel" tabindex="-1"></div>
     </div>

@@ -10,9 +10,9 @@ import { showToast } from "./ui";
 import { escapeHtml, saveErrorText, withTimeout } from "./util";
 
 // ---------- Favourites ----------
-// Logged-in members star books on the shelf; My page lists them under
-// Favourites. Stored per member and book in favorites/{memberId}_{bookId}.
-function isFavorite(bookId) {
+// Logged-in members star books on the shelf; the shelf's Starred filter
+// shows them. Stored per member and book in favorites/{memberId}_{bookId}.
+export function isFavorite(bookId) {
   return Boolean(currentMember && memberData.favorites.has(String(bookId)));
 }
 

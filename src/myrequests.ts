@@ -1,18 +1,15 @@
 // @ts-nocheck  -- migrated from the single-file site; remove this line and add types gradually
 // My page: the books I have requested, and cancelling a request.
 
-import { arrayUnion, doc, serverTimestamp, updateDoc, writeBatch } from "firebase/firestore";
+import { doc, serverTimestamp, writeBatch } from "firebase/firestore";
 import { appId } from "./config";
 import { db } from "./firebase";
 import { addBookEvent, cachedEvents, ensureEvents, eventCache, myRoundProgress, progressStepsHtml } from "./history";
 import { t } from "./i18n";
-import { callMailHelper } from "./mail";
 import { currentMember, memberData } from "./member";
-import { loginExpired, myActionBtn, myBookHead, myBorrowing, myPageSlice, renderMyPage, statusLabel } from "./mypage";
+import { loginExpired, myActionBtn, myBookHead, myBorrowing, myPageSlice, renderMyPage } from "./mypage";
 import { reqTime } from "./notifications";
-import { reportFoldHtml } from "./reports";
-import { reportMs } from "./reportThread";
-import { applyStatusChange } from "./status";
+import { canMessageOwner, isUnread, myChatFor, myChatIdFor, returnSaid, sendChatMessage } from "./chat";
 import { bookById, otherAvailableCopy, renderBooks } from "./shelf";
 import { appState } from "./state";
 import { showToast } from "./ui";
@@ -108,15 +105,6 @@ export async function claimHandedToMe() {
   }
 }
 
-// Do I have a status message about this book that's still open? Then
-// Report status waits until it's closed (one open message per book).
-export function myOpenReportFor(bookId) {
-  for (const rep of memberData.reportThreads.values()) {
-    if (String(rep.bookId) === String(bookId) && rep.state !== "resolved") return rep;
-  }
-  return null;
-}
-
 // My own live request for this book, as the shelf card shows it: "live"
 // (waiting for the owner: ✓ Requested), "with_me" (handed over to me:
 // ✓ With you), or "" (none: the card shows Request / Waitlist as usual).
@@ -157,13 +145,8 @@ function myRequestLine(x) {
     : round?.outcome === "passed" ? fillTemplate(t("my_req_state_passed_to_you"), { when: timeAgo(round.at) })
     : again ? t(`my_req_state_ended_${again}`)
     : state === "waiting" && book?.status === "Available" ? t("my_req_state_waiting_available") : t(`my_req_state_${state}`);
-  // The organizer fixed the book's status after I asked: say so first.
-  const fixed = again ? organizerFixAfter(r) : "";
-  const fixedLine = fixed
-    ? `<p class="my-req-fixed text-xs text-ink mt-1">${escapeHtml(fillTemplate(t("my_req_fixed_by_admin"), { status: statusLabel(fixed) }))}</p>`
-    : "";
   return `<p class="text-[11px] text-sepia mt-2">${asked} · ${when}</p>
-    ${fixedLine}<p class="my-req-state is-${state} text-xs text-ink mt-1">${escapeHtml(fillTemplate(stateText, { owner }))}</p>`;
+    <p class="my-req-state is-${state} text-xs text-ink mt-1">${escapeHtml(fillTemplate(stateText, { owner }))}</p>`;
 }
 
 // My request fell through (the owner or the organizer put the book back, or
@@ -175,21 +158,6 @@ function requestAgainKind(x) {
   if (myRoundProgress(book, reqTime(r)).outcome !== "ended") return "";
   if (onWaitlistFor(book)) return "";
   return book.status === "Available" ? "available" : "taken";
-}
-
-// The status the organizer set on this book after my request, if they did.
-function organizerFixAfter(r) {
-  let fixed = "";
-  let fixedAt = 0;
-  for (const rep of memberData.reportThreads.values()) {
-    if (String(rep.bookId) !== String(r.bookId) || !rep.fixedStatus) continue;
-    const at = reportMs(rep.resolvedAt) ?? 0;
-    if (at >= reqTime(r) && at >= fixedAt) {
-      fixed = rep.fixedStatus;
-      fixedAt = at;
-    }
-  }
-  return fixed;
 }
 
 function myCancelHtml(x) {
@@ -241,7 +209,7 @@ export function renderMyRequestsPanel() {
         // A Lend book with me: tell the owner I've returned it (only they can
         // mark it returned); while that message is open, show that it's sent.
         if (state === "with_me" && book?.tier !== "pass-along") {
-          actions = myOpenReportFor(id)
+          actions = returnSaid(book)
             ? `<button type="button" disabled class="book-btn-secondary is-waiting">${escapeHtml(t("my_btn_return_reported"))}</button>`
             : myActionBtn("return-it", id, "my_btn_return_it", true);
         }
@@ -252,7 +220,7 @@ export function renderMyRequestsPanel() {
           ${other ? `<p class="text-xs text-forest mt-1.5 leading-relaxed">${escapeHtml(t("req_other_copy"))}</p>` : ""}
           ${book && !again && !waitingOnly ? `<div class="mt-3">${state === "ended" ? myRoundProgress(book, reqTime(r)).html : progressStepsHtml(book)}</div>` : ""}
           ${actions ? `<div class="book-actions mt-3">${actions}</div>` : ""}
-          ${myReportsHtml(id)}
+          ${book && canMessageOwner(book) ? `<div class="mt-2">${chatLinkHtml(id)}</div>` : ""}
           ${myCancelHtml(x)}
         </article>`;
       })
@@ -260,43 +228,21 @@ export function renderMyRequestsPanel() {
   );
 }
 
-// My status messages about this book, newest first, each as a short
-// conversation. See src/reports.ts.
-function myReportsHtml(bookId) {
-  const mine = memberData.myReports
-    .filter((m) => String(m.bookId) === String(bookId))
-    .map((m) => memberData.reportThreads.get(String(m.id)))
-    .filter(Boolean)
-    .sort((a, b) => (b.messages?.[0]?.at || 0) - (a.messages?.[0]?.at || 0));
-  if (!mine.length) return "";
-  return reportFoldHtml(mine, "member", `req-${bookId}`);
-}
-// "I've returned it": a status message to the owner (they mark it returned);
-// added to my open message about the book if there is one.
+// "I've returned it": a message in my chat with the owner (they mark it
+// returned on My page).
 export async function tellOwnerReturned(bookId) {
   const book = bookById(bookId);
   if (!book || !currentMember) return;
-  if (isOffline()) {
-    showToast(t("my_err_title"), t("err_offline"));
-    return;
-  }
-  const text = t("ret_msg");
-  const open = myOpenReportFor(bookId);
-  try {
-    if (open) {
-      await withTimeout(updateDoc(doc(db, "artifacts", appId, "public", "data", "reports", String(open.id)), {
-        messages: arrayUnion({ from: "member", text, at: Date.now() }),
-        updatedAt: serverTimestamp()
-      }));
-    } else {
-      const mine = myBorrowing().find((r) => String(r.bookId) === String(bookId) && r.type !== "Waitlist");
-      const result = await applyStatusChange({ book, action: "flag-checkin", member: currentMember, note: text, requestId: mine?.id || "", adminFollowUp: false });
-      if (!result.ok) throw result.err || new Error(result.error);
-    }
+  if (await sendChatMessage(myChatIdFor(bookId), t("ret_msg"), "returned")) {
     showToast(t("my_status_updated"), fillTemplate(t("ret_sent"), { owner: book.owner || t("rep_owner") }));
-  } catch (err) {
-    showToast(t("my_err_title"), saveErrorText(err));
   }
+}
+
+// "Message owner" (or "Messages (new)") under a book I asked for.
+function chatLinkHtml(bookId) {
+  const chat = myChatFor(bookId);
+  const label = chat ? (isUnread(chat) ? t("chat_open_new") : t("chat_open")) : t("chat_message_owner");
+  return `<button type="button" data-my-action="chat" data-book-id="${escapeHtml(bookId)}" class="book-btn-link cursor-pointer">${escapeHtml(label)} →</button>`;
 }
 
 // Cancel my live request (book back to Available, the owner is told), leave
@@ -366,12 +312,4 @@ export async function cancelMyRequest(bookId) {
   renderMyPage();
   const title = book?.title || r.bookTitle || "";
   showToast(t(`my_req_${kind}_done_title`), fillTemplate(t(`my_req_${kind}_done_msg`), { title, owner: book?.owner || r.owner || "" }));
-  if (state === "live" && book) emailOwnerCancelled(book);
-}
-
-// Tell the owner by email that the request was cancelled, and the waitlist
-// that the book is available again (best effort; both are also on My page).
-// The circle's mail helper sends them: only it can see their addresses.
-async function emailOwnerCancelled(book) {
-  await callMailHelper("cancelled", { bookId: String(book.id) });
 }

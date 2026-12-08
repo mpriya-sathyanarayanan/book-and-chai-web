@@ -2,11 +2,12 @@
 // The shelf: filters, paging and the book cards.
 
 import { coverCache, coverKeyFor, loadCovers, wireCoverImages } from "./covers";
-import { favButton } from "./favorites";
+import { favButton, isFavorite } from "./favorites";
 import { t } from "./i18n";
 import { currentMember, memberData } from "./member";
 import { highlightSharedBook, sharedBookId, sharedBookShown, sharedHighlightUntil } from "./share";
-import { myOpenReportFor, myRequestOn, onWaitlistFor } from "./myrequests";
+import { myRequestOn, onWaitlistFor } from "./myrequests";
+import { canMessageOwner } from "./chat";
 import { appState } from "./state";
 import { findCopies } from "./bookMatch";
 import { activityHtml, escapeHtml, fillTemplate } from "./util";
@@ -40,16 +41,43 @@ export function bookById(id) {
   return appState.books.find((b) => String(b.id) === String(id));
 }
 
+// All / Pass Along / Lend chips (everyone). Pass Along or Lend shows only
+// that kind (tap again for both); All shows the whole shelf again, also
+// leaving My books / Favourites.
 export function setTierFilter(tier) {
-  activeTierFilter = tier;
+  activeTierFilter = tier !== "all" && activeTierFilter === tier ? "all" : tier;
+  if (tier === "all" && activeScope !== "all") {
+    activeScope = "all";
+    markScopeButtons();
+  }
   shelfPage = 1;
   document.querySelectorAll(".tier-btn").forEach((btn) => {
-    btn.classList.toggle("is-active", btn.dataset.tier === tier);
+    const on = btn.dataset.tier === activeTierFilter;
+    btn.classList.toggle("is-active", on);
+    btn.setAttribute("aria-pressed", String(on));
   });
   renderBooks();
 }
 
+// My books / Favourites (members, row above): tap to show only those, tap
+// again for every book. Works together with the kind chips, search and status.
+export let activeScope = "all";
+function markScopeButtons() {
+  document.querySelectorAll(".scope-btn").forEach((btn) => {
+    const on = btn.dataset.scope === activeScope;
+    btn.classList.toggle("is-active", on);
+    btn.setAttribute("aria-pressed", String(on));
+  });
+}
+export function setShelfScope(scope) {
+  activeScope = scope !== "all" && activeScope === scope ? "all" : scope;
+  shelfPage = 1;
+  markScopeButtons();
+  renderBooks();
+}
+
 export function resetFilters() {
+  setShelfScope("all");
   setTierFilter("all");
   const searchEl = document.getElementById("search-input");
   const statusEl = document.getElementById("status-filter");
@@ -141,9 +169,9 @@ export function renderBooks() {
   const statusFilter = document.getElementById("status-filter")?.value || "all";
 
   const filtered = appState.books.filter((book) => {
-    const matchesTier =
-      activeTierFilter === "all" ||
-      (activeTierFilter === "mine" ? isMyBook(book) : book.tier === activeTierFilter);
+    const matchesScope =
+      activeScope === "all" || (activeScope === "mine" ? isMyBook(book) : activeScope === "starred" ? isFavorite(book.id) : true);
+    const matchesTier = activeTierFilter === "all" || book.tier === activeTierFilter;
     const matchesStatus = statusFilter === "all" || book.status === statusFilter;
     const matchesSearch =
       !searchQuery ||
@@ -151,14 +179,29 @@ export function renderBooks() {
       (book.author || "").toLowerCase().includes(searchQuery) ||
       (book.owner || "").toLowerCase().includes(searchQuery) ||
       (book.city || "").toLowerCase().includes(searchQuery);
-    return matchesTier && matchesStatus && matchesSearch;
+    return matchesScope && matchesTier && matchesStatus && matchesSearch;
   });
 
   const emptyTitle = emptyEl.querySelector("[data-i18n='empty_title']");
-  if (emptyTitle) emptyTitle.textContent = t(activeTierFilter === "mine" && !searchQuery && statusFilter === "all" ? "my_books_empty" : "empty_title");
+  // Why nothing shows: the shelf is empty, I have none (my books /
+  // favourites), or there are some but the filters leave none.
+  const mineCount = activeScope === "mine" ? appState.books.filter((b) => isMyBook(b)).length
+    : activeScope === "starred" ? appState.books.filter((b) => isFavorite(b.id)).length
+    : appState.books.length;
+  const emptyKey =
+    activeScope === "mine" ? (mineCount ? "my_books_no_match" : "my_books_empty")
+    : activeScope === "starred" ? (mineCount ? "starred_no_match" : "starred_empty")
+    : mineCount ? "empty_no_match" : "empty_title";
+  if (emptyTitle) emptyTitle.textContent = t(emptyKey);
   if (filtered.length === 0) {
     listEl.innerHTML = "";
     emptyEl.classList.remove("hidden");
+    // No books: no page numbers either (they belonged to the previous view).
+    const pager = document.getElementById("shelf-more");
+    if (pager) {
+      pager.classList.add("hidden");
+      pager.innerHTML = "";
+    }
     return;
   }
 
@@ -249,10 +292,8 @@ export function renderBooks() {
             <button data-book-action="share" data-book-id="${safeId}" class="book-btn-share cursor-pointer" title="${escapeHtml(t("share_card_btn"))}" aria-label="${escapeHtml(t("share_card_btn"))}: ${escapeHtml(book.title)}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg>
             </button>
-            ${!isMine && myRequestOn(book) === "live"
-              ? myOpenReportFor(book.id)
-                ? `<button type="button" disabled data-book-id="${safeId}" class="book-btn-link is-done" data-tip="${escapeHtml(t("action_report_open_tip"))}" title="${escapeHtml(t("action_report_open_tip"))}">${escapeHtml(t("action_report_open"))}</button>`
-                : `<button data-book-action="confirm" data-book-id="${safeId}" class="book-btn-link cursor-pointer">${escapeHtml(t("action_confirm"))}</button>`
+            ${canMessageOwner(book)
+              ? `<button data-book-action="chat" data-book-id="${safeId}" class="book-btn-link cursor-pointer">${escapeHtml(t("chat_message_owner"))}</button>`
               : ""}
           </div>
         </article>

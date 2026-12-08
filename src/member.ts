@@ -11,6 +11,7 @@ import { renderMemberNav } from "./login";
 import { latestRequestFor, myBooks, renderMyPage } from "./mypage";
 import { claimHandedToMe } from "./myrequests";
 import { bookById, renderBooks } from "./shelf";
+import { appState } from "./state";
 import { closeModal } from "./ui";
 import { toMillis, withTimeout } from "./util";
 
@@ -86,14 +87,21 @@ const SESSION_DAYS = 30;
 const SESSION_MAX_MS = SESSION_DAYS * 24 * 60 * 60 * 1000;
 export let currentMember = null; // { id, email, name }
 let memberUnsubs = [];
-export const memberData = { holderSince: new Map(), bookIds: new Set(), ownerRequests: [], myRequests: [], myReports: [], reportThreads: new Map(), ownerReports: new Map(), requesterEmails: new Map(), checkins: [], favorites: new Map(), loaded: false };
+export const memberData = { holderSince: new Map(), bookIds: new Set(), ownerRequests: [], myRequests: [], chats: new Map(), requesterEmails: new Map(), favorites: new Map(), loaded: false };
 // Live lists of requests for each of my books (owner_requests: names and
 // handoff only), one per book, as the rules allow.
 let ownerRequestUnsubs = new Map(); // bookId -> unsubscribe
 const ownerRequestsByBook = new Map(); // bookId -> rows
-const checkinsByBook = new Map(); // bookId -> status reports (checkin_notes)
-const ownerReportsByBook = new Map(); // bookId -> status message conversations (reports)
-let reportThreadUnsubs = new Map(); // report id -> listener, for the messages I sent
+// Chats (My page → Messages): the ones I started about others' books, and
+// the ones about each of my books. Only the two members in a chat can read it.
+let myChatRows = [];
+const myChatDocs = new Map(); // request id -> chat (my own requests' chats)
+let myChatUnsubs = new Map(); // request id -> listener
+let stampedChatRows = []; // chats I own (stamped ownerMemberId): they stay after a Pass Along moves on
+const ownerChatsByBook = new Map(); // bookId -> chats about my book
+function refreshChats() {
+  memberData.chats = new Map([...stampedChatRows, ...[...ownerChatsByBook.values()].flat(), ...myChatRows].map((c) => [String(c.id), c]));
+}
 export const NOTIF_SEEN_KEY = "bc_notif_seen_v1";
 
 // Back from an earlier visit: use the saved login if it's still valid.
@@ -119,6 +127,7 @@ export function setCurrentMember(member) {
   const changed = (currentMember?.id || "") !== (member?.id || "");
   currentMember = member;
   if (changed) {
+    appState.openChatId = ""; // another member's chat never stays open
     stopMemberListeners();
     if (member) startMemberListeners();
   }
@@ -154,6 +163,7 @@ function startMemberListeners() {
   }, "books");
   listen(query(dataCol("requests"), where("requesterMemberId", "==", me)), (rows) => {
     memberData.myRequests = rows;
+    syncMyChatListeners();
     claimHandedToMe();
     // The shelf shows "On waitlist" for books I'm waiting for; their history
     // tells whether that round has ended.
@@ -161,14 +171,45 @@ function startMemberListeners() {
     ensureEvents(waiting, renderBooks);
     renderBooks();
   }, "my requests");
-  listen(query(dataCol("my_reports"), where("memberId", "==", me)), (rows) => {
-    memberData.myReports = rows;
-    syncReportThreads(rows);
-  }, "my status messages");
+  listen(query(dataCol("chats"), where("ownerMemberId", "==", me)), (rows) => {
+    stampedChatRows = rows;
+    refreshChats();
+  }, "chats about my books");
   listen(query(dataCol("favorites"), where("memberId", "==", me)), (rows) => {
     memberData.favorites = new Map(rows.map((r) => [String(r.bookId), toMillis(r.createdAt) || Date.now()]));
     renderBooks();
   }, "favourites");
+}
+
+// The chat about each of my requests (chats/{requestId}), if there is one.
+// A chat holds no Member ID, so it's found by the request it belongs to.
+function syncMyChatListeners() {
+  const ids = new Set(memberData.myRequests.map((r) => String(r.id)));
+  for (const [id, unsub] of myChatUnsubs) {
+    if (ids.has(id)) continue;
+    unsub();
+    myChatUnsubs.delete(id);
+    myChatDocs.delete(id);
+  }
+  for (const id of ids) {
+    if (myChatUnsubs.has(id)) continue;
+    myChatUnsubs.set(
+      id,
+      onSnapshot(
+        doc(db, "artifacts", appId, "public", "data", "chats", id),
+        (snap) => {
+          if (snap.exists()) myChatDocs.set(id, { id, ...snap.data() });
+          else myChatDocs.delete(id);
+          myChatRows = [...myChatDocs.values()];
+          refreshChats();
+          renderMemberNav();
+          renderMyPage();
+          renderBooks(); // "I've returned it" waits once said
+        },
+        (err) => console.error("My chat error:", err?.code, err?.message, err)
+      )
+    );
+  }
 }
 
 // Requests for my books: one live list per book I own or hold. Check-ins
@@ -179,8 +220,8 @@ function syncOwnerRequestListeners() {
     unsub();
     ownerRequestUnsubs.delete(bookId);
     ownerRequestsByBook.delete(bookId);
-    checkinsByBook.delete(bookId);
-    ownerReportsByBook.delete(bookId);
+    ownerChatsByBook.delete(bookId);
+    refreshChats();
   }
   for (const bookId of memberData.bookIds) {
     if (ownerRequestUnsubs.has(bookId)) continue;
@@ -214,37 +255,30 @@ function syncOwnerRequestListeners() {
       },
       (err) => console.error("My page requests error:", err?.code, err?.message, err)
     );
-    // Status reports on this book, with the reporter's note (no name or ID).
-    const unsubCheckins = onSnapshot(
-      query(dataCol("checkin_notes"), where("bookId", "==", bookId)),
+    // Members' chats about this book (they requested it).
+    const unsubChats = onSnapshot(
+      query(dataCol("chats"), where("bookId", "==", bookId)),
       (snap) => {
         const rows = [];
         snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
-        checkinsByBook.set(bookId, rows);
-        memberData.checkins = [...checkinsByBook.values()].flat();
+        ownerChatsByBook.set(bookId, rows);
+        refreshChats();
+        // Stamp new chats about my book as mine, so they stay with me even
+        // after this (Pass Along) book moves to its reader.
+        for (const c of rows) {
+          if (c.ownerMemberId || !currentMember || memberData.myRequests.some((r) => String(r.id) === String(c.id))) continue;
+          setDoc(doc(db, "artifacts", appId, "public", "data", "chats", c.id), { ownerMemberId: currentMember.id }, { merge: true })
+            .catch((err) => console.error("Chat owner stamp error:", err?.code, err?.message, err));
+        }
         renderMemberNav();
         renderMyPage();
       },
-      (err) => console.error("My page status reports error:", err?.code, err?.message, err)
-    );
-    // The conversations about this book's status messages (no Member IDs).
-    const unsubReports = onSnapshot(
-      query(dataCol("reports"), where("bookId", "==", bookId)),
-      (snap) => {
-        const rows = [];
-        snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
-        ownerReportsByBook.set(bookId, rows);
-        memberData.ownerReports = new Map([...ownerReportsByBook.values()].flat().map((r) => [r.id, r]));
-        renderMemberNav();
-        renderMyPage();
-      },
-      (err) => console.error("My page status conversations error:", err?.code, err?.message, err)
+      (err) => console.error("My page chats error:", err?.code, err?.message, err)
     );
     ownerRequestUnsubs.set(bookId, () => {
       unsubEvents();
       unsubRequests();
-      unsubCheckins();
-      unsubReports();
+      unsubChats();
     });
   }
   memberData.ownerRequests = [...ownerRequestsByBook.values()].flat();
@@ -271,33 +305,6 @@ function loadRequesterEmails() {
   }
 }
 
-// The conversation for each status message I sent (one live record each).
-function syncReportThreads(rows) {
-  const ids = new Set(rows.map((r) => String(r.id)));
-  for (const [id, unsub] of reportThreadUnsubs) {
-    if (ids.has(id)) continue;
-    unsub();
-    reportThreadUnsubs.delete(id);
-    memberData.reportThreads.delete(id);
-  }
-  for (const id of ids) {
-    if (reportThreadUnsubs.has(id)) continue;
-    reportThreadUnsubs.set(
-      id,
-      onSnapshot(
-        doc(db, "artifacts", appId, "public", "data", "reports", id),
-        (snap) => {
-          if (snap.exists()) memberData.reportThreads.set(id, { id, ...snap.data() });
-          else memberData.reportThreads.delete(id);
-          renderMemberNav();
-          renderMyPage();
-          renderBooks(); // Report status waits while this message is open
-        },
-        (err) => console.error("Status message conversation error:", err?.code, err?.message, err)
-      )
-    );
-  }
-}
 
 // My books, from my private owner records. A Pass Along book I handed over
 // (handoverRequestId) is no longer mine, even before its reader's page claims
@@ -327,14 +334,13 @@ function stopMemberListeners() {
   ownerRequestUnsubs.forEach((fn) => fn());
   ownerRequestUnsubs = new Map();
   ownerRequestsByBook.clear();
-  checkinsByBook.clear();
-  ownerReportsByBook.clear();
-  reportThreadUnsubs.forEach((fn) => fn());
-  reportThreadUnsubs = new Map();
-  memberData.checkins = [];
-  memberData.myReports = [];
-  memberData.reportThreads = new Map();
-  memberData.ownerReports = new Map();
+  ownerChatsByBook.clear();
+  myChatRows = [];
+  myChatDocs.clear();
+  myChatUnsubs.forEach((fn) => fn());
+  myChatUnsubs = new Map();
+  stampedChatRows = [];
+  memberData.chats = new Map();
   memberData.bookIds = new Set();
   memberData.holderSince = new Map();
   contactRows = [];
