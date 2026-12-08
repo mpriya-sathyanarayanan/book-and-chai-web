@@ -283,13 +283,17 @@ function threadHtml(id) {
   const book = bookById(bookId);
   const who = role === "member" ? book?.owner || t("member_fallback") : memberName || t("member_fallback");
   const messages = chat?.messages || [];
-  const jump = role === "owner" ? ["open-my-book", "my_open_in_books"] : ["my-req", "chat_open_request"];
+  // Owner: "Open in My books" only while the book is still there (a Pass
+  // Along book handed to its reader has left My books).
+  const jump = role === "owner"
+    ? memberData.bookIds.has(String(bookId)) ? ["open-my-book", "my_open_in_books"] : null
+    : ["my-req", "chat_open_request"];
   return `<div class="chat-view">
     <button type="button" data-chat-back class="chat-back cursor-pointer">← ${escapeHtml(t("chat_all"))}</button>
     <div class="chat-thread" data-chat-id="${escapeHtml(id)}">
       <div class="chat-head">
         <h4 class="book-title">${escapeHtml(book?.title || chat?.bookTitle || "")}</h4>
-        <p class="text-xs text-sepia mt-0.5">${escapeHtml(fillTemplate(t(role === "member" ? "chat_with_owner" : "chat_with_member"), { name: who }))} ${book ? ` · <button type="button" data-my-action="${jump[0]}" data-book-id="${escapeHtml(bookId)}" class="book-btn-link cursor-pointer">${escapeHtml(t(jump[1]))} →</button>` : ""}</p>
+        <p class="text-xs text-sepia mt-0.5">${escapeHtml(fillTemplate(t(role === "member" ? "chat_with_owner" : "chat_with_member"), { name: who }))} ${book && jump ? ` · <button type="button" data-my-action="${jump[0]}" data-book-id="${escapeHtml(bookId)}" class="book-btn-link cursor-pointer">${escapeHtml(t(jump[1]))} →</button>` : ""}</p>
       </div>
       <div class="chat-messages" id="chat-messages">
         ${timelineHtml(chat || { id, bookId, memberName }, messages, role)}

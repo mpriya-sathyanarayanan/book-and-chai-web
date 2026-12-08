@@ -81,4 +81,21 @@ describe("My books filter on the bookshelf", () => {
     (window as any).setTierFilter("lend");
     expect(empty()).not.toContain("No books on the shelf yet");
   });
+
+  it("a Pass Along book passed to a reader shows dimmed, with a note and no Waitlist, share or Message owner", async () => {
+    const { putDoc } = await import("./fakes");
+    putDoc(pathOf("books", "pass-1"), { ...fake.store.get(pathOf("books", "pass-1")), status: "Borrowed", lastEvent: "borrowed", lastEventAt: Date.now() });
+    await logIn(PRIYA);
+    (window as any).resetFilters(); // the shelf's filters carry over between tests
+    const card = document.querySelector('[data-book-card="pass-1"]')!;
+    expect(card.classList.contains("is-passed")).toBe(true);
+    expect(card.textContent).toContain("Passed along to a reader");
+    expect(card.querySelector('[data-book-action="request"]')).toBeNull();
+    expect(card.querySelector('[data-book-action="share"]')).toBeNull();
+    expect(card.querySelector('[data-book-action="chat"]')).toBeNull();
+    // A Lend book that's lent out still offers the waitlist.
+    putDoc(pathOf("books", "pass-1"), { ...fake.store.get(pathOf("books", "pass-1")), status: "Available", lastEvent: "available" });
+    await settle();
+    expect(document.querySelector('[data-book-card="pass-1"]')?.classList.contains("is-passed")).toBe(false);
+  });
 });

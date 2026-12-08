@@ -244,5 +244,10 @@ describe("Chats stay, and open from Requests in Conversations", () => {
     const row = chatRow();
     expect(row).not.toBeNull();
     expect(row?.querySelector(".chat-state")?.textContent).toBe("Passed along");
+    // The book has left Varun's My books: no "Open in My books" in the chat.
+    click(row);
+    await settle();
+    expect(document.querySelector(".chat-thread")).not.toBeNull();
+    expect(document.querySelector('.chat-thread [data-my-action="open-my-book"]')).toBeNull();
   });
 });
