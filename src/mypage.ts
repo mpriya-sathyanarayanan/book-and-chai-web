@@ -236,6 +236,11 @@ async function deleteMyBook(book) {
     ownerEmail: currentMember.email,
     ownerMemberId: currentMember.id,
     lastStatus: book.status || "",
+    // For Undo on the admin page.
+    city: book.city || "",
+    genre: book.genre || "",
+    note: book.note || "",
+    createdAt: Number(book.createdAt) || 0,
     deletedVia: "My page",
     deletedBy: currentMember.id,
     // deletedAt (this device's clock) sorts the organizer's list; the time

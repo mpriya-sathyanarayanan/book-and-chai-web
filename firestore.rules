@@ -206,11 +206,9 @@ service cloud.firestore {
       // The organizer's "Add test books" tool (admin page): only clearly
       // marked test books ("test-" ID, "[TEST] " title, isTest), so the
       // "Remove all test books" button can find every one of them.
-      allow create: if isAdmin()
-        && bookId.matches('^test-.*')
-        && request.resource.data.isTest == true
-        && request.resource.data.title.matches('^\\[TEST\\] .*')
-        && request.resource.data.status == 'Available';
+      // The organizer: test books (admin page), and putting a deleted book
+      // back (Undo in Deleted Books).
+      allow create: if isAdmin();
 
       // Verified members may only change the status (along real moves), the
       // activity stamp and, on a Pass Along handover, the holder's display
@@ -384,6 +382,8 @@ service cloud.firestore {
 
     // ---------- members (private, admin-only reads) ----------
     match /artifacts/book-and-chai-japan/public/data/members/{memberId} {
+      // The organizer: Undo in Deleted Members.
+      allow create: if isAdmin();
       allow create: if isSignedIn()
         && request.resource.data.memberId == memberId
         && request.resource.data.keys().hasOnly([
@@ -740,7 +740,9 @@ service cloud.firestore {
       allow create: if hasSession()
         && request.resource.data.keys().hasOnly([
              'bookId', 'title', 'author', 'tier', 'owner', 'ownerEmail', 'ownerMemberId',
-             'lastStatus', 'deletedVia', 'deletedBy', 'deletedAt', 'deletedAtServer'])
+             'lastStatus', 'deletedVia', 'deletedBy', 'deletedAt', 'deletedAtServer',
+             // for Undo on the admin page
+             'city', 'genre', 'note', 'createdAt'])
         && request.resource.data.bookId is string
         && delId == request.resource.data.bookId + '_owner'
         && bookOwnerId(request.resource.data.bookId) == sessionMember()
