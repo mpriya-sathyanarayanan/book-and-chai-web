@@ -11,7 +11,7 @@ import { t } from "./i18n";
 import { requireLogin } from "./login";
 import { callMailHelper, sendCircleEmail } from "./mail";
 import { currentMember, ownsBook } from "./member";
-import { loginExpired, renderMyPage, statusLabel } from "./mypage";
+import { loginExpired, myBorrowing, renderMyPage, statusLabel } from "./mypage";
 import { isMyBook, renderBooks } from "./shelf";
 import { appState } from "./state";
 import { closeModal, hideInlineError, openModal, showInlineError, showToast } from "./ui";
@@ -73,7 +73,8 @@ export async function submitConfirmStatus(event) {
   hideInlineError("confirm-error");
   const btn = event.target.querySelector("button[type='submit']");
   if (btn) btn.disabled = true;
-  const result = await applyStatusChange({ book, action: "flag-checkin", member: currentMember, note });
+  const mine = myBorrowing().find((r) => String(r.bookId) === String(book.id) && r.type !== "Waitlist");
+  const result = await applyStatusChange({ book, action: "flag-checkin", member: currentMember, note, requestId: mine?.id || "" });
   if (btn) btn.disabled = false;
   if (!result.ok) {
     if (result.err?.code === "permission-denied" && (await loginExpired())) {
@@ -101,7 +102,11 @@ async function notifyWaitlist(book) {
 // onWaitlistEmailed(n): called later, when the mail helper has emailed the
 // waitlist of a book that just became Available. The change itself is
 // reported as done without waiting for that (the helper can take seconds).
-export async function applyStatusChange({ book, action, member, recipientEmail = "", note = "", onWaitlistEmailed = null, handoverRequestId = "" }) {
+// requestId (status messages): the member's own request the message is
+// about (still waiting, or handed over to them); the rules check it.
+// adminFollowUp: false for "I've returned it" (a note to the owner, not a
+// question for the organizer).
+export async function applyStatusChange({ book, action, member, recipientEmail = "", note = "", onWaitlistEmailed = null, handoverRequestId = "", requestId = "", adminFollowUp = true }) {
   const isCheckInFlag = action === "flag-checkin";
   const isLendBook = book.tier !== "pass-along";
   // The member's email was already checked against their ID. Only the
@@ -152,7 +157,7 @@ export async function applyStatusChange({ book, action, member, recipientEmail =
     bookTitle: book.title,
     tier: book.tier || "lend",
     actionType: isCheckInFlag ? "checkin_flag" : action,
-    followUpRequired: isCheckInFlag,
+    followUpRequired: isCheckInFlag && adminFollowUp,
     followUpNote: isCheckInFlag ? note || "Admin needs to follow up" : "",
     newStatus: updated.status,
     verifiedByEmail: member.email,
@@ -179,7 +184,14 @@ export async function applyStatusChange({ book, action, member, recipientEmail =
         bookTitle: book.title,
         memberId: member.id,
         note,
-        at: serverTimestamp()
+        at: serverTimestamp(),
+        requestId: String(requestId)
+      });
+      // One open message per book: my mark points at this one until it's closed.
+      batch.set(doc(db, "artifacts", appId, "public", "data", "report_marks", `${book.id}_${member.id}`), {
+        bookId: String(book.id),
+        memberId: member.id,
+        reportId: confId
       });
       // The conversation (member, owner, organizer), with no Member ID in it.
       batch.set(doc(db, "artifacts", appId, "public", "data", "reports", confId), {
@@ -199,11 +211,14 @@ export async function applyStatusChange({ book, action, member, recipientEmail =
     try {
       const bookRef = doc(db, "artifacts", appId, "public", "data", "books", String(book.id));
       const activity = { lastEvent: action === "mark-borrowed" ? "borrowed" : "available", lastEventAt: serverTimestamp() };
+      // Back on the shelf: a new waitlist round starts now (see waitlist_marks).
+      if (updated.status === "Available") activity.availableAt = serverTimestamp();
       const batch = writeBatch(db);
       batch.update(bookRef, { ...updated, ...activity });
-      // Pass Along handed over: record which request it went to. The reader's
+      // Handed over: record which request it went to. A Pass Along reader's
       // page then claims it (it moves to their My books; see claimHandedToMe).
-      if (action === "mark-borrowed" && !isLendBook && isOwner && handoverRequestId) {
+      // Lend books record it too: it tells the rules who has the book.
+      if (action === "mark-borrowed" && isOwner && handoverRequestId) {
         batch.update(doc(db, "artifacts", appId, "public", "data", "book_contacts", String(book.id)), {
           handoverRequestId: String(handoverRequestId),
           updatedAt: nowTs

@@ -8,6 +8,8 @@
 //                  on its waitlist.
 //   - "cancelled": a member cancelled their live request, so the book is
 //                  Available again; emails the owner and the waitlist.
+//   - "available_admin": the organizer fixed a book's status to Available on
+//                  the admin page; emails its waitlist.
 // It checks the caller's member login, and reads the database itself to see
 // that the thing really just happened, so it can't be used to email anyone
 // else or to send the same email twice.
@@ -69,6 +71,11 @@ function handle(body) {
   var project = tokenPayload(body.idToken).aud;
   if (!Object.prototype.hasOwnProperty.call(CONFIG.PROJECTS, project)) return { ok: false, error: "not_logged_in" };
   useProject(project);
+  // The organizer (admin page): only "available again" after a status fix.
+  if (body.action === "available_admin") {
+    if (!isAdminToken(body.idToken)) return { ok: false, error: "not_admin" };
+    return sendAvailableAgainAdmin(String(body.bookId || ""));
+  }
   var member = callerMember(body.idToken);
   if (!member) return { ok: false, error: "not_logged_in" };
   if (body.action === "request") return sendRequestAlert(member, String(body.requestId || ""));
@@ -95,6 +102,30 @@ function callerMember(idToken) {
   var verifiedMs = s.verifiedAt ? Date.parse(s.verifiedAt) : 0;
   if (!s.memberId || !verifiedMs || Date.now() - verifiedMs > CONFIG.SESSION_DAYS * 86400000) return null;
   return { id: String(s.memberId), email: String(s.email || "") };
+}
+
+// The organizer's sign-in: only the organizer may list status confirmations
+// (the rules allow nobody else), so a successful list with their own token
+// proves it.
+function isAdminToken(idToken) {
+  if (!idToken || typeof idToken !== "string" || tokenPayload(idToken).aud !== PROJECT_ID) return false;
+  var res = UrlFetchApp.fetch(FS + "/" + DATA + "/confirmations?pageSize=1", {
+    headers: { Authorization: "Bearer " + idToken },
+    muteHttpExceptions: true
+  });
+  return res.getResponseCode() === 200;
+}
+
+// Who should hear about a book's requests: its holder, or, for a Pass Along
+// book handed over whose reader hasn't picked it up yet, that reader.
+function bookHolder(bookId, book, contacts) {
+  if (contacts && contacts.handoverRequestId && book && book.tier === "pass-along" && book.status === "Borrowed") {
+    var r = getDoc("requests/" + String(contacts.handoverRequestId));
+    if (r && r.bookId === bookId && isEmail(r.requesterContact)) {
+      return { memberId: String(r.requesterMemberId || ""), email: String(r.requesterContact) };
+    }
+  }
+  return contacts ? { memberId: String(contacts.ownerMemberId || ""), email: String(contacts.ownerEmail || "") } : null;
 }
 
 function tokenPayload(idToken) {
@@ -128,8 +159,9 @@ function sendRequestAlert(member, requestId) {
   var bookId = String(r.bookId || "");
   var contacts = getDoc("book_contacts/" + bookId);
   var book = getDoc("books/" + bookId);
-  if (!contacts || !book || !isEmail(contacts.ownerEmail)) return { ok: false, error: "no_owner" };
-  if (contacts.ownerMemberId === member.id) return { ok: true, sent: 0 };
+  var holder = bookHolder(bookId, book, contacts);
+  if (!holder || !book || !isEmail(holder.email)) return { ok: false, error: "no_owner" };
+  if (holder.memberId === member.id) return { ok: true, sent: 0 };
   // Once per request, and at most one waitlist alert per member, book and day.
   if (!claim("request_" + requestId)) return { ok: true, sent: 0, duplicate: true };
   if (r.type === "Waitlist" && !claim("waitlist_" + bookId + "_" + member.id + "_" + dayKey())) {
@@ -140,7 +172,7 @@ function sendRequestAlert(member, requestId) {
   var isRequest = r.type !== "Waitlist";
   var rows = [["Book", title], ["Requested by", name], ["Handoff", r.handoff], ["Station / City", r.station]];
   var mail = {
-    to: String(contacts.ownerEmail),
+    to: holder.email,
     subject: isRequest ? 'Book & Chai: New request for "' + title + '"' : "Book & Chai: Waitlist: " + name + ' is waiting for "' + title + '"',
     name: "Book & Chai",
     htmlBody: emailHtml(
@@ -156,6 +188,16 @@ function sendRequestAlert(member, requestId) {
   if (isRequest && isEmail(r.requesterContact)) mail.replyTo = String(r.requesterContact);
   sendMail(mail);
   return { ok: true, sent: 1 };
+}
+
+function sendAvailableAgainAdmin(bookId) {
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(bookId)) return { ok: false, error: "bad_request" };
+  var book = getDoc("books/" + bookId);
+  if (!book || book.status !== "Available" || book.lastEvent !== "available" || !isFresh(book.lastEventAt)) {
+    return { ok: false, error: "not_available_again" };
+  }
+  if (!claim("available_" + bookId + "_" + Date.parse(book.lastEventAt))) return { ok: true, sent: 0, duplicate: true };
+  return { ok: true, sent: emailWaitlist(bookId, book, []) };
 }
 
 function sendAvailableAgain(member, bookId) {

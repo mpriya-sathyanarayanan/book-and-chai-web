@@ -283,7 +283,8 @@ export async function tellOwnerReturned(bookId) {
         updatedAt: serverTimestamp()
       }));
     } else {
-      const result = await applyStatusChange({ book, action: "flag-checkin", member: currentMember, note: text });
+      const mine = myBorrowing().find((r) => String(r.bookId) === String(bookId) && r.type !== "Waitlist");
+      const result = await applyStatusChange({ book, action: "flag-checkin", member: currentMember, note: text, requestId: mine?.id || "", adminFollowUp: false });
       if (!result.ok) throw result.err || new Error(result.error);
     }
     showToast(t("my_status_updated"), fillTemplate(t("ret_sent"), { owner: book.owner || t("rep_owner") }));
@@ -319,7 +320,8 @@ export async function cancelMyRequest(bookId) {
       batch.update(doc(db, "artifacts", appId, "public", "data", "books", String(book.id)), {
         status: "Available",
         lastEvent: "available",
-        lastEventAt: serverTimestamp()
+        lastEventAt: serverTimestamp(),
+        availableAt: serverTimestamp() // a new waitlist round starts
       });
       batch.set(doc(db, "artifacts", appId, "public", "data", "request_cancels", String(book.id)), {
         bookId: String(book.id),

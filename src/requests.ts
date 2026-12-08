@@ -167,6 +167,14 @@ export async function submitBookRequest(event) {
       // with the waitlist request (same ID, the rules check it).
       addBookEvent(batch, book.id, "waitlisted", reqId);
       eventCache.delete(String(book.id));
+      // One waitlist entry per round: my mark for this book points at it (the
+      // rules refuse another until the book is Available again or I leave).
+      batch.set(doc(db, "artifacts", appId, "public", "data", "waitlist_marks", `${book.id}_${requesterMemberId}`), {
+        bookId: String(book.id),
+        memberId: requesterMemberId,
+        requestId: reqId,
+        at: serverTimestamp()
+      });
     }
     batch.set(doc(db, "artifacts", appId, "public", "data", "requests", reqId), {
       ...fields,

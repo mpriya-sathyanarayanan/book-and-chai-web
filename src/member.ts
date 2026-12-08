@@ -86,7 +86,7 @@ const SESSION_DAYS = 30;
 const SESSION_MAX_MS = SESSION_DAYS * 24 * 60 * 60 * 1000;
 export let currentMember = null; // { id, email, name }
 let memberUnsubs = [];
-export const memberData = { bookIds: new Set(), ownerRequests: [], myRequests: [], myReports: [], reportThreads: new Map(), ownerReports: new Map(), requesterEmails: new Map(), checkins: [], favorites: new Map(), loaded: false };
+export const memberData = { holderSince: new Map(), bookIds: new Set(), ownerRequests: [], myRequests: [], myReports: [], reportThreads: new Map(), ownerReports: new Map(), requesterEmails: new Map(), checkins: [], favorites: new Map(), loaded: false };
 // Live lists of requests for each of my books (owner_requests: names and
 // handoff only), one per book, as the rules allow.
 let ownerRequestUnsubs = new Map(); // bookId -> unsubscribe
@@ -149,11 +149,8 @@ function startMemberListeners() {
     );
   };
   listen(query(dataCol("book_contacts"), where("ownerMemberId", "==", me)), (rows) => {
-    // A Pass Along book I handed over (handoverRequestId) is no longer mine,
-    // even before its reader's page claims it.
-    memberData.bookIds = new Set(rows.filter((r) => !r.handoverRequestId).map((r) => String(r.id)));
-    syncOwnerRequestListeners();
-    renderBooks();
+    contactRows = rows;
+    refreshOwnedBooks();
   }, "books");
   listen(query(dataCol("requests"), where("requesterMemberId", "==", me)), (rows) => {
     memberData.myRequests = rows;
@@ -302,6 +299,24 @@ function syncReportThreads(rows) {
   }
 }
 
+// My books, from my private owner records. A Pass Along book I handed over
+// (handoverRequestId) is no longer mine, even before its reader's page claims
+// it; a Lend book I handed over still is (the record only says who has it).
+// holderSince: when each record was last written (for a Pass Along book,
+// when I became its holder; older owner notifications aren't mine).
+let contactRows = [];
+export function refreshOwnedBooks() {
+  const owned = contactRows.filter((r) => !(r.handoverRequestId && bookById(r.id)?.tier === "pass-along"));
+  const ids = new Set(owned.map((r) => String(r.id)));
+  memberData.holderSince = new Map(owned.map((r) => [String(r.id), Number(r.updatedAt) || 0]));
+  const changed = ids.size !== memberData.bookIds.size || [...ids].some((id) => !memberData.bookIds.has(id));
+  memberData.bookIds = ids;
+  if (changed) {
+    syncOwnerRequestListeners();
+    renderBooks();
+  }
+}
+
 export function requesterEmail(req) {
   return (req && memberData.requesterEmails.get(req.id)) || "";
 }
@@ -321,6 +336,8 @@ function stopMemberListeners() {
   memberData.reportThreads = new Map();
   memberData.ownerReports = new Map();
   memberData.bookIds = new Set();
+  memberData.holderSince = new Map();
+  contactRows = [];
   memberData.ownerRequests = [];
   memberData.myRequests = [];
   memberData.requesterEmails = new Map();

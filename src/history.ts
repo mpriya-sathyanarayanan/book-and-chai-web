@@ -104,6 +104,12 @@ export function progressStepsHtml(book) {
 // through, was cancelled, or someone else got it).
 export function myRoundProgress(book, reqAt) {
   const events = [...cachedEvents(book.id)].sort((a, b) => a.at - b.at);
+  // Older requests carry the device's time, not the server's: line it up with
+  // the book's own "requested" step (saved in the same batch) when close.
+  const mine = events
+    .filter((e) => e.type === "requested" && Math.abs(e.at - reqAt) < 10 * 60 * 1000)
+    .sort((a, b) => Math.abs(a.at - reqAt) - Math.abs(b.at - reqAt))[0];
+  if (mine) reqAt = mine.at;
   const passAlong = book.tier === "pass-along";
   const starts = events.filter((e) => e.at <= reqAt && ["listed", "returned", "passed_along"].includes(e.type));
   const listedAt = starts.length ? starts[starts.length - 1].at : book.createdAt ? toMillis(book.createdAt) : null;
