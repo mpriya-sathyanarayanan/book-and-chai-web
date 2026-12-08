@@ -523,6 +523,17 @@ import { REPORTS, reportMs, reportProgress } from "./reportThread";
         ...(status === "Available" ? { availableAt: serverTimestamp() } : {})
       });
       batch.set(doc(db, ...base, "events", `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`), { type, at: serverTimestamp() });
+      // Requested → Borrowed: record which request it went to (the book's live
+      // request), like a member's handover. The requester then sees "With
+      // you" (and "I've returned it"); a Pass Along book moves to them.
+      if (from === "Requested" && status === "Borrowed") {
+        const live = store.requests
+          .filter((r) => String(r.bookId) === String(bookId) && r.type !== "Waitlist" && !r.cancelledAt)
+          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0];
+        if (live && store.bookContacts.some((c) => String(c.id) === String(bookId))) {
+          batch.update(doc(db, "artifacts", APP_ID, "public", "data", "book_contacts", String(bookId)), { handoverRequestId: live.id, updatedAt: Date.now() });
+        }
+      }
       await batch.commit();
       if (status === "Available") await emailWaitlistAsAdmin(bookId);
     }

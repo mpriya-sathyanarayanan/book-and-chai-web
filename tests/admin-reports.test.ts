@@ -52,6 +52,7 @@ describe("Admin page: status message conversations", () => {
     // No extra English message: members see the change in their own language (from fixedStatus).
     expect((rep.messages as { from: string }[]).some((m) => m.from === "admin")).toBe(false);
     expect(fake.store.get(`${DATA}/confirmations/c1`)?.followUpResolved).toBe(true);
+    expect(fake.store.get(`${DATA}/book_contacts/lend-1`)?.handoverRequestId).toBeUndefined(); // only on → Borrowed
     expect(document.getElementById("followup-panel")?.classList.contains("hidden")).toBe(true);
   });
 });
