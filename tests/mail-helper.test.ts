@@ -53,6 +53,9 @@ const UrlFetchApp = {
     const base = isTest ? FS_TEST : FS;
     const db = isTest ? testStore : store;
     const rest = url.slice(base.length + 1);
+    // The organizer's own token may list status confirmations (admin only).
+    const payload = auth.startsWith("Bearer x.") ? JSON.parse(Buffer.from(auth.split(".")[1], "base64url").toString()) : {};
+    if (!admin && payload.admin && /confirmations\?pageSize=1$/.test(rest)) return response(200, { documents: [] });
     if (!admin) {
       // A member's own token may only read their own session (like the rules).
       const m = rest.match(/member_sessions\/([^/?]+)$/);
@@ -258,5 +261,32 @@ describe("test site (book-and-chai-test)", () => {
   it("still refuses any other project", () => {
     expect(run({ action: "request", idToken: token("u-varun", "someone-elses-project"), requestId: "r1" })).toMatchObject({ ok: false, error: "not_logged_in" });
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("organizer and Pass Along handovers", () => {
+  const adminToken = `x.${Buffer.from(JSON.stringify({ aud: "book-and-chai", user_id: "admin", admin: true })).toString("base64url")}.sig`;
+
+  it("emails the waitlist when the organizer fixes a book to Available", () => {
+    put("books/lend-1", { id: "lend-1", title: "The Psychology of Money", owner: "Priya", status: "Available", lastEvent: "available", lastEventAt: ts() });
+    put("requests/w1", { bookId: "lend-1", type: "Waitlist", requesterMemberId: AIKO.id, requesterContact: AIKO.email, requestedAt: ts(60000) });
+    expect(run({ action: "available_admin", idToken: adminToken, bookId: "lend-1" })).toMatchObject({ ok: true, sent: 1 });
+    expect(sent.map((m) => m.to)).toContain(AIKO.email);
+  });
+
+  it("refuses the organizer's action from a member's sign-in", () => {
+    put("books/lend-1", { id: "lend-1", title: "x", status: "Available", lastEvent: "available", lastEventAt: ts() });
+    expect(run({ action: "available_admin", idToken: token("u-varun"), bookId: "lend-1" })).toMatchObject({ ok: false, error: "not_admin" });
+    expect(sent).toHaveLength(0);
+  });
+
+  it("alerts the reader, not the old holder, about a Pass Along book not yet picked up", () => {
+    put("books/pass-1", { id: "pass-1", title: "Ikigai", owner: "Priya", tier: "pass-along", status: "Borrowed", lastEvent: "borrowed", lastEventAt: ts() });
+    put("book_contacts/pass-1", { ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email, handoverRequestId: "h1" });
+    put("requests/h1", { bookId: "pass-1", type: "Request", requesterMemberId: VARUN.id, requesterName: "Varun", requesterContact: VARUN.email, requestedAt: ts(600000) });
+    put("requests/w2", { bookId: "pass-1", bookTitle: "Ikigai", type: "Waitlist", requesterMemberId: AIKO.id, requesterName: "Aiko", requesterContact: AIKO.email, requestedAt: ts(), createdAt: Date.now() });
+    login("u-aiko", AIKO);
+    expect(run({ action: "request", idToken: token("u-aiko"), requestId: "w2" })).toMatchObject({ ok: true, sent: 1 });
+    expect(sent[0].to).toBe(VARUN.email);
   });
 });

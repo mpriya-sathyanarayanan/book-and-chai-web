@@ -1315,3 +1315,24 @@ describe("Notifications list", () => {
     expect(list?.querySelector("li")?.textContent).toContain("Reader 12"); // newest first
   });
 });
+
+describe("Pass Along: a new holder's notifications", () => {
+  beforeEach(loadSite);
+
+  it("shows only what happened since they became the holder", async () => {
+    // Priya holds Ikigai since t=1000; an older waitlist entry (t=500) was for Varun.
+    putDoc(pathOf("book_contacts", "pass-1"), { ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email, updatedAt: 1000 });
+    putRequest("old", {
+      bookId: "pass-1", bookTitle: "Ikigai", requesterMemberId: "BC-AIKO-003", requesterName: "Aiko",
+      requesterContact: "aiko@example.com", type: "Waitlist", createdAt: 500
+    });
+    putRequest("new", {
+      bookId: "pass-1", bookTitle: "Ikigai", requesterMemberId: "BC-KENJ-004", requesterName: "Kenji",
+      requesterContact: "kenji@example.com", type: "Waitlist", createdAt: 2000
+    });
+    await logIn(PRIYA);
+    tab("notifications");
+    expect(panel()).toContain("Kenji");
+    expect(panel()).not.toContain("Aiko");
+  });
+});

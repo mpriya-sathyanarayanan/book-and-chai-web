@@ -36,11 +36,17 @@ describe("Admin page: status message conversations", () => {
 
   it("Fix status & close: fixes the book, closes the conversation and the follow-up", async () => {
     const select = document.querySelector('[data-report-fix-status="c1"]') as HTMLSelectElement;
+    // From Requested: only real moves (never "Requested" itself).
+    expect([...select.options].map((o) => o.value)).toEqual(["Available", "Borrowed"]);
     select.value = "Available";
     click(document.querySelector('[data-report-fix="c1"]'));
     await settle();
 
-    expect(fake.store.get(`${DATA}/books/lend-1`)?.status).toBe("Available");
+    // A real status change: stamped, a history step, a new waitlist round.
+    expect(fake.store.get(`${DATA}/books/lend-1`)).toMatchObject({
+      status: "Available", lastEvent: "available", lastEventAt: { __serverTimestamp: true }, availableAt: { __serverTimestamp: true }
+    });
+    expect([...fake.store.entries()].some(([k, v]) => k.startsWith(`${DATA}/books/lend-1/events/`) && v.type === "available")).toBe(true);
     const rep = fake.store.get(`${DATA}/reports/c1`)!;
     expect(rep).toMatchObject({ state: "resolved", resolvedBy: "admin", fixedStatus: "Available" });
     // No extra English message: members see the change in their own language (from fixedStatus).

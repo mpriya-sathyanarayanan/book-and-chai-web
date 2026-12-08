@@ -28,7 +28,14 @@ export function setNotifSeen(ms) {
 export function myNotifications() {
   if (!currentMember) return [];
   const items = [];
+  // A Pass Along book that came to me: its older requests and reports were
+  // for the previous holder, not me.
+  const before = (bookId, at) => {
+    const book = bookById(bookId);
+    return book?.tier === "pass-along" && at < (memberData.holderSince.get(String(bookId)) || 0);
+  };
   for (const r of memberData.ownerRequests) {
+    if (before(r.bookId, reqTime(r))) continue;
     items.push({ kind: r.type === "Waitlist" ? "waitlist" : "request", at: reqTime(r), bookId: String(r.bookId), title: r.bookTitle, request: r, book: bookById(r.bookId) });
     // The member cancelled their request (My requests): it's Available again.
     const cancelledAt = r.type !== "Waitlist" ? toMillisOrNull(r.cancelledAt) : null;
@@ -41,6 +48,7 @@ export function myNotifications() {
   for (const c of memberData.checkins) {
     const book = bookById(c.bookId);
     if (!book || !memberData.bookIds.has(String(c.bookId))) continue;
+    if (before(c.bookId, toMillis(c.at))) continue;
     // Its conversation, if any: newer when the member writes again.
     const report = memberData.ownerReports.get(String(c.id)) || null;
     const lastFromMember = report ? lastMessageNotFrom(report, "owner") : null;

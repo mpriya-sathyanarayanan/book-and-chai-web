@@ -3,7 +3,7 @@ import "./admin.css";
 import { emailKey } from "./emailKey";
 import { adminDbEnv, firebaseConfigFor, switchAdminDb } from "./environments";
 import { setupEmailSwitches } from "./adminEmailSwitches";
-import { EMAIL_OFF_NOTE } from "./emailSwitchList";
+import { EMAIL_OFF_NOTE, EMAIL_SWITCHES_DOC, defaultSwitch } from "./emailSwitchList";
 import { REPORTS, reportMs, reportProgress } from "./reportThread";
     import { initializeApp } from "firebase/app";
     import {
@@ -290,7 +290,7 @@ import { REPORTS, reportMs, reportProgress } from "./reportThread";
       const byId = new Map(store.bookContacts.map((c) => [String(c.id), c]));
       store.books = store.shelfBooks.map((b) => {
         const c = byId.get(String(b.id));
-        return c ? { ...b, ownerEmail: c.ownerEmail, ownerMemberId: c.ownerMemberId } : b;
+        return c ? { ...b, ownerEmail: c.ownerEmail, ownerMemberId: c.ownerMemberId, handoverRequestId: c.handoverRequestId || "" } : b;
       });
     }
 
@@ -384,7 +384,7 @@ import { REPORTS, reportMs, reportProgress } from "./reportThread";
     const deletedMembers = () => store.deletions.filter((d) => d.kind === "member");
     // A book whose owner is no longer an active member can't be updated from the site.
     const hasNoActiveOwner = (b) => !store.members.some((m) => (m.memberId || m.id) === b.ownerMemberId);
-    const flaggedForFollowUp = (c) => c.actionType === "checkin_flag" || Boolean(c.followUpRequired);
+    const flaggedForFollowUp = (c) => c.followUpRequired !== false && (c.actionType === "checkin_flag" || Boolean(c.followUpRequired));
     const reportFor = (id) => store.reports.find((r) => String(r.id) === String(id)) || null;
     const openFollowUps = () =>
       store.confirmations.filter((c) => flaggedForFollowUp(c) && !c.followUpResolved && reportFor(c.id)?.state !== "resolved");
@@ -461,7 +461,7 @@ import { REPORTS, reportMs, reportProgress } from "./reportThread";
             <button data-report-reply="${esc(c.id)}" class="bc-btn-outline px-2.5 py-1 text-[11px] font-medium cursor-pointer">Send reply</button>` : ""}
             <span class="inline-flex items-center gap-1.5">
               <select data-report-fix-status="${esc(c.id)}" class="px-2 py-1 rounded-lg border border-[#e4e6ee] text-[11px]" aria-label="Correct status">
-                ${["Available", "Requested", "Borrowed"].map((st) => `<option value="${st}"${(book?.status || "") === st ? " selected" : ""}>${st}</option>`).join("")}
+                ${fixTargets(book?.status).map((st) => `<option value="${st}">${st}</option>`).join("")}
               </select>
               <button data-report-fix="${esc(c.id)}" data-book-id="${esc(c.bookId)}" class="bc-btn-primary px-2.5 py-1 text-[11px] font-medium cursor-pointer">Fix status &amp; close</button>
             </span>
@@ -497,6 +497,58 @@ import { REPORTS, reportMs, reportProgress } from "./reportThread";
         .map((m) => `<li class="text-[11px] ${m.from === "admin" ? "pl-6" : ""}"><span class="font-semibold text-[#121a2e]">${WHO[m.from] || m.from}</span> <span class="text-[#5f6577]">· ${fmtDate(m.at)}</span><p class="text-[#121a2e]">“${esc(m.text)}”</p></li>`)
         .join("")}</ul>`;
     }
+    // Statuses the organizer can fix a book to: real moves from where it is
+    // now. "Requested" is never offered (it needs a member's request).
+    function fixTargets(current) {
+      if (current === "Requested") return ["Available", "Borrowed"];
+      if (current === "Borrowed") return ["Available"];
+      return ["Borrowed"];
+    }
+
+    // A status fix that behaves like a member's change: the book's activity
+    // stamp and history step, the start of a new waitlist round when it's
+    // Available again, and the "available again" email to its waitlist.
+    async function fixBookStatus(bookId, status) {
+      const book = store.shelfBooks.find((b) => String(b.id) === String(bookId));
+      const from = book?.status || "";
+      const passAlong = book?.tier === "pass-along";
+      const type = status === "Borrowed" ? "handed_over" : from === "Borrowed" ? (passAlong ? "passed_along" : "returned") : "available";
+      const base = ["artifacts", APP_ID, "public", "data", "books", String(bookId)];
+      const batch = writeBatch(db);
+      batch.update(doc(db, ...base), {
+        status,
+        lastEvent: status === "Borrowed" ? "borrowed" : "available",
+        lastEventAt: serverTimestamp(),
+        ...(status === "Available" ? { availableAt: serverTimestamp() } : {})
+      });
+      batch.set(doc(db, ...base, "events", `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`), { type, at: serverTimestamp() });
+      await batch.commit();
+      if (status === "Available") await emailWaitlistAsAdmin(bookId);
+    }
+
+    // The mail helper emails the book's waitlist (it checks this is the
+    // organizer and that the book just became Available), if the
+    // "Book available again" switch is on for this site.
+    async function emailWaitlistAsAdmin(bookId) {
+      const url = import.meta.env.VITE_MAIL_HELPER_URL || "";
+      if (!url || !auth.currentUser) return;
+      try {
+        const sw = await getDoc(doc(db, "artifacts", APP_ID, "public", "data", ...EMAIL_SWITCHES_DOC));
+        const saved = sw.exists() ? sw.data().helper_available : undefined;
+        if (!(typeof saved === "boolean" ? saved : defaultSwitch("helper_available", DB_ENV))) return;
+        const idToken = await auth.currentUser.getIdToken();
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "available_admin", idToken, bookId: String(bookId) })
+        });
+        const out = await res.json().catch(() => ({}));
+        if (out?.ok && out.sent) showToast(`Emailed ${out.sent} member(s) on the waitlist.`);
+      } catch (err) {
+        console.warn("Waitlist email failed:", err);
+      }
+    }
+
     async function closeReport(id, changes = {}) {
       const rep = reportFor(id);
       const writes = [
@@ -534,7 +586,7 @@ import { REPORTS, reportMs, reportProgress } from "./reportThread";
           const id = fixBtn.dataset.reportFix;
           const select = document.querySelector(`[data-report-fix-status="${attrValue(id)}"]`);
           const status = select?.value || "Available";
-          await updateDoc(doc(db, "artifacts", APP_ID, "public", "data", "books", fixBtn.dataset.bookId), { status });
+          await fixBookStatus(fixBtn.dataset.bookId, status);
           // The member and the owner see "The organizer changed the status
           // to …" in their own language (from fixedStatus), so no extra message.
           await closeReport(id, { fixedStatus: status });
@@ -684,6 +736,7 @@ import { REPORTS, reportMs, reportProgress } from "./reportThread";
             <td class="py-3 px-4 whitespace-nowrap">${b.tier === "pass-along" ? "Pass Along" : "Lend · 30d"}</td>
             <td class="py-3 px-4">
               <div>${esc(b.owner)} <span class="text-[11px] text-[#5f6577]">(${esc(b.ownerMemberId || "")})</span>
+                ${b.tier === "pass-along" && b.status === "Borrowed" && b.handoverRequestId ? `<span class="ml-1 inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#e0a526]/15 text-[#8a5a00] border border-[#e0a526]/40" title="Handed over, but the reader hasn't opened the site since, so the book is still listed under the previous holder. It moves to the reader as soon as they sign in; their waitlist alerts already go to the reader.">Passed to reader · not yet picked up</span>` : ""}
                 ${hasNoActiveOwner(b) ? `<span class="ml-1 inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#b4532f]/10 text-[#b4532f] border border-[#b4532f]/30" title="This owner is no longer a member, so nobody can update this book from the site. Change its status here or delete it.">Owner removed</span>` : ""}</div>
               <div class="text-[11px] text-[#5f6577]">${esc(b.ownerEmail)}</div>
             </td>

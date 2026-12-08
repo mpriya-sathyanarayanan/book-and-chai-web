@@ -349,3 +349,62 @@ describe("Returning a borrowed Lend book", () => {
     expect(details.querySelector("summary")?.textContent).toContain("Waiting for a reply");
   });
 });
+
+describe("Rules-backed status messages and handovers", () => {
+  beforeEach(loadSite);
+  const requestAsVarun = () => {
+    fill({
+      "req-book-id": "lend-1", "req-member-id": VARUN.id, "req-member-name": VARUN.name, "req-contact": VARUN.email,
+      "req-handoff": "Local Station Handoff (Free)", "req-station": "Shibuya"
+    });
+    return submit("submitBookRequest", "#req-form");
+  };
+
+  it("a status message names the member's request and sets their open-message mark", async () => {
+    await requestAsVarun();
+    const reqId = writesTo("requests")[0].path.split("/").pop();
+    await report("lend-1", "Any news?");
+    const mine = writesTo("my_reports")[0];
+    const id = mine.path.split("/").pop();
+    expect(mine.data).toMatchObject({ requestId: reqId });
+    expect(writesTo("report_marks")[0]).toMatchObject({
+      path: `artifacts/book-and-chai-japan/public/data/report_marks/lend-1_${VARUN.id}`,
+      data: { bookId: "lend-1", memberId: VARUN.id, reportId: id }
+    });
+  });
+
+  it("Lend handover records the request but the book stays in the owner's My books", async () => {
+    const { pathOf } = await import("./fakes");
+    await requestAsVarun();
+    const reqId = writesTo("requests")[0].path.split("/").pop();
+    await logIn(PRIYA);
+    (window as any).openMyPage("books");
+    document.querySelector('#my-panel [data-my-action="handed-over"][data-book-id="lend-1"]')!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await settle();
+    expect(fake.store.get(pathOf("book_contacts", "lend-1"))).toMatchObject({ ownerMemberId: PRIYA.id, handoverRequestId: reqId });
+    (window as any).openMyPage("books");
+    expect(document.querySelector('#my-panel [data-my-book="lend-1"]')).not.toBeNull();
+
+    // Returned: the book is back with a new waitlist round (availableAt).
+    fake.writes = [];
+    document.querySelector('#my-panel [data-my-action="returned"][data-book-id="lend-1"]')!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await settle();
+    expect(writesTo("books")[0].data).toMatchObject({ status: "Available", availableAt: { __serverTimestamp: true } });
+  });
+
+  it("I've returned it is a note to the owner, not an organizer follow-up", async () => {
+    const { putDoc, pathOf } = await import("./fakes");
+    await requestAsVarun();
+    const at = Number((writesTo("requests")[0].data as { createdAt: number }).createdAt);
+    const step = writesTo("events").find((w) => (w.data as { type?: string }).type === "requested")!;
+    putDoc(step.path, { type: "requested", at });
+    putDoc(pathOf("books", "lend-1/events/ho"), { type: "handed_over", at: at + 1 });
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Borrowed", lastEvent: "borrowed", lastEventAt: at + 1 });
+    await settle();
+    (window as any).openMyPage("requests");
+    await settle();
+    document.querySelector('#my-panel [data-my-action="return-it"][data-book-id="lend-1"]')!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await settle();
+    expect(writesTo("confirmations")[0].data).toMatchObject({ actionType: "checkin_flag", followUpRequired: false });
+  });
+});

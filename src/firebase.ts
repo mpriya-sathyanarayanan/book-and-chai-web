@@ -6,7 +6,7 @@ import { getAuth, onAuthStateChanged, signInAnonymously, signInWithCustomToken }
 import { collection, getFirestore, onSnapshot } from "firebase/firestore";
 import { MANUAL_FIREBASE_CONFIG, appId, hasEnvConfig, hasManualConfig } from "./config";
 import { watchEmailSwitches } from "./emailSwitches";
-import { loadMemberSession } from "./member";
+import { loadMemberSession, refreshOwnedBooks } from "./member";
 import { claimHandedToMe } from "./myrequests";
 import { renderMyPage } from "./mypage";
 import { renderBooks, withShownTitle } from "./shelf";
@@ -78,6 +78,7 @@ export async function initCloudSync() {
       appState.books = liveBooks;
       renderBooks();
       renderMyPage();
+      refreshOwnedBooks(); // a Pass Along book I handed over leaves My books
       claimHandedToMe(); // a Pass Along book just handed to me
     },
     (err) => {

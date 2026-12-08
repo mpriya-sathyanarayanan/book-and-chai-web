@@ -307,3 +307,18 @@ describe("Requested book on the shelf card", () => {
     expect(card("lend-1")?.querySelector(".is-waiting")?.textContent).toContain("With you");
   });
 });
+
+describe("Rules-backed records", () => {
+  beforeEach(loadSite);
+
+  it("a waitlist entry comes with the member's waitlist mark for that book", async () => {
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Requested" });
+    fill(asVarun("lend-1"));
+    await submit("submitBookRequest", FORM);
+    const reqId = writesTo("requests")[0].path.split("/").pop();
+    expect(writesTo("waitlist_marks")[0]).toMatchObject({
+      path: pathOf("waitlist_marks", `lend-1_${VARUN.id}`),
+      data: { bookId: "lend-1", memberId: VARUN.id, requestId: reqId }
+    });
+  });
+});

@@ -81,6 +81,15 @@ service cloud.firestore {
     function ownerRequestPath(reqId) {
       return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/owner_requests/$(reqId);
     }
+    function waitlistMarkPath(bookId, memberId) {
+      return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/waitlist_marks/$(bookId + '_' + memberId);
+    }
+    function reportMarkPath(bookId, memberId) {
+      return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/report_marks/$(bookId + '_' + memberId);
+    }
+    function reportPathOf(id) {
+      return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/reports/$(id);
+    }
     function requestContactPath(reqId) {
       return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/request_contacts/$(reqId);
     }
@@ -208,7 +217,12 @@ service cloud.firestore {
       // name. Lend books can only be moved by their owner (see lendMoveAllowed).
       allow update: if isAdmin() || (hasSession()
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['status', 'owner', 'lastEvent', 'lastEventAt'])
+             .hasOnly(['status', 'owner', 'lastEvent', 'lastEventAt', 'availableAt'])
+        // availableAt: when the book last became Available (a new waitlist
+        // round starts). Set only with that move, to the server's time.
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['availableAt'])
+            || (request.resource.data.status == 'Available' && resource.data.status != 'Available'
+                && request.resource.data.availableAt == request.time))
         && validActivity(request.resource.data, resource.data,
                          ['listed', 'requested', 'waitlisted', 'borrowed', 'available'])
         && validStatus(request.resource.data.status)
@@ -268,8 +282,9 @@ service cloud.firestore {
     }
     match /artifacts/book-and-chai-japan/public/data/books/{bookId}/events/{eventId} {
       allow read: if true;
-      // The "listed" step of an organizer's test book (see books).
-      allow create: if isAdmin() && bookId.matches('^test-.*');
+      // The organizer: a test book's "listed" step, and the step that goes
+      // with a status fix on the admin page (any book).
+      allow create: if isAdmin();
       allow create: if hasSession()
         && request.resource.data.keys().hasOnly(['type', 'at'])
         && request.resource.data.at == request.time
@@ -316,7 +331,8 @@ service cloud.firestore {
       //  1. (older books) the member who marks it Available again, in the same
       //     batch, becomes its holder;
       //  2. the holder marks it handed over (Requested → Borrowed, same batch)
-      //     and records the live request it went to (handoverRequestId);
+      //     and records the live request it went to (handoverRequestId; Lend
+      //     books record it too, so the rules know who borrowed it);
       //  3. the member who made that request then claims it: they become its
       //     holder (their page does this when it next loads).
       // The holder never sees the reader's Member ID; the rules check it.
@@ -330,7 +346,6 @@ service cloud.firestore {
         || (resource.data.ownerMemberId == sessionMember()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['handoverRequestId', 'updatedAt'])
           && request.resource.data.handoverRequestId is string
-          && get(bookPath(bookId)).data.tier == 'pass-along'
           && get(bookPath(bookId)).data.status == 'Requested'
           && getAfter(bookPath(bookId)).data.status == 'Borrowed'
           && get(requestPath(request.resource.data.handoverRequestId)).data.bookId == bookId
@@ -438,7 +453,8 @@ service cloud.firestore {
         && existsAfter(ownerRequestPath(reqId))
         // A Request moves the book to Requested in the same batch and
         // leaves its email for the owner; a waitlist entry doesn't.
-        && (request.resource.data.type == 'Waitlist'
+        && ((request.resource.data.type == 'Waitlist'
+              && getAfter(waitlistMarkPath(request.resource.data.bookId, sessionMember())).data.requestId == reqId)
             || (getAfter(bookPath(request.resource.data.bookId)).data.status == 'Requested'
                 && getAfter(bookPath(request.resource.data.bookId)).data.lastEventAt == request.time
                 && existsAfter(requestContactPath(reqId))));
@@ -592,10 +608,20 @@ service cloud.firestore {
     // with its confirmations record (same ID, same batch), readable only by
     // the member who wrote it (and the organizer).
     match /artifacts/book-and-chai-japan/public/data/my_reports/{confId} {
+      // Only the member whose request is still waiting for the owner, or the
+      // member the book was handed to (Lend: "I've returned it"), and only
+      // with their open-message mark for this book (one open message each).
       allow create: if hasSession()
-        && request.resource.data.keys().hasOnly(['bookId', 'bookTitle', 'memberId', 'note', 'at'])
+        && request.resource.data.keys().hasOnly(['bookId', 'bookTitle', 'memberId', 'note', 'at', 'requestId'])
         && request.resource.data.memberId == sessionMember()
         && request.resource.data.at == request.time
+        && request.resource.data.requestId is string
+        && get(requestPath(request.resource.data.requestId)).data.requesterMemberId == sessionMember()
+        && get(requestPath(request.resource.data.requestId)).data.bookId == request.resource.data.bookId
+        && (isLiveRequest(get(requestPath(request.resource.data.requestId)).data)
+            || (get(bookPath(request.resource.data.bookId)).data.status == 'Borrowed'
+                && get(contactsPath(request.resource.data.bookId)).data.handoverRequestId == request.resource.data.requestId))
+        && getAfter(reportMarkPath(request.resource.data.bookId, sessionMember())).data.reportId == confId
         && str(request.resource.data.bookTitle, 300)
         && str(request.resource.data.note, 500) && request.resource.data.note.size() > 0
         && !exists(confirmationPath(confId))
@@ -604,6 +630,39 @@ service cloud.firestore {
         && getAfter(confirmationPath(confId)).data.bookId == request.resource.data.bookId;
       allow read: if isAdmin() || (hasSession() && resource.data.memberId == sessionMember());
       allow update, delete: if isAdmin();
+    }
+
+    // A member's waitlist mark for a book: one waitlist entry per round.
+    // Replaced only once the round is over (the book became Available after
+    // it) or the member left that waitlist. Read by the rules only.
+    match /artifacts/book-and-chai-japan/public/data/waitlist_marks/{markId} {
+      allow create, update: if hasSession()
+        && request.resource.data.keys().hasOnly(['bookId', 'memberId', 'requestId', 'at'])
+        && request.resource.data.memberId == sessionMember()
+        && markId == request.resource.data.bookId + '_' + sessionMember()
+        && request.resource.data.at == request.time
+        && getAfter(requestPath(request.resource.data.requestId)).data.requesterMemberId == sessionMember()
+        && getAfter(requestPath(request.resource.data.requestId)).data.type == 'Waitlist'
+        && getAfter(requestPath(request.resource.data.requestId)).data.bookId == request.resource.data.bookId
+        && getAfter(requestPath(request.resource.data.requestId)).data.requestedAt == request.time
+        && (resource == null
+            || ('availableAt' in get(bookPath(resource.data.bookId)).data
+                && get(bookPath(resource.data.bookId)).data.availableAt > resource.data.at)
+            || 'cancelledAt' in get(requestPath(resource.data.requestId)).data);
+      allow read, delete: if isAdmin();
+    }
+
+    // A member's open-message mark for a book: one open status message each.
+    // Replaced only once that message is closed. Read by the rules only.
+    match /artifacts/book-and-chai-japan/public/data/report_marks/{markId} {
+      allow create, update: if hasSession()
+        && request.resource.data.keys().hasOnly(['bookId', 'memberId', 'reportId'])
+        && request.resource.data.memberId == sessionMember()
+        && markId == request.resource.data.bookId + '_' + sessionMember()
+        && getAfter(/databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/my_reports/$(request.resource.data.reportId)).data.memberId == sessionMember()
+        && (resource == null
+            || get(reportPathOf(resource.data.reportId)).data.state == 'resolved');
+      allow read, delete: if isAdmin();
     }
 
     // Status message conversation: the member who sent it, the book's owner
