@@ -31,7 +31,7 @@ If a new doc appears in any of these folders, ask the user before adding it here
 | 3. Configuration | `.env.example` and the `env:` block of `.github/workflows/deploy.yml`. **Names only, never values** |
 | 4. Data model | `firestore.rules` (collections, who reads/writes, `validMove`, allowed `lastEvent` values), field lists in the `src/*.ts` modules that write them |
 | 5. Key flows | `submitInviteRequest`, `claimMemberEmail`, `issueFreeMemberId`, `submitNewBook`, `submitBookRequest`, `submitConfirmStatus`, `withTimeout` / `SAVE_TIMEOUT_MS` |
-| 6. Organizer page | `admin.html`, `src/admin.ts` (tabs, cards, `INACTIVE_DAYS`, housekeeping, delete member) |
+| 6. Organizer page | `admin.html`, `src/admin.ts` + `src/admin/*.ts` (tabs, cards, `INACTIVE_DAYS` in records.ts, housekeeping.ts, delete member in actions.ts) |
 | 7. Security model | `firestore.rules`, `src/emailKey.ts`, `escapeHtml` in `src/util.ts`; known limits from the latest `CHANGES-*.md` |
 | 8. Develop & deploy | `README.md`, `package.json` scripts, `deploy.yml`, `firebase.json` |
 | 9. Not yet tested / 10. Ideas | latest `CHANGES-*.md`; drop an item once main or the user shows it's done |
@@ -54,7 +54,7 @@ Bump the `Last synced with main:` line on every update.
 | Quick links | `vite.config.ts` base, `index.html` `og:url`, `git remote -v`, services in use | code-backed |
 | Tab 1: Two-tier shelf, pledge | `tier_*` and `pledge_*` strings in `src/i18n.ts` (English) | code-backed; "Why Book & Chai exists" is not code, so leave it |
 | Tab 1: Who can update / Membership | `submitConfirmStatus`, `verifyExistingMember`, `claimMemberEmail` | code-backed |
-| Tab 2: How it works, member journey, organizer page, admin routine | `src/*.ts` member site modules, `src/admin.ts`, `firestore.rules`, `deploy.yml` | code-backed; routine items about Gmail/EmailJS quota are not code, so keep them |
+| Tab 2: How it works, member journey, organizer page, admin routine | `src/*.ts` member site modules, `src/admin.ts` + `src/admin/`, `firestore.rules`, `deploy.yml` | code-backed; routine items about Gmail/EmailJS quota are not code, so keep them |
 | Tab 3: Japan Post playbook | `mail_*` strings in `src/i18n.ts`, mail modal in `index.html` | prices follow the site; real-world price changes are the user's call |
 | Tab 4: Roadmap | merged PRs, latest `CHANGES-*.md` ("Ideas for later") | add 🟢 DONE rows for shipped tech work, and move PLANNED tech items to DONE once on main. **Never** change community items (members, meetups, Instagram) without asking |
 

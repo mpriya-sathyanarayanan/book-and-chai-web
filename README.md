@@ -72,7 +72,7 @@ index.html, admin.html     page markup
 src/main.ts                member site entry point: wires index.html's handlers, starts the page
 src/*.ts                   member site modules, one per feature (see below)
 src/style.css              member site styles
-src/admin.ts, src/admin.css organizer dashboard
+src/admin.ts, src/admin/, src/admin.css organizer dashboard (entry + parts)
 tests/                     unit tests for the member site's forms (Vitest + jsdom)
 ```
 
