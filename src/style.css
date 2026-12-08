@@ -776,3 +776,8 @@ details.my-reports > summary > span:first-child { flex: 1; }
 .my-notif-title { font-size: .9rem; font-weight: 700; color: var(--bc-ink); line-height: 1.35; }
 .my-progress-btn { display: inline-flex; align-items: center; gap: .3rem; min-height: 2.2rem; padding: .35rem .95rem; border: 1px solid var(--bc-green) !important; color: var(--bc-green); background: var(--bc-green-tint); }
 .my-progress-btn:hover { background: var(--bc-green); color: #fff; }
+/* A Pass Along book passed to a reader: shown dimmed and soft until it's
+   passed on again (no Waitlist, share or Message owner). */
+.book-card.is-passed { opacity: .55; filter: grayscale(.6) blur(.4px); }
+.book-card.is-passed:hover { opacity: .8; filter: grayscale(.3); }
+.book-passed-note { font-size: .78rem; color: var(--bc-muted); line-height: 1.4; }

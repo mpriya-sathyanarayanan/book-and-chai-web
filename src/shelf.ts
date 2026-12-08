@@ -267,9 +267,23 @@ export function renderBooks() {
       const coverUrl = coverCache[coverKey]?.u || "";
       const coverImg = coverUrl ? `<img src="${escapeHtml(coverUrl)}" alt="" loading="lazy" decoding="async" />` : "";
       const isShared = String(book.id) === sharedBookId && Date.now() < sharedHighlightUntil;
+      // A Pass Along book passed to a reader: dimmed, no Waitlist / share /
+      // Message owner, until the reader passes it on (it's Available again).
+      // The reader themself sees "With you"; once it's theirs, Manage in My page.
+      const passedAlong = isPassAlong && book.status === "Borrowed" && !isMine;
+      const withMe = passedAlong && myRequestOn(book) === "with_me";
+      const actionsHtml = passedAlong
+        ? `<p class="book-passed-note">${escapeHtml(t(withMe ? "card_passed_with_you" : "card_passed_note"))}</p>`
+        : `${primaryAction}
+            <button data-book-action="share" data-book-id="${safeId}" class="book-btn-share cursor-pointer" title="${escapeHtml(t("share_card_btn"))}" aria-label="${escapeHtml(t("share_card_btn"))}: ${escapeHtml(book.title)}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg>
+            </button>
+            ${canMessageOwner(book)
+              ? `<button data-book-action="chat" data-book-id="${safeId}" class="book-btn-link cursor-pointer">${escapeHtml(t("chat_message_owner"))}</button>`
+              : ""}`;
 
       return `
-        <article data-book-card="${safeId}" class="book-card${isShared ? " is-shared" : ""}${isMine ? " is-mine" : ""}">
+        <article data-book-card="${safeId}" class="book-card${isShared ? " is-shared" : ""}${isMine ? " is-mine" : ""}${passedAlong && !withMe ? " is-passed" : ""}">
           <div class="flex items-start gap-4">
             <div class="book-cover ${coverClass} select-none" data-cover-key="${escapeHtml(coverKey)}" aria-hidden="true">
               <span class="text-[7px] uppercase tracking-wider opacity-75 line-clamp-1">${escapeHtml(t(isPassAlong ? "filter_pass" : "filter_lend"))}</span>
@@ -288,13 +302,7 @@ export function renderBooks() {
           ${book.note ? `<p class="book-note">“${escapeHtml(book.note)}”</p>` : ""}
           <p class="text-[11px] text-sepia mt-2.5 mb-4">${activityHtml(book)}</p>
           <div class="book-actions">
-            ${primaryAction}
-            <button data-book-action="share" data-book-id="${safeId}" class="book-btn-share cursor-pointer" title="${escapeHtml(t("share_card_btn"))}" aria-label="${escapeHtml(t("share_card_btn"))}: ${escapeHtml(book.title)}">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg>
-            </button>
-            ${canMessageOwner(book)
-              ? `<button data-book-action="chat" data-book-id="${safeId}" class="book-btn-link cursor-pointer">${escapeHtml(t("chat_message_owner"))}</button>`
-              : ""}
+            ${actionsHtml}
           </div>
         </article>
       `;
