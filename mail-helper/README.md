@@ -74,3 +74,25 @@ The URL stays the same.
   as Owner (or redeploy the script from the account that is).
 - Gmail's daily limit for scripts is about 100 recipients. Past that, emails
   stop until the next day; members still see everything on My page.
+
+## Daily jobs (unread-message email and backup)
+
+`Code.js` also has two daily jobs that run on their own:
+
+- `dailyChatDigest` (19:00 Japan time): one email per member with unread
+  Conversations messages from the last day. Email switch `helper_chat_digest`.
+- `dailyBackup` (03:00): the production database as a JSON file in the circle
+  Drive folder "Book & Chai — Database backups"; the last 14 days are kept.
+
+Setup, once:
+
+1. In the editor, **Services +** → **Drive API** (identifier `Drive`, v3) →
+   **Add**. This switches the Drive API on for the script's hidden Cloud
+   project; the script still only touches files it created (`drive.file`).
+2. Paste `Code.js` and `appsscript.json` (gear → "Show appsscript.json"), save.
+3. Run `setupDailyJobs` once and approve the permissions. Triggers (⏰) then
+   lists `dailyChatDigest` and `dailyBackup`.
+4. Optional check: run `dailyBackup`; the log names the file it wrote.
+
+The backup folder and file IDs are kept in Script Properties
+(`BACKUP_FOLDER_ID`, `BACKUP_FILES`); the script never searches Drive.

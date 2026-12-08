@@ -415,17 +415,67 @@ function dailyBackup() {
     }
   });
   out.count = count;
-  var folders = DriveApp.getFoldersByName(CONFIG.BACKUP_FOLDER);
-  var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(CONFIG.BACKUP_FOLDER);
-  var name = "book-and-chai-backup-" + Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyy-MM-dd") + ".json";
-  folder.createFile(name, JSON.stringify(out), "application/json");
-  var cutoff = Date.now() - CONFIG.BACKUP_KEEP_DAYS * 86400000;
-  var files = folder.getFiles();
-  while (files.hasNext()) {
-    var f = files.next();
-    if (f.getDateCreated().getTime() < cutoff) f.setTrashed(true);
+  // The script may only touch Drive files it created itself (scope
+  // drive.file). Apps Script's DriveApp wants full Drive access even for
+  // that, so this uses the Drive web API directly, and remembers its folder
+  // and backup files by ID (Script Properties) instead of searching.
+  var props = PropertiesService.getScriptProperties();
+  var folderId = props.getProperty("BACKUP_FOLDER_ID");
+  if (folderId) {
+    var existing = driveApi("get", "files/" + folderId + "?fields=id,trashed");
+    if (!existing || existing.trashed) folderId = "";
   }
+  if (!folderId) {
+    folderId = driveApi("post", "files?fields=id", { name: CONFIG.BACKUP_FOLDER, mimeType: "application/vnd.google-apps.folder" }).id;
+    props.setProperty("BACKUP_FOLDER_ID", folderId);
+  }
+  var name = "book-and-chai-backup-" + Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyy-MM-dd") + ".json";
+  var fileId = driveUpload(name, folderId, JSON.stringify(out));
+  // Keep the last BACKUP_KEEP_DAYS days; older backups go to the bin.
+  var kept = JSON.parse(props.getProperty("BACKUP_FILES") || "[]");
+  kept.push({ id: fileId, at: Date.now() });
+  var cutoff = Date.now() - CONFIG.BACKUP_KEEP_DAYS * 86400000;
+  kept = kept.filter(function (f) {
+    if (f.at >= cutoff) return true;
+    driveApi("patch", "files/" + f.id, { trashed: true }); // gone already: ignored
+    return false;
+  });
+  props.setProperty("BACKUP_FILES", JSON.stringify(kept));
   return name + " (" + count + " records)";
+}
+
+// Google Drive web API as this script (drive.file: only its own files).
+// Returns the JSON answer, or null for a file that isn't there (404).
+function driveApi(method, path, body) {
+  var opts = { method: method, headers: { Authorization: "Bearer " + ScriptApp.getOAuthToken() }, muteHttpExceptions: true };
+  if (body) {
+    opts.contentType = "application/json";
+    opts.payload = JSON.stringify(body);
+  }
+  var res = UrlFetchApp.fetch("https://www.googleapis.com/drive/v3/" + path, opts);
+  if (res.getResponseCode() === 404) return null;
+  if (res.getResponseCode() >= 300) throw new Error("Drive " + method + " " + path + ": " + res.getResponseCode() + " " + res.getContentText());
+  return JSON.parse(res.getContentText() || "{}");
+}
+
+// Upload one JSON file into the folder; returns its ID.
+function driveUpload(name, folderId, content) {
+  var boundary = "bc" + Date.now();
+  var body =
+    "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" +
+    JSON.stringify({ name: name, parents: [folderId], mimeType: "application/json" }) +
+    "\r\n--" + boundary + "\r\nContent-Type: application/json\r\n\r\n" +
+    content +
+    "\r\n--" + boundary + "--";
+  var res = UrlFetchApp.fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", {
+    method: "post",
+    contentType: "multipart/related; boundary=" + boundary,
+    headers: { Authorization: "Bearer " + ScriptApp.getOAuthToken() },
+    payload: body,
+    muteHttpExceptions: true
+  });
+  if (res.getResponseCode() >= 300) throw new Error("Drive upload: " + res.getResponseCode() + " " + res.getContentText());
+  return JSON.parse(res.getContentText()).id;
 }
 
 // Every document of a collection (under the data root, or under a document

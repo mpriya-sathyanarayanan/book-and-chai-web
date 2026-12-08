@@ -46,6 +46,7 @@ function response(code: number, body: unknown) {
 
 const UrlFetchApp = {
   fetch(url: string, opts: { method?: string; headers?: Record<string, string>; payload?: string }) {
+    if (url.startsWith("https://www.googleapis.com/drive/") || url.startsWith("https://www.googleapis.com/upload/drive/")) return driveFetch(url, opts);
     const auth = opts.headers?.Authorization || "";
     calls.push({ url, auth });
     const admin = auth === "Bearer admin-oauth";
@@ -85,31 +86,45 @@ const UrlFetchApp = {
   }
 };
 
-// Drive, for the nightly backup: one folder with its files.
-let driveFiles: { name: string; content: string; created: Date; trashed: boolean }[];
-const DriveApp = {
-  getFoldersByName: () => {
-    let given = false;
-    return { hasNext: () => !given && folderMade, next: () => ((given = true), folder) };
-  },
-  createFolder: () => ((folderMade = true), folder)
-};
-let folderMade = false;
-const folder = {
-  createFile: (name: string, content: string) => driveFiles.push({ name, content, created: new Date(), trashed: false }),
-  getFiles: () => {
-    const list = [...driveFiles];
-    return { hasNext: () => list.length > 0, next: () => {
-      const f = list.shift()!;
-      return { getDateCreated: () => f.created, setTrashed: (v: boolean) => (f.trashed = v) };
-    } };
+// Drive web API, for the nightly backup (drive.file: only the script's own
+// folder and files, by ID; DriveApp isn't used because it needs full Drive).
+let driveFiles: { id: string; name: string; content: string; trashed: boolean }[];
+let props: Map<string, string>;
+let foldersMade = 0;
+const DriveApp = { createFolder: () => { throw new Error("DriveApp needs full Drive access"); } };
+function driveFetch(url: string, opts: { method?: string; payload?: string }) {
+  const m = (opts.method || "get").toLowerCase();
+  if (url.startsWith("https://www.googleapis.com/upload/drive/v3/files")) {
+    const meta = JSON.parse(String(opts.payload).split("\r\n\r\n")[1].split("\r\n--")[0]);
+    const content = String(opts.payload).split("\r\n\r\n")[2].split("\r\n--")[0];
+    const f = { id: `file-${driveFiles.length + 1}`, name: meta.name, content, trashed: false };
+    driveFiles.push(f);
+    return response(200, { id: f.id });
   }
+  const path = url.slice("https://www.googleapis.com/drive/v3/".length).split("?")[0];
+  if (m === "post" && path === "files") {
+    foldersMade++;
+    return response(200, { id: `folder-${foldersMade}` });
+  }
+  const id = path.replace("files/", "");
+  if (m === "get") return id.startsWith("folder-") ? response(200, { id, trashed: false }) : response(404, {});
+  if (m === "patch") {
+    const f = driveFiles.find((x) => x.id === id);
+    if (!f) return response(404, {});
+    f.trashed = JSON.parse(opts.payload!).trashed;
+    return response(200, {});
+  }
+  return response(400, {});
+}
+const PropertiesService = {
+  getScriptProperties: () => ({ getProperty: (k: string) => props.get(k) ?? null, setProperty: (k: string, v: string) => props.set(k, v) })
 };
 
 function context() {
   return vm.createContext({
     UrlFetchApp,
     DriveApp,
+    PropertiesService,
     MailApp: { sendEmail: (m: Record<string, string>) => sent.push(m), getRemainingDailyQuota: () => 100 },
     ScriptApp: { getOAuthToken: () => "admin-oauth" },
     Utilities: {
@@ -159,7 +174,8 @@ const login = (uid: string, m: { id: string; email: string }, msAgo = 0) =>
 
 beforeEach(() => {
   driveFiles = [];
-  folderMade = false;
+  props = new Map();
+  foldersMade = 0;
   store = new Map();
   testStore = new Map();
   sent = [];
@@ -411,11 +427,16 @@ describe("Daily: backup of the production database to Drive", () => {
     expect(data.collections).not.toHaveProperty("member_sessions");
   });
 
-  it("moves backups older than 14 days to the bin", () => {
-    driveFiles.push({ name: "old.json", content: "{}", created: new Date(Date.now() - 15 * 86400000), trashed: false });
-    folderMade = true;
+  it("reuses its folder, and moves backups older than 14 days to the bin (no Drive search)", () => {
     runJob("dailyBackup");
-    expect(driveFiles.find((f) => f.name === "old.json")?.trashed).toBe(true);
-    expect(driveFiles.filter((f) => !f.trashed)).toHaveLength(1);
+    expect(foldersMade).toBe(1);
+    // Pretend the first backup is 15 days old.
+    const kept = JSON.parse(props.get("BACKUP_FILES")!);
+    kept[0].at = Date.now() - 15 * 86400000;
+    props.set("BACKUP_FILES", JSON.stringify(kept));
+    runJob("dailyBackup");
+    expect(foldersMade).toBe(1); // same folder
+    expect(driveFiles.map((f) => f.trashed)).toEqual([true, false]);
+    expect(JSON.parse(props.get("BACKUP_FILES")!)).toHaveLength(1);
   });
 });
