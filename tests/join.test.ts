@@ -98,3 +98,25 @@ describe("Join the Circle form (submitInviteRequest)", () => {
     expect(text("inv-error")).toMatch(/offline/);
   });
 });
+
+describe("After Log out", () => {
+  beforeEach(loadSite);
+
+  it("Join and Log in start empty: no Member ID or email from the account that logged out", async () => {
+    fill(newPerson);
+    await submit("submitInviteRequest", FORM);
+    expect(text("inv-issued-id")).toBe("BC-KENJ-003");
+    // Log in with the new ID (the success box's button), then Log out.
+    (window as any).loginWithIssuedId();
+    await submit("submitLogin", "#login-form");
+    expect(document.body.classList.contains("is-member")).toBe(true);
+    await (window as any).logoutMember();
+
+    expect(isHidden("inv-issued-box")).toBe(true);
+    expect(isHidden("inv-form")).toBe(false);
+    expect(text("inv-issued-id")).toBe("");
+    expect((document.getElementById("inv-name") as HTMLInputElement).value).toBe("");
+    expect((document.getElementById("login-member-id") as HTMLInputElement).value).toBe("");
+    expect((document.getElementById("login-email") as HTMLInputElement).value).toBe("");
+  });
+});
