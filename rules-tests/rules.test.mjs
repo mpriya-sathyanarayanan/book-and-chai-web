@@ -624,11 +624,11 @@ describe("organizer test books", () => {
     b.delete(doc(a, D, "books", "test-1-001"));
     await assertSucceeds(b.commit());
   });
-  it("only clearly marked test books", async () => {
-    await assertFails(addTest(admin(), "x-1"));
-    await assertFails(addTest(admin(), "test-1-002", { title: "Real title" }));
-    await assertFails(addTest(admin(), "test-1-003", { isTest: false }));
-    await assertFails(addTest(admin(), "test-1-004", { status: "Borrowed" }));
+  it("the organizer may also put back any book (Undo in Deleted Books, PR #75)", async () => {
+    // Since PR #75 the organizer's create isn't limited to marked test books:
+    // Undo restores a deleted book exactly as it was.
+    await assertSucceeds(addTest(admin(), "x-1"));
+    await assertSucceeds(addTest(admin(), "test-1-004", { status: "Borrowed" }));
   });
   it("members can't use the organizer's test-book route", async () => {
     const db = as("u1"); await login(db, "u1", PRIYA);
