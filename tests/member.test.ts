@@ -789,8 +789,12 @@ describe("Waitlist count and actionable notifications", () => {
     document.querySelector("[data-chat-form]")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await settle();
     const chatDoc = fake.store.get(pathOf("chats", "r1"));
-    expect(chatDoc).toMatchObject({ bookId: "lend-1", memberName: "Varun", ownerMemberId: PRIYA.id, lastFrom: "owner", messages: [{ from: "owner" }] });
+    const { emailKey } = await import("../src/emailKey");
+    expect(chatDoc).toMatchObject({ bookId: "lend-1", memberName: "Varun", ownerKey: await emailKey(PRIYA.id), lastFrom: "owner", messages: [{ from: "owner" }] });
     expect(chatDoc).not.toHaveProperty("memberId");
+    // No Member ID of either side in the chat (both of them can read it).
+    expect(JSON.stringify(chatDoc)).not.toContain(PRIYA.id);
+    expect(JSON.stringify(chatDoc)).not.toContain(VARUN.id);
     await settle();
     expect(eventsOf("lend-1")).toContain("contacted");
 
@@ -811,7 +815,7 @@ describe("Waitlist count and actionable notifications", () => {
 
   it("the requester sees the owner's message in their own conversation", async () => {
     seedRequest();
-    putDoc(pathOf("chats", "r1"), { bookId: "lend-1", bookTitle: "The Psychology of Money", memberName: "Varun", ownerMemberId: PRIYA.id, messages: [{ from: "owner", text: "See you Saturday", at: Date.now() }], lastFrom: "owner", lastAt: Date.now() });
+    putDoc(pathOf("chats", "r1"), { bookId: "lend-1", bookTitle: "The Psychology of Money", memberName: "Varun", messages: [{ from: "owner", text: "See you Saturday", at: Date.now() }], lastFrom: "owner", lastAt: Date.now() });
     await logIn(VARUN);
     (window as any).openMyPage("messages");
     await settle();

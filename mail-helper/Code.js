@@ -14,6 +14,15 @@
 // that the thing really just happened, so it can't be used to email anyone
 // else or to send the same email twice.
 //
+// Two daily jobs run on their own (time triggers; run setupDailyJobs() once):
+//   - dailyChatDigest (19:00): one email per member with unread
+//                  Conversations messages from the last day (book titles and
+//                  who wrote; never the text or a Member ID). Email switch
+//                  helper_chat_digest.
+//   - dailyBackup (03:00): the production database as a JSON file in the
+//                  circle Drive folder "Book & Chai — Database backups",
+//                  keeping the last 14 days.
+//
 // Setup: see README.md in this folder. Paste this file and appsscript.json
 // into a new Apps Script project signed in as the circle Gmail.
 
@@ -29,7 +38,20 @@ var CONFIG = {
   // How long after a request / a book coming back the email may be sent.
   FRESH_MINUTES: 15,
   // Member logins last this long (same as the site and the Firestore rules).
-  SESSION_DAYS: 30
+  SESSION_DAYS: 30,
+  // Daily jobs.
+  DIGEST_HOUR: 19, // Japan time
+  BACKUP_HOUR: 3,
+  BACKUP_FOLDER: "Book & Chai — Database backups",
+  BACKUP_KEEP_DAYS: 14,
+  // Collections in each backup (books also with their history, "events").
+  // member_sessions (logins) and mail_log are left out on purpose.
+  BACKUP_COLLECTIONS: [
+    "books", "book_contacts", "members", "member_directory", "member_emails",
+    "requests", "owner_requests", "request_contacts", "request_cancels",
+    "confirmations", "checkin_notes", "my_reports", "reports", "report_marks",
+    "waitlist_marks", "favorites", "deletions", "chats", "meta"
+  ]
 };
 
 var DATA = "artifacts/" + CONFIG.APP_ID + "/public/data";
@@ -277,6 +299,169 @@ function emailWaitlist(bookId, book, skip) {
     sent++;
   });
   return sent;
+}
+
+// ---------- daily jobs (time triggers) ----------
+// Run once from the Apps Script editor (Run ▸ setupDailyJobs) to switch the
+// daily jobs on; running it again replaces them.
+function setupDailyJobs() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    var fn = t.getHandlerFunction();
+    if (fn === "dailyChatDigest" || fn === "dailyBackup") ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger("dailyChatDigest").timeBased().atHour(CONFIG.DIGEST_HOUR).everyDays(1).inTimezone("Asia/Tokyo").create();
+  ScriptApp.newTrigger("dailyBackup").timeBased().atHour(CONFIG.BACKUP_HOUR).everyDays(1).inTimezone("Asia/Tokyo").create();
+  return "Daily jobs set: chat digest at " + CONFIG.DIGEST_HOUR + ":00, backup at " + CONFIG.BACKUP_HOUR + ":00 (Japan time).";
+}
+
+// One email per member with unread Conversations messages from the last
+// day, for each site whose switch is on. Returns how many emails went out.
+function dailyChatDigest() {
+  var total = 0;
+  Object.keys(CONFIG.PROJECTS).forEach(function (projectId) {
+    useProject(projectId);
+    if (!switchOn("helper_chat_digest")) return;
+    total += chatDigestForProject();
+  });
+  return total;
+}
+
+// Whether an email switch is on for this project (as the site decides: a
+// switch never saved is on for production and off for the test site).
+function switchOn(key) {
+  var sw = getDoc("meta/email_switches") || {};
+  if (typeof sw[key] === "boolean") return sw[key];
+  return PROJECT_ID === "book-and-chai";
+}
+
+function chatDigestForProject() {
+  memberKeyCache = null; // each project has its own members
+  var now = Date.now();
+  // Messages from the last day (a little overlap, so none is missed between
+  // two runs), and not in the last half hour (they may still be reading).
+  var windowStart = now - 25 * 3600000;
+  var windowEnd = now - 30 * 60000;
+  var byEmail = {};
+  listAll("chats").forEach(function (row) {
+    var chat = fromDoc(row.document);
+    var id = row.document.name.split("/").pop();
+    var lastAt = chat.lastAt ? Date.parse(chat.lastAt) : 0;
+    if (!lastAt || lastAt < windowStart || lastAt > windowEnd) return;
+    // The side that hasn't read the newest message.
+    var side = chat.lastFrom === "member" ? "owner" : chat.lastFrom === "owner" ? "member" : "";
+    if (!side) return;
+    var seen = Date.parse((side === "owner" ? chat.ownerSeenAt : chat.memberSeenAt) || "") || 0;
+    if (seen >= lastAt) return;
+    var note = "chatnote_" + id + "_" + side + "_" + lastAt;
+    if (getDoc("mail_log/" + note)) return; // already told about this message
+    var book = getDoc("books/" + chat.bookId) || {};
+    var email = "";
+    var fromName = "";
+    if (side === "member") {
+      var r = getDoc("requests/" + id);
+      email = r && r.requesterContact;
+      fromName = book.owner || "the owner";
+    } else {
+      // The owner who stamped the chat (ownerKey: a hash of their Member ID),
+      // else the book's owner now.
+      var owner = chat.ownerKey ? memberByKey(chat.ownerKey) : null;
+      email = owner && owner.email;
+      if (!email) {
+        var contacts = getDoc("book_contacts/" + chat.bookId);
+        email = contacts && contacts.ownerEmail;
+      }
+      fromName = chat.memberName || "a member";
+    }
+    if (!isEmail(email)) return;
+    var key = String(email).trim().toLowerCase();
+    (byEmail[key] = byEmail[key] || []).push({ title: chat.bookTitle || book.title || "a book", from: fromName, note: note });
+  });
+  var sentCount = 0;
+  Object.keys(byEmail).forEach(function (email) {
+    var items = byEmail[email];
+    if (!claim("chatdigest_" + dayKey() + "_" + sha256(email))) return; // one a day each
+    sendMail({
+      to: email,
+      subject: "Book & Chai: you have new messages",
+      name: "Book & Chai",
+      htmlBody: emailHtml(
+        "You have unread messages in Conversations on Book & Chai:",
+        items.map(function (it) { return ["\u201C" + it.title + "\u201D", "from " + it.from]; }),
+        "Open Conversations on your My page to read and reply: " + SITE_URL
+      )
+    });
+    items.forEach(function (it) { claim(it.note); });
+    sentCount++;
+  });
+  return sentCount;
+}
+
+// The production database as one JSON file in the circle Drive; files older
+// than BACKUP_KEEP_DAYS are moved to the bin. Returns the file name.
+function dailyBackup() {
+  useProject("book-and-chai");
+  var out = { project: PROJECT_ID, root: DATA, exportedAt: new Date().toISOString(), collections: {} };
+  var count = 0;
+  CONFIG.BACKUP_COLLECTIONS.forEach(function (col) {
+    var docs = listAll(col).map(function (row) { return row.document; });
+    out.collections[col] = docs;
+    count += docs.length;
+    if (col === "books") {
+      out.collections["books/*/events"] = [];
+      docs.forEach(function (d) {
+        var id = d.name.split("/").pop();
+        listAll("events", "books/" + id).forEach(function (row) { out.collections["books/*/events"].push(row.document); count++; });
+      });
+    }
+  });
+  out.count = count;
+  var folders = DriveApp.getFoldersByName(CONFIG.BACKUP_FOLDER);
+  var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(CONFIG.BACKUP_FOLDER);
+  var name = "book-and-chai-backup-" + Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyy-MM-dd") + ".json";
+  folder.createFile(name, JSON.stringify(out), "application/json");
+  var cutoff = Date.now() - CONFIG.BACKUP_KEEP_DAYS * 86400000;
+  var files = folder.getFiles();
+  while (files.hasNext()) {
+    var f = files.next();
+    if (f.getDateCreated().getTime() < cutoff) f.setTrashed(true);
+  }
+  return name + " (" + count + " records)";
+}
+
+// Every document of a collection (under the data root, or under a document
+// such as "books/<id>"), as runQuery rows with the raw Firestore fields.
+function listAll(collectionId, parent) {
+  var url = FS + "/" + DATA + (parent ? "/" + parent : "") + ":runQuery";
+  var res = UrlFetchApp.fetch(url, {
+    method: "post",
+    contentType: "application/json",
+    headers: adminHeaders(),
+    payload: JSON.stringify({ structuredQuery: { from: [{ collectionId: collectionId }] } }),
+    muteHttpExceptions: true
+  });
+  if (res.getResponseCode() !== 200) throw new Error("Firestore list " + collectionId + ": " + res.getResponseCode() + " " + res.getContentText());
+  return JSON.parse(res.getContentText()).filter(function (row) { return row.document; });
+}
+
+// The member whose ID hashes to key (sha256 of the lowercased ID, as the
+// site and the rules compute it); null if none. Members are read once.
+var memberKeyCache = null;
+function memberByKey(key) {
+  if (!memberKeyCache) {
+    memberKeyCache = {};
+    listAll("members").forEach(function (row) {
+      var m = fromDoc(row.document);
+      var id = String(m.memberId || row.document.name.split("/").pop());
+      memberKeyCache[sha256(id.trim().toLowerCase())] = m;
+    });
+  }
+  return memberKeyCache[key] || null;
+}
+
+function sha256(s) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s)
+    .map(function (b) { return ("0" + (b & 255).toString(16)).slice(-2); })
+    .join("");
 }
 
 // ---------- email body ----------

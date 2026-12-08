@@ -143,12 +143,14 @@ describe("migration by admin", () => {
 const reqData = (over = {}) => ({ bookId: "lend-1", bookTitle: "T", tier: "lend", owner: "Priya", requesterMemberId: VARUN.id, requesterName: "Varun", requesterContact: VARUN.email, handoff: "h", station: "s", type: "Request", createdAt: 1, requestedAt: serverTimestamp(), ...over });
 const ownerView = (r) => ({ bookId: r.bookId, bookTitle: r.bookTitle, type: r.type, requesterName: r.requesterName, handoff: r.handoff, station: r.station, createdAt: r.createdAt, requestedAt: serverTimestamp() });
 // Adds a request (and for a Request, the book move to Requested) to a batch.
-const addRequest = (b, db, id, over = {}, { contact = true, view = true, move = true } = {}) => {
+const addRequest = (b, db, id, over = {}, { contact = true, view = true, move = true, mark = true } = {}) => {
   const r = reqData(over);
   if (r.type === "Request" && move) b.update(doc(db, D, "books", r.bookId), { status: "Requested", lastEvent: "requested", lastEventAt: serverTimestamp() });
   b.set(doc(db, D, "requests", id), r);
   if (view) b.set(doc(db, D, "owner_requests", id), ownerView(r));
   if (r.type === "Request" && contact) b.set(doc(db, D, "request_contacts", id), { bookId: r.bookId, requesterContact: r.requesterContact, requestedAt: serverTimestamp() });
+  // A waitlist entry also writes the member's mark for this round (PR #74).
+  if (r.type === "Waitlist" && mark) b.set(doc(db, D, "waitlist_marks", `${r.bookId}_${r.requesterMemberId}`), { bookId: r.bookId, memberId: r.requesterMemberId, requestId: id, at: serverTimestamp() });
   return b;
 };
 const confData = (over = {}) => ({ bookId: "lend-1", bookTitle: "T", tier: "lend", actionType: "flag-checkin", followUpRequired: true, followUpNote: "", newStatus: "Available", verifiedByEmail: VARUN.email, memberId: VARUN.id, recipientEmail: "", confirmedAt: 1, ...over });
@@ -773,5 +775,114 @@ describe("members cancelling their own requests (My requests)", () => {
     // Owner marks it fell through but labels the step 'cancelled'.
     await assertFails(cancelBatch(p, { withReq: false, withCancel: false }));
     await assertSucceeds(cancelBatch(p, { withReq: false, withCancel: false, event: "available" }));
+  });
+});
+
+// ---------- waitlist: one entry per member per round (PR #74) ----------
+describe("waitlist marks", () => {
+  const joinWaitlist = (db, id, over = {}, opts = {}) => {
+    const b = addRequest(writeBatch(db), db, id, { type: "Waitlist", ...over }, opts);
+    b.set(ev(db, "lend-1", id), { type: "waitlisted", at: serverTimestamp() });
+    return b.commit();
+  };
+  beforeEach(() => env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), D, "books", "lend-1"), { status: "Requested" })));
+
+  it("a waitlist entry needs its mark, naming the member's own waitlist request", async () => {
+    const v = as("v"); await login(v, "v", VARUN);
+    await assertFails(joinWaitlist(v, "w1", {}, { mark: false }));
+    await assertSucceeds(joinWaitlist(v, "w1"));
+    // Nobody else's mark, and members can't read marks.
+    const p = as("p"); await login(p, "p", PRIYA);
+    await assertFails(setDoc(doc(p, D, "waitlist_marks", `lend-1_${VARUN.id}`), { bookId: "lend-1", memberId: VARUN.id, requestId: "w1", at: serverTimestamp() }));
+    await assertFails(getDoc(doc(v, D, "waitlist_marks", `lend-1_${VARUN.id}`)));
+  });
+
+  it("only once per round: again after the book was Available, or after leaving", async () => {
+    const v = as("v"); await login(v, "v", VARUN);
+    await assertSucceeds(joinWaitlist(v, "w1"));
+    await assertFails(joinWaitlist(v, "w2")); // same round
+    // The book came back (a new round): allowed again.
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), D, "books", "lend-1"), { availableAt: Timestamp.fromMillis(Date.now() + 1000) }));
+    await assertSucceeds(joinWaitlist(v, "w3"));
+    // Left the waitlist: allowed again in the same round.
+    await assertSucceeds(updateDoc(doc(v, D, "requests", "w3"), { cancelledAt: serverTimestamp() }));
+    await assertSucceeds(joinWaitlist(v, "w4"));
+  });
+});
+
+// ---------- Conversations: chats/{requestId} (PR #81) ----------
+describe("chats", () => {
+  const key = (id) => h(id); // sha256 of the lowercased Member ID, as the site and rules compute it
+  const AIKO = { id: "BC-AIKO-003", email: "aiko@example.com", name: "Aiko" };
+  const first = (from, over = {}) => ({
+    bookId: "lend-1", bookTitle: "T", memberName: "Varun",
+    messages: [{ from, text: "Hello", at: 1 }],
+    createdAt: serverTimestamp(), lastAt: serverTimestamp(), lastFrom: from,
+    [from === "member" ? "memberSeenAt" : "ownerSeenAt"]: serverTimestamp(),
+    ...over
+  });
+  beforeEach(() => env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore();
+    await setDoc(doc(db, D, "requests", "r1"), { ...reqData(), requestedAt: Timestamp.now() });
+    await setDoc(doc(db, D, "member_directory", AIKO.id), { memberId: AIKO.id, name: "Aiko", emailHash: h(AIKO.email), createdAt: 1 });
+  }));
+
+  it("the requester starts it, without any Member ID; nobody else can start it as the member", async () => {
+    const v = as("v"); await login(v, "v", VARUN);
+    await assertFails(setDoc(doc(v, D, "chats", "r1"), first("member", { memberId: VARUN.id })));
+    await assertFails(setDoc(doc(v, D, "chats", "r1"), first("member", { ownerKey: key(PRIYA.id) })));
+    await assertFails(setDoc(doc(v, D, "chats", "r1"), first("owner", { ownerKey: key(VARUN.id) })));
+    const a = as("a"); await login(a, "a", AIKO);
+    await assertFails(setDoc(doc(a, D, "chats", "r1"), first("member")));
+    await assertSucceeds(setDoc(doc(v, D, "chats", "r1"), first("member")));
+  });
+
+  it("the owner may write first, stamped with a hash of their own ID only", async () => {
+    const p = as("p"); await login(p, "p", PRIYA);
+    await assertFails(setDoc(doc(p, D, "chats", "r1"), first("owner", { ownerKey: key(VARUN.id) })));
+    await assertFails(setDoc(doc(p, D, "chats", "r1"), first("owner", { ownerKey: key(PRIYA.id), ownerMemberId: PRIYA.id })));
+    await assertSucceeds(setDoc(doc(p, D, "chats", "r1"), first("owner", { ownerKey: key(PRIYA.id) })));
+  });
+
+  it("only the requester and the owner can read it, not other members or the organizer", async () => {
+    const v = as("v"); await login(v, "v", VARUN);
+    await setDoc(doc(v, D, "chats", "r1"), first("member"));
+    await assertSucceeds(getDoc(doc(v, D, "chats", "r1")));
+    const p = as("p"); await login(p, "p", PRIYA);
+    await assertSucceeds(getDoc(doc(p, D, "chats", "r1")));
+    await assertSucceeds(getDocs(query(collection(p, D, "chats"), where("bookId", "==", "lend-1"))));
+    const a = as("a"); await login(a, "a", AIKO);
+    await assertFails(getDoc(doc(a, D, "chats", "r1")));
+    await assertFails(getDocs(query(collection(a, D, "chats"), where("bookId", "==", "lend-1"))));
+    await assertFails(getDoc(doc(admin(), D, "chats", "r1")));
+  });
+
+  it("messages are only added, each by its own sender; each side stamps only its own seen time", async () => {
+    const { arrayUnion } = await import("firebase/firestore");
+    const v = as("v"); await login(v, "v", VARUN);
+    await setDoc(doc(v, D, "chats", "r1"), first("member"));
+    const add = (db, from, text = "More") => updateDoc(doc(db, D, "chats", "r1"), { messages: arrayUnion({ from, text, at: Date.now() }), lastAt: serverTimestamp(), lastFrom: from });
+    await assertSucceeds(add(v, "member"));
+    await assertFails(add(v, "owner"));
+    await assertFails(updateDoc(doc(v, D, "chats", "r1"), { messages: [], lastAt: serverTimestamp(), lastFrom: "member" }));
+    await assertFails(add(v, "member", "x".repeat(1001)));
+    const p = as("p"); await login(p, "p", PRIYA);
+    await assertSucceeds(add(p, "owner"));
+    await assertSucceeds(updateDoc(doc(p, D, "chats", "r1"), { ownerSeenAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(p, D, "chats", "r1"), { memberSeenAt: serverTimestamp() }));
+    // The owner stamps it once, with their own key.
+    await assertFails(updateDoc(doc(p, D, "chats", "r1"), { ownerKey: key(VARUN.id) }));
+    await assertSucceeds(updateDoc(doc(p, D, "chats", "r1"), { ownerKey: key(PRIYA.id) }));
+    await assertFails(updateDoc(doc(p, D, "chats", "r1"), { ownerKey: key(PRIYA.id) + "x" }));
+    const a = as("a"); await login(a, "a", AIKO);
+    await assertFails(add(a, "member"));
+  });
+
+  it("the stamped owner keeps the chat after the book's owner record moves on (Pass Along)", async () => {
+    const p = as("p"); await login(p, "p", PRIYA);
+    await setDoc(doc(p, D, "chats", "r1"), first("owner", { ownerKey: key(PRIYA.id) }));
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), D, "book_contacts", "lend-1"), { ownerMemberId: VARUN.id, ownerEmail: VARUN.email, updatedAt: 9 }));
+    await assertSucceeds(getDoc(doc(p, D, "chats", "r1")));
+    await assertSucceeds(getDocs(query(collection(p, D, "chats"), where("ownerKey", "==", key(PRIYA.id)))));
   });
 });

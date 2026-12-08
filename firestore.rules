@@ -160,6 +160,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
              'join_welcome', 'request_copy', 'helper_request', 'helper_available',
              'helper_cancelled', 'contact', 'addbook_copy', 'status_copy',
+             'helper_chat_digest',
              'updatedAt', 'updatedBy',
              // Formspree switches (removed in Dec 2026), kept so records
              // saved with them can still be changed.
@@ -745,10 +746,14 @@ service cloud.firestore {
           && get(requestPath(chatId)).data.requesterMemberId == sessionMember();
       }
       // The owner: the book's owner now, or the one who stamped the chat
-      // (ownerMemberId), so a Pass Along book's chats stay with its owner
-      // after the book moves to its reader.
+      // (ownerKey: a hash of their Member ID, so the requester, who can read
+      // the chat, never sees the owner's ID), so a Pass Along book's chats
+      // stay with its owner after the book moves to its reader.
+      function myKey() {
+        return hashing.sha256(sessionMember().lower()).toHexString().lower();
+      }
       function isChatOwner() {
-        return resource.data.get('ownerMemberId', '') == sessionMember()
+        return resource.data.get('ownerKey', '') == myKey()
           || bookOwnerId(resource.data.bookId) == sessionMember();
       }
       function chatRole() {
@@ -769,9 +774,9 @@ service cloud.firestore {
         let changed = request.resource.data.diff(resource.data).affectedKeys();
         return (changed.hasOnly([seenKey(role)]) && request.resource.data[seenKey(role)] == request.time)
           // The owner stamps the chat as theirs once (see isChatOwner).
-          || (role == 'owner' && changed.hasOnly(['ownerMemberId'])
-              && !('ownerMemberId' in resource.data)
-              && request.resource.data.ownerMemberId == sessionMember())
+          || (role == 'owner' && changed.hasOnly(['ownerKey'])
+              && !('ownerKey' in resource.data)
+              && request.resource.data.ownerKey == myKey())
           || (after.size() == before.size() + 1 && after.size() <= 300
               && after[0:before.size()] == before
               && validChatMsg(after[before.size()], role)
@@ -782,7 +787,7 @@ service cloud.firestore {
       }
       function newChatOk(role) {
         let d = request.resource.data;
-        return d.keys().hasOnly(['bookId', 'bookTitle', 'memberName', 'ownerMemberId',
+        return d.keys().hasOnly(['bookId', 'bookTitle', 'memberName', 'ownerKey',
                                  'messages', 'createdAt', 'lastAt', 'lastFrom', seenKey(role)])
           && d.createdAt == request.time && d.lastAt == request.time && d[seenKey(role)] == request.time
           && d.lastFrom == role
@@ -795,11 +800,11 @@ service cloud.firestore {
         && request.resource.data.bookId is string
         && get(requestPath(chatId)).data.bookId == request.resource.data.bookId
         && ((isRequester()
-             && !('ownerMemberId' in request.resource.data)
+             && !('ownerKey' in request.resource.data)
              && bookOwnerId(request.resource.data.bookId) != sessionMember()
              && newChatOk('member'))
             || (bookOwnerId(request.resource.data.bookId) == sessionMember()
-                && request.resource.data.ownerMemberId == sessionMember()
+                && request.resource.data.ownerKey == myKey()
                 && newChatOk('owner')));
       allow read: if hasSession() && (isRequester() || isChatOwner());
       allow update: if hasSession() && chatRole() != '' && chatUpdateOk(chatRole());

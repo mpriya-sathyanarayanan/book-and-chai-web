@@ -21,6 +21,7 @@ export const EMAIL_SWITCHES: EmailSwitch[] = [
   { key: "join_welcome", label: "Join the Circle: welcome email to the new member", service: "EmailJS" },
   { key: "helper_request", label: "Request / Waitlist: alert to the book's owner", service: "Mail helper" },
   { key: "helper_available", label: "Book available again: email the waitlist", service: "Mail helper" },
+  { key: "helper_chat_digest", label: "Conversations: daily email about unread messages (19:00)", service: "Mail helper" },
   { key: "contact", label: "Contact form: message to the circle inbox", service: "EmailJS" }
 ];
 

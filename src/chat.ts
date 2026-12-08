@@ -8,6 +8,7 @@
 
 import { arrayUnion, doc, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 import { appId } from "./config";
+import { emailKey } from "./emailKey";
 import { db } from "./firebase";
 import { t } from "./i18n";
 import { requireLogin, renderMemberNav } from "./login";
@@ -143,7 +144,9 @@ export async function sendChatMessage(chatId, text, kind = "") {
           bookId: ctx.bookId,
           bookTitle: book.title,
           memberName: ctx.memberName || t("member_fallback"),
-          ...(role === "owner" ? { ownerMemberId: currentMember.id } : {}),
+          // The owner's stamp is a hash of their Member ID: the requester can
+          // read the chat, and never sees the owner's ID.
+          ...(role === "owner" ? { ownerKey: await emailKey(currentMember.id) } : {}),
           messages: [msg],
           createdAt: serverTimestamp(),
           lastAt: serverTimestamp(),
