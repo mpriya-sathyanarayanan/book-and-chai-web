@@ -228,7 +228,10 @@ describe("Chats stay, and open from Requests in Conversations", () => {
     // Varun (owner) sees it: the chat is stamped as his.
     await logIn(VARUN);
     await settle();
-    expect(fake.store.get(PASS_CHAT)).toMatchObject({ ownerMemberId: VARUN.id });
+    // Stamped with a hash of his Member ID, never the ID itself (Priya can read this chat).
+    const { emailKey } = await import("../src/emailKey");
+    expect(fake.store.get(PASS_CHAT)).toMatchObject({ ownerKey: await emailKey(VARUN.id) });
+    expect(JSON.stringify(fake.store.get(PASS_CHAT))).not.toContain(VARUN.id);
 
     // He passes it along; Priya now holds it (its owner record moves to her).
     const at = Date.now();

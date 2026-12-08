@@ -97,7 +97,7 @@ const ownerRequestsByBook = new Map(); // bookId -> rows
 let myChatRows = [];
 const myChatDocs = new Map(); // request id -> chat (my own requests' chats)
 let myChatUnsubs = new Map(); // request id -> listener
-let stampedChatRows = []; // chats I own (stamped ownerMemberId): they stay after a Pass Along moves on
+let stampedChatRows = []; // chats I own (stamped ownerKey, a hash of my ID): they stay after a Pass Along moves on
 const ownerChatsByBook = new Map(); // bookId -> chats about my book
 function refreshChats() {
   memberData.chats = new Map([...stampedChatRows, ...[...ownerChatsByBook.values()].flat(), ...myChatRows].map((c) => [String(c.id), c]));
@@ -171,10 +171,14 @@ function startMemberListeners() {
     ensureEvents(waiting, renderBooks);
     renderBooks();
   }, "my requests");
-  listen(query(dataCol("chats"), where("ownerMemberId", "==", me)), (rows) => {
-    stampedChatRows = rows;
-    refreshChats();
-  }, "chats about my books");
+  // (ownerKey is a hash of the owner's Member ID, so requesters never see it.)
+  emailKey(me).then((myKey) => {
+    if (currentMember?.id !== me) return; // logged out meanwhile
+    listen(query(dataCol("chats"), where("ownerKey", "==", myKey)), (rows) => {
+      stampedChatRows = rows;
+      refreshChats();
+    }, "chats about my books");
+  });
   listen(query(dataCol("favorites"), where("memberId", "==", me)), (rows) => {
     memberData.favorites = new Map(rows.map((r) => [String(r.bookId), toMillis(r.createdAt) || Date.now()]));
     renderBooks();
@@ -266,8 +270,9 @@ function syncOwnerRequestListeners() {
         // Stamp new chats about my book as mine, so they stay with me even
         // after this (Pass Along) book moves to its reader.
         for (const c of rows) {
-          if (c.ownerMemberId || !currentMember || memberData.myRequests.some((r) => String(r.id) === String(c.id))) continue;
-          setDoc(doc(db, "artifacts", appId, "public", "data", "chats", c.id), { ownerMemberId: currentMember.id }, { merge: true })
+          if (c.ownerKey || !currentMember || memberData.myRequests.some((r) => String(r.id) === String(c.id))) continue;
+          emailKey(currentMember.id)
+            .then((ownerKey) => setDoc(doc(db, "artifacts", appId, "public", "data", "chats", c.id), { ownerKey }, { merge: true }))
             .catch((err) => console.error("Chat owner stamp error:", err?.code, err?.message, err));
         }
         renderMemberNav();

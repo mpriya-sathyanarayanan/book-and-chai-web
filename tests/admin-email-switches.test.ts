@@ -30,8 +30,8 @@ describe("Admin page: Email switches panel", () => {
       document.querySelector<HTMLInputElement>(`[data-sw-env="${env}"][data-sw-key="${key}"]`);
     expect(box("production", "join_welcome")?.checked).toBe(false); // saved off
     expect(box("production", "helper_request")?.checked).toBe(true); // default on
-    // Only these four emails are left: the rest are in the chat / on My page now.
-    expect(EMAIL_SWITCHES.map((s) => s.key)).toEqual(["join_welcome", "helper_request", "helper_available", "contact"]);
+    // Only these emails are left: the rest are in the chat / on My page now.
+    expect(EMAIL_SWITCHES.map((s) => s.key)).toEqual(["join_welcome", "helper_request", "helper_available", "helper_chat_digest", "contact"]);
     expect(box("test", "join_welcome")?.checked).toBe(false); // test default off
     expect(box("test", "helper_request")?.checked).toBe(false); // mail helper: serves test too, off by default
   });

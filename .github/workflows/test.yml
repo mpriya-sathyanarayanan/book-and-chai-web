@@ -1,7 +1,8 @@
 name: Tests
 
 # Runs the unit tests on every pull request, so a failing form shows up on
-# the PR before it's merged. (deploy.yml runs them again before deploying.)
+# the PR before it's merged (deploy.yml runs them again before deploying),
+# and the Firestore rules tests against the emulator (needs Java).
 on:
   pull_request:
     branches: [main]
@@ -24,3 +25,19 @@ jobs:
         run: npm test
       - name: Type check and build
         run: npm run build
+
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install
+        run: npm ci
+      - name: Firestore rules tests (emulator)
+        run: npm run test:rules

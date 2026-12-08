@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import vm from "node:vm";
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 
 const code = readFileSync(resolve(__dirname, "../mail-helper/Code.js"), "utf8");
@@ -64,10 +65,11 @@ const UrlFetchApp = {
     }
     if (rest.endsWith(":runQuery")) {
       const q = JSON.parse(opts.payload!).structuredQuery;
-      const col = `${DATA}/${q.from[0].collectionId}/`;
-      const f = q.where.fieldFilter;
+      // The query's parent: the data root, or a document (e.g. books/<id>).
+      const col = `${rest.slice(0, -":runQuery".length)}/${q.from[0].collectionId}/`;
+      const f = q.where?.fieldFilter;
       const rows = [...db.entries()]
-        .filter(([p, d]) => p.startsWith(col) && !p.slice(col.length).includes("/") && d[f.field.fieldPath] === f.value.stringValue)
+        .filter(([p, d]) => p.startsWith(col) && !p.slice(col.length).includes("/") && (!f || d[f.field.fieldPath] === f.value.stringValue))
         .map(([p, d]) => ({ document: toDoc(p, d) }));
       return response(200, rows.length ? rows : [{ readTime: iso() }]);
     }
@@ -82,6 +84,55 @@ const UrlFetchApp = {
     return d ? response(200, toDoc(rest, d)) : response(404, {});
   }
 };
+
+// Drive, for the nightly backup: one folder with its files.
+let driveFiles: { name: string; content: string; created: Date; trashed: boolean }[];
+const DriveApp = {
+  getFoldersByName: () => {
+    let given = false;
+    return { hasNext: () => !given && folderMade, next: () => ((given = true), folder) };
+  },
+  createFolder: () => ((folderMade = true), folder)
+};
+let folderMade = false;
+const folder = {
+  createFile: (name: string, content: string) => driveFiles.push({ name, content, created: new Date(), trashed: false }),
+  getFiles: () => {
+    const list = [...driveFiles];
+    return { hasNext: () => list.length > 0, next: () => {
+      const f = list.shift()!;
+      return { getDateCreated: () => f.created, setTrashed: (v: boolean) => (f.trashed = v) };
+    } };
+  }
+};
+
+function context() {
+  return vm.createContext({
+    UrlFetchApp,
+    DriveApp,
+    MailApp: { sendEmail: (m: Record<string, string>) => sent.push(m), getRemainingDailyQuota: () => 100 },
+    ScriptApp: { getOAuthToken: () => "admin-oauth" },
+    Utilities: {
+      base64DecodeWebSafe: (s: string) => [...Buffer.from(s.replace(/=+$/, ""), "base64url")],
+      newBlob: (bytes: number[]) => ({ getDataAsString: () => Buffer.from(bytes).toString("utf8") }),
+      formatDate: (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, ""),
+      DigestAlgorithm: { SHA_256: "sha256" },
+      computeDigest: (_alg: string, str: string) => [...createHash("sha256").update(str).digest()].map((b) => (b > 127 ? b - 256 : b))
+    },
+    ContentService: {
+      MimeType: { JSON: "json" },
+      createTextOutput: (s: string) => ({ setMimeType: () => JSON.parse(s) })
+    },
+    console
+  });
+}
+
+// A daily job (time trigger), e.g. "dailyChatDigest".
+function runJob(name: string) {
+  const ctx = context();
+  vm.runInContext(code, ctx);
+  return (ctx[name] as () => unknown)();
+}
 
 function run(body: Doc) {
   const ctx = vm.createContext({
@@ -107,6 +158,8 @@ const login = (uid: string, m: { id: string; email: string }, msAgo = 0) =>
   put(`member_sessions/${uid}`, { memberId: m.id, email: m.email, verifiedAt: ts(msAgo) });
 
 beforeEach(() => {
+  driveFiles = [];
+  folderMade = false;
   store = new Map();
   testStore = new Map();
   sent = [];
@@ -291,5 +344,78 @@ describe("organizer and Pass Along handovers", () => {
     login("u-aiko", AIKO);
     expect(run({ action: "request", idToken: token("u-aiko"), requestId: "w2" })).toMatchObject({ ok: true, sent: 1 });
     expect(sent[0].to).toBe(VARUN.email);
+  });
+});
+
+describe("Daily: email about unread Conversations messages", () => {
+  const sha = (x: string) => createHash("sha256").update(x.trim().toLowerCase()).digest("hex");
+  beforeEach(() => {
+    put("members/BC-PRIY-001", { memberId: PRIYA.id, email: PRIYA.email });
+    put("members/BC-VARU-002", { memberId: VARUN.id, email: VARUN.email });
+  });
+
+  it("tells the member about the owner's unread reply, once, without the text or any Member ID", () => {
+    put("chats/r1", { bookId: "lend-1", bookTitle: "The Psychology of Money", memberName: "Varun", lastFrom: "owner", lastAt: ts(2 * 3600000) });
+    expect(runJob("dailyChatDigest")).toBe(1);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ to: VARUN.email, subject: "Book & Chai: you have new messages" });
+    expect(sent[0].htmlBody).toContain("The Psychology of Money");
+    expect(sent[0].htmlBody).toContain("from Priya");
+    expect(sent[0].htmlBody).not.toContain(VARUN.id);
+    expect(sent[0].htmlBody).not.toContain(PRIYA.id);
+    // The next run doesn't repeat it.
+    expect(runJob("dailyChatDigest")).toBe(0);
+  });
+
+  it("tells the owner (found by the chat's ownerKey) about the member's message", () => {
+    put("chats/r1", { bookId: "lend-1", bookTitle: "The Psychology of Money", memberName: "Varun", ownerKey: sha(PRIYA.id), lastFrom: "member", lastAt: ts(3 * 3600000) });
+    runJob("dailyChatDigest");
+    expect(sent.map((m) => m.to)).toEqual([PRIYA.email]);
+    expect(sent[0].htmlBody).toContain("from Varun");
+  });
+
+  it("skips messages already read, very new, or older than a day; nothing when switched off", () => {
+    put("chats/r1", { bookId: "lend-1", bookTitle: "T", lastFrom: "owner", lastAt: ts(2 * 3600000), memberSeenAt: ts(3600000) });
+    put("chats/r2", { bookId: "lend-1", bookTitle: "T", lastFrom: "owner", lastAt: ts(10 * 60000) });
+    put("chats/r3", { bookId: "lend-1", bookTitle: "T", lastFrom: "owner", lastAt: ts(30 * 3600000) });
+    put("requests/r2", { bookId: "lend-1", requesterMemberId: VARUN.id, requesterContact: VARUN.email });
+    put("requests/r3", { bookId: "lend-1", requesterMemberId: VARUN.id, requesterContact: VARUN.email });
+    expect(runJob("dailyChatDigest")).toBe(0);
+    put("chats/r1", { bookId: "lend-1", bookTitle: "T", lastFrom: "owner", lastAt: ts(2 * 3600000) });
+    put("meta/email_switches", { helper_chat_digest: false });
+    expect(runJob("dailyChatDigest")).toBe(0);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("the test site's digest is off unless switched on", () => {
+    testStore.set(`${DATA}/requests/t1`, { bookId: "b", requesterMemberId: VARUN.id, requesterContact: VARUN.email });
+    testStore.set(`${DATA}/chats/t1`, { bookId: "b", bookTitle: "T", lastFrom: "owner", lastAt: ts(2 * 3600000) });
+    expect(runJob("dailyChatDigest")).toBe(0);
+    testStore.set(`${DATA}/meta/email_switches`, { helper_chat_digest: true });
+    expect(runJob("dailyChatDigest")).toBe(1);
+    expect(sent[0].subject).toBe("[TEST] Book & Chai: you have new messages");
+  });
+});
+
+describe("Daily: backup of the production database to Drive", () => {
+  it("writes one JSON file with every collection and each book's history, leaving out logins", () => {
+    put("books/lend-1/events/e1", { type: "listed", at: ts() });
+    const name = String(runJob("dailyBackup"));
+    expect(name).toMatch(/^book-and-chai-backup-.*\.json \(\d+ records\)$/);
+    expect(driveFiles).toHaveLength(1);
+    const data = JSON.parse(driveFiles[0].content);
+    expect(data.project).toBe("book-and-chai");
+    expect(data.collections.books).toHaveLength(1);
+    expect(data.collections["books/*/events"]).toHaveLength(1);
+    expect(data.collections.requests).toHaveLength(1);
+    expect(data.collections).not.toHaveProperty("member_sessions");
+  });
+
+  it("moves backups older than 14 days to the bin", () => {
+    driveFiles.push({ name: "old.json", content: "{}", created: new Date(Date.now() - 15 * 86400000), trashed: false });
+    folderMade = true;
+    runJob("dailyBackup");
+    expect(driveFiles.find((f) => f.name === "old.json")?.trashed).toBe(true);
+    expect(driveFiles.filter((f) => !f.trashed)).toHaveLength(1);
   });
 });
