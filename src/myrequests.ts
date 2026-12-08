@@ -13,7 +13,7 @@ import { reqTime } from "./notifications";
 import { reportFoldHtml } from "./reports";
 import { reportMs } from "./reportThread";
 import { applyStatusChange } from "./status";
-import { bookById, renderBooks } from "./shelf";
+import { bookById, otherAvailableCopy, renderBooks } from "./shelf";
 import { appState } from "./state";
 import { showToast } from "./ui";
 import {
@@ -233,6 +233,8 @@ export function renderMyRequestsPanel() {
         let actions = "";
         const again = requestAgainKind(x);
         if (state === "waiting" && book?.status === "Available") actions = myActionBtn("request-now", id, "my_btn_request_now", true);
+        // Still waiting, but another member's copy is available now: a note.
+        const other = waitingOnly ? otherAvailableCopy(book) : null;
         // Ended without the book reaching me: request it again, or join its waitlist.
         if (again) actions = myActionBtn("request-now", id, again === "available" ? "my_btn_request_again" : "my_btn_join_waitlist", true);
         if (state === "with_me" && book?.tier === "pass-along") actions = myActionBtn("pass-on", id, "my_btn_pass_on", true);
@@ -247,6 +249,7 @@ export function renderMyRequestsPanel() {
         <article class="my-card" data-my-req="${escapeHtml(id)}">
           ${head}
           ${myRequestLine(x)}
+          ${other ? `<p class="text-xs text-forest mt-1.5 leading-relaxed">${escapeHtml(t("req_other_copy"))}</p>` : ""}
           ${book && !again && !waitingOnly ? `<div class="mt-3">${state === "ended" ? myRoundProgress(book, reqTime(r)).html : progressStepsHtml(book)}</div>` : ""}
           ${actions ? `<div class="book-actions mt-3">${actions}</div>` : ""}
           ${myReportsHtml(id)}

@@ -126,13 +126,19 @@ describe("Add Book form (submitNewBook)", () => {
   });
 });
 
-describe("Add Book: one listing per book", () => {
+describe("Add Book: a second copy is fine, the same member's twice is not", () => {
   beforeEach(loadSite);
 
-  it("refuses a book that's already on the shelf (same main title and author)", async () => {
-    fill({ "new-member-id": VARUN.id, "new-owner-email": VARUN.email, "new-owner": VARUN.name, "new-title": "The Psychology of Money: Timeless lessons", "new-author": "Housel", "new-city": "Tokyo" });
+  it("lets another member list their own copy of a book already on the shelf", async () => {
+    fill({ "new-member-id": VARUN.id, "new-owner-email": VARUN.email, "new-owner": VARUN.name, "new-title": "The Psychology of Money", "new-author": "Morgan Housel", "new-city": "Tokyo" });
+    await submit("submitNewBook", "#add-book-form");
+    expect(writesTo("books")).toHaveLength(1);
+  });
+
+  it("refuses the same book from the member who already lists it", async () => {
+    fill({ "new-member-id": PRIYA.id, "new-owner-email": PRIYA.email, "new-owner": PRIYA.name, "new-title": "The Psychology of Money: Timeless lessons", "new-author": "Housel", "new-city": "Tokyo" });
     await submit("submitNewBook", "#add-book-form");
     expect(writesTo("books")).toHaveLength(0);
-    expect(text("add-id-error-text")).toContain("already on the shelf");
+    expect(text("add-id-error-text")).toContain("already listed");
   });
 });
