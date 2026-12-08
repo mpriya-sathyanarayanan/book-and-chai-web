@@ -1253,7 +1253,8 @@ describe("My requests", () => {
     tab("requests");
     expect(card("lend-1")?.textContent).toContain("Your request has ended. The book is available again");
     expect(card("lend-1")?.querySelector('[data-my-action="request-now"]')?.textContent).toBe("Request again");
-    expect(card("lend-1")?.querySelector(".progress-steps")).not.toBeNull(); // the book's line stays
+    // The button replaces the book's progress bar.
+    expect(card("lend-1")?.querySelector(".progress-steps")).toBeNull();
     act("req-cancel");
     fake.writes = [];
     act("req-cancel-yes");
