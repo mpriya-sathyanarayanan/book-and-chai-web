@@ -195,24 +195,29 @@
 
       <!-- Filter Controls -->
       <div class="filter-bar">
-        <div class="tier-row flex flex-wrap items-center gap-2">
-          <button data-tier="all" onclick="setTierFilter('all')" data-i18n="filter_all" class="tier-btn is-active cursor-pointer">All</button>
-          <button data-tier="pass-along" onclick="setTierFilter('pass-along')" data-i18n="filter_pass" class="tier-btn cursor-pointer">Pass Along</button>
-          <button data-tier="lend" onclick="setTierFilter('lend')" class="tier-btn cursor-pointer"><span data-i18n="filter_lend" class="tier-long">Lend · 30d</span><span data-i18n="filter_lend_short" class="tier-short">Lend</span></button>
-          <button data-tier="mine" onclick="setTierFilter('mine')" data-i18n="filter_mine" class="member-only tier-btn cursor-pointer">My books</button>
+        <!-- Which books: everyone's, mine, or my favourites (the last two for logged-in members) -->
+        <div class="scope-tabs member-only" role="group" aria-label="Show">
+          <button type="button" data-scope="all" onclick="setShelfScope('all')" class="scope-tab is-active cursor-pointer" aria-pressed="true"><span data-i18n="scope_all" class="scope-long">All books</span><span data-i18n="scope_all_short" class="scope-short">All</span></button>
+          <button type="button" data-scope="mine" onclick="setShelfScope('mine')" class="scope-tab cursor-pointer" aria-pressed="false"><span data-i18n="scope_mine">My books</span></button>
+          <button type="button" data-scope="fav" onclick="setShelfScope('fav')" class="scope-tab cursor-pointer" aria-pressed="false" data-i18n-aria-label="scope_fav_label" aria-label="Favourites"><span aria-hidden="true">★</span><span data-i18n="scope_fav" class="scope-long">Favourites</span></button>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="filter-row">
           <div class="search-wrap">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
             <input type="text" id="search-input" oninput="onShelfFilterChange()" data-i18n-placeholder="search_placeholder" placeholder="Search title, author, city..." aria-label="Search the shelf" />
           </div>
-          <select id="status-filter" onchange="onShelfFilterChange()" class="editorial-select cursor-pointer" aria-label="Filter by status">
-            <option value="all" data-i18n="status_all">All Status</option>
-            <option value="Available" data-i18n="status_available">Available</option>
-            <option value="Requested" data-i18n="status_requested">Requested</option>
-            <option value="Borrowed" data-i18n="status_borrowed">Borrowed</option>
-          </select>
+          <div class="filter-controls">
+            <!-- Pass Along and Lend are toggles: none on shows both kinds -->
+            <button type="button" data-kind="pass-along" onclick="toggleKindFilter('pass-along')" data-i18n="filter_pass" class="kind-btn cursor-pointer" aria-pressed="false">Pass Along</button>
+            <button type="button" data-kind="lend" onclick="toggleKindFilter('lend')" data-i18n="filter_lend_30" class="kind-btn cursor-pointer" aria-pressed="false">Lend (30 days)</button>
+            <select id="status-filter" onchange="onShelfFilterChange()" class="editorial-select cursor-pointer" aria-label="Filter by status">
+              <option value="all" data-i18n="status_all">Status</option>
+              <option value="Available" data-i18n="status_available">Available</option>
+              <option value="Requested" data-i18n="status_requested">Requested</option>
+              <option value="Borrowed" data-i18n="status_borrowed">Borrowed</option>
+            </select>
+          </div>
         </div>
       </div>
 

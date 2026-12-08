@@ -24,7 +24,7 @@ import {
 import { myPages, onMyPageAction, openMyPage, renderMyPage, setMyTab } from "./mypage";
 import { openRequestModal, submitBookRequest, toggleRequestPostalNote } from "./requests";
 import { hideSharePanel, shareBookFromCard } from "./share";
-import { goToShelfPage, onShelfFilterChange, renderBooks, resetFilters, setTierFilter } from "./shelf";
+import { goToShelfPage, onShelfFilterChange, renderBooks, resetFilters, setShelfScope, toggleKindFilter } from "./shelf";
 import { appState } from "./state";
 import { openConfirmStatusModal, submitConfirmStatus } from "./status";
 import {
@@ -41,7 +41,8 @@ window.openModal = openModal;
 window.closeModal = closeModal;
 window.switchToInviteModal = switchToInviteModal;
 window.switchFromRequestToInviteModal = switchFromRequestToInviteModal;
-window.setTierFilter = setTierFilter;
+window.setShelfScope = setShelfScope;
+window.toggleKindFilter = toggleKindFilter;
 window.resetFilters = resetFilters;
 window.renderBooks = renderBooks;
 window.onShelfFilterChange = onShelfFilterChange;

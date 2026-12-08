@@ -240,8 +240,15 @@ export const I18N = {
     filter_lend: "Lend · 30d",
     filter_lend_short: "Lend",
     filter_mine: "My books",
+    filter_lend_30: "Lend (30 days)",
+    scope_all: "All books",
+    scope_all_short: "All",
+    scope_mine: "My books",
+    scope_fav: "Favourites",
+    scope_fav_label: "Favourites",
+    shelf_fav_empty: "No favourites yet. Tap the ☆ on any book to keep it here.",
     search_placeholder: "Search title, author, city...",
-    status_all: "All Status",
+    status_all: "Status",
     status_available: "Available",
     status_requested: "Requested",
     status_borrowed: "Borrowed",
@@ -705,8 +712,15 @@ export const I18N = {
     filter_lend: "Lend · 30日",
     filter_lend_short: "Lend",
     filter_mine: "登録した本",
+    filter_lend_30: "Lend（30日）",
+    scope_all: "すべての本",
+    scope_all_short: "すべて",
+    scope_mine: "登録した本",
+    scope_fav: "お気に入り",
+    scope_fav_label: "お気に入り",
+    shelf_fav_empty: "お気に入りはまだありません。本の ☆ をタップすると、ここに表示されます。",
     search_placeholder: "書名・著者・持ち主・都市で検索...",
-    status_all: "すべての状態",
+    status_all: "状態",
     status_available: "貸出可能",
     status_requested: "リクエスト中 · 調整中",
     status_borrowed: "貸出中",
@@ -979,6 +993,13 @@ export function setLanguage(lang) {
     const key = el.getAttribute("data-i18n-placeholder");
     if (key && I18N[currentLang][key]) {
       el.setAttribute("placeholder", I18N[currentLang][key]);
+    }
+  });
+
+  document.querySelectorAll("[data-i18n-aria-label]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-aria-label");
+    if (key && I18N[currentLang][key]) {
+      el.setAttribute("aria-label", I18N[currentLang][key]);
     }
   });
 

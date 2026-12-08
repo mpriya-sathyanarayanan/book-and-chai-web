@@ -11,7 +11,8 @@ import { appState } from "./state";
 import { findCopies } from "./bookMatch";
 import { activityHtml, escapeHtml, fillTemplate } from "./util";
 
-export let activeTierFilter = "all";
+export let activeScope = "all";
+const activeKinds = new Set();
 
 export const COVER_PALETTES = [
   "bg-gradient-to-br from-[#233934] via-[#2F5241] to-[#16241F]",
@@ -40,22 +41,44 @@ export function bookById(id) {
   return appState.books.find((b) => String(b.id) === String(id));
 }
 
-export function setTierFilter(tier) {
-  activeTierFilter = tier;
+// The tabs at the top of the filter card: everyone's books, my own, or my
+// favourites (the last two for logged-in members).
+export function setShelfScope(scope) {
+  activeScope = scope;
   shelfPage = 1;
-  document.querySelectorAll(".tier-btn").forEach((btn) => {
-    btn.classList.toggle("is-active", btn.dataset.tier === tier);
+  document.querySelectorAll(".scope-tab").forEach((btn) => {
+    const on = btn.dataset.scope === scope;
+    btn.classList.toggle("is-active", on);
+    btn.setAttribute("aria-pressed", String(on));
   });
   renderBooks();
 }
 
+// Pass Along and Lend are toggles: with neither on, both kinds show.
+function paintKindButtons() {
+  document.querySelectorAll(".kind-btn").forEach((btn) => {
+    const on = activeKinds.has(btn.dataset.kind);
+    btn.classList.toggle("is-active", on);
+    btn.setAttribute("aria-pressed", String(on));
+  });
+}
+
+export function toggleKindFilter(kind) {
+  if (activeKinds.has(kind)) activeKinds.delete(kind);
+  else activeKinds.add(kind);
+  shelfPage = 1;
+  paintKindButtons();
+  renderBooks();
+}
+
 export function resetFilters() {
-  setTierFilter("all");
+  activeKinds.clear();
+  paintKindButtons();
   const searchEl = document.getElementById("search-input");
   const statusEl = document.getElementById("status-filter");
   if (searchEl) searchEl.value = "";
   if (statusEl) statusEl.value = "all";
-  renderBooks();
+  setShelfScope("all");
 }
 
 // ---------- Shelf paging ----------
@@ -141,9 +164,9 @@ export function renderBooks() {
   const statusFilter = document.getElementById("status-filter")?.value || "all";
 
   const filtered = appState.books.filter((book) => {
-    const matchesTier =
-      activeTierFilter === "all" ||
-      (activeTierFilter === "mine" ? isMyBook(book) : book.tier === activeTierFilter);
+    const matchesScope =
+      activeScope === "mine" ? isMyBook(book) : activeScope === "fav" ? memberData.favorites.has(String(book.id)) : true;
+    const matchesKind = activeKinds.size === 0 || activeKinds.has(book.tier);
     const matchesStatus = statusFilter === "all" || book.status === statusFilter;
     const matchesSearch =
       !searchQuery ||
@@ -151,11 +174,13 @@ export function renderBooks() {
       (book.author || "").toLowerCase().includes(searchQuery) ||
       (book.owner || "").toLowerCase().includes(searchQuery) ||
       (book.city || "").toLowerCase().includes(searchQuery);
-    return matchesTier && matchesStatus && matchesSearch;
+    return matchesScope && matchesKind && matchesStatus && matchesSearch;
   });
 
   const emptyTitle = emptyEl.querySelector("[data-i18n='empty_title']");
-  if (emptyTitle) emptyTitle.textContent = t(activeTierFilter === "mine" && !searchQuery && statusFilter === "all" ? "my_books_empty" : "empty_title");
+  const onlyScope = !searchQuery && statusFilter === "all" && activeKinds.size === 0;
+  const emptyKey = onlyScope && activeScope === "mine" ? "my_books_empty" : onlyScope && activeScope === "fav" ? "shelf_fav_empty" : "empty_title";
+  if (emptyTitle) emptyTitle.textContent = t(emptyKey);
   if (filtered.length === 0) {
     listEl.innerHTML = "";
     emptyEl.classList.remove("hidden");

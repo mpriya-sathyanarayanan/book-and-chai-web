@@ -175,22 +175,39 @@ html[lang="ja"] .section-title { letter-spacing: 0; }
 .stamp-lend { color: var(--bc-rust); background: rgba(180, 83, 47, .1); }
 
 /* ---------- Shelf ---------- */
-.filter-bar { display: flex; flex-direction: column; gap: .9rem; padding: .9rem; border-radius: var(--bc-radius); background: #fff; border: 1px solid var(--bc-line); }
-@media (min-width: 640px) { .filter-bar { flex-direction: row; align-items: center; justify-content: space-between; } }
-.tier-btn { padding: .55rem 1rem; border-radius: 999px; font-size: .82rem; font-weight: 600; color: var(--bc-text); background: var(--bc-soft); border: 1px solid transparent; }
-.tier-btn:hover { color: var(--bc-ink); border-color: var(--bc-line); }
-.tier-btn.is-active { background: var(--bc-ink); color: #fff; }
-.tier-btn .tier-short { display: none; }
-/* Phones: the filter pills stay on one row ("Lend · 30d" shortens to "Lend"). */
-@media (max-width: 520px) {
-  .tier-row { flex-wrap: nowrap; gap: .3rem; overflow-x: auto; scrollbar-width: none; }
-  .tier-btn { flex-shrink: 0; white-space: nowrap; padding: .5rem .7rem; font-size: .78rem; }
-  .tier-btn .tier-long { display: none; }
-  .tier-btn .tier-short { display: inline; }
+.filter-bar { display: flex; flex-direction: column; gap: .8rem; padding: .9rem; border-radius: var(--bc-radius); background: #fff; border: 1px solid var(--bc-line); }
+/* Top: segmented tabs (All books | My books | ★ Favourites), members only. */
+.scope-tabs { display: inline-flex; align-self: flex-start; gap: .2rem; padding: .25rem; border-radius: 999px; background: var(--bc-soft); border: 1px solid var(--bc-line); }
+.scope-tab { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; padding: .5rem 1.1rem; border-radius: 999px; font-size: .84rem; font-weight: 600; color: var(--bc-text); white-space: nowrap; }
+.scope-tab:hover { color: var(--bc-ink); }
+.scope-tab.is-active { background: var(--bc-green); color: #fff; box-shadow: 0 1px 3px rgba(18, 26, 46, .18); }
+.scope-tab[data-scope="fav"] > span[aria-hidden] { color: var(--bc-gold); }
+.scope-tab .scope-short { display: none; }
+/* Below: search, then the Pass Along / Lend toggles and Status. */
+.filter-row { display: flex; flex-direction: column; gap: .6rem; }
+.filter-controls { display: flex; align-items: center; gap: .5rem; }
+@media (min-width: 640px) {
+  .filter-row { flex-direction: row; align-items: center; }
+  .filter-row .search-wrap { flex: 1 1 auto; }
+  .filter-controls { flex: 0 0 auto; }
+}
+.kind-btn { height: 2.6rem; padding: 0 1.05rem; border-radius: 999px; font-size: .84rem; font-weight: 600; white-space: nowrap; color: var(--bc-ink); background: #fff; border: 1px solid var(--bc-line); }
+.kind-btn:hover { border-color: var(--bc-green); }
+.kind-btn.is-active { background: var(--bc-green); border-color: var(--bc-green); color: #fff; }
+/* Phones: tabs fill the row (All | My books | ★), search full width, then
+   Pass Along, Lend (30 days) and Status on one row. */
+@media (max-width: 639px) {
+  .scope-tabs { display: flex; align-self: stretch; }
+  .scope-tab { flex: 1 1 0; padding: .5rem .6rem; }
+  .scope-tab .scope-long { display: none; }
+  .scope-tab .scope-short { display: inline; }
+  .filter-controls { gap: .35rem; }
+  .kind-btn { flex: 0 0 auto; padding: 0 .75rem; font-size: .78rem; }
+  .filter-controls #status-filter { flex: 1 1 auto; min-width: 0; max-width: none; font-size: .78rem; }
 }
 @media (max-width: 380px) {
-  .tier-row { gap: .25rem; }
-  .tier-btn { padding: .45rem .5rem; font-size: .72rem; }
+  .kind-btn { padding: 0 .55rem; font-size: .72rem; }
+  .filter-controls #status-filter { padding-left: .7rem; padding-right: 1.6rem; background-position: right .55rem center; font-size: .72rem; }
 }
 .search-wrap { position: relative; flex: 1 1 auto; }
 .search-wrap svg { position: absolute; left: .8rem; top: 50%; width: 1rem; height: 1rem; transform: translateY(-50%); color: var(--bc-muted); pointer-events: none; }
@@ -199,9 +216,9 @@ html[lang="ja"] .section-title { letter-spacing: 0; }
   font-size: .85rem; color: var(--bc-ink);
 }
 #search-input { width: 100%; padding: 0 1rem 0 2.3rem; }
-@media (min-width: 640px) { #search-input { width: 15rem; } }
 #search-input:focus, #status-filter:focus { outline: none; border-color: var(--bc-green); background-color: #fff; }
 #status-filter { padding-left: 1rem; }
+@media (min-width: 640px) { #status-filter { min-width: 8.5rem; } }
 select.editorial-select {
   appearance: none; -webkit-appearance: none; -moz-appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b716d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
@@ -345,7 +362,6 @@ select.editorial-select {
 }
 
 @media (max-width: 639px) {
-  #status-filter { max-width: 8.5rem; }
   .search-wrap { min-width: 0; }
 }
 /* .btn sets display, so keep Tailwind's hidden / sm:inline-flex working on buttons */
@@ -363,7 +379,6 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
 .text-link { text-decoration-color: var(--bc-gold); text-decoration-thickness: 2px; }
 .tier-card-pass { background: linear-gradient(180deg, var(--bc-teal-tint), #fff 70%); }
 .stamp-pass { color: var(--bc-green); background: var(--bc-green-tint); }
-.tier-btn.is-active { background: var(--bc-green); }
 .site-footer { background: var(--bc-green-dark); }
 .site-footer .brand-mark { color: #fff; }
 .footer-heading { color: var(--bc-gold); }

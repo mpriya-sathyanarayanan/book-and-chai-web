@@ -10,7 +10,7 @@ import { currentMember, setCurrentMember, verifyExistingMember } from "./member"
 import { openMyPage } from "./mypage";
 import { newNotificationCount } from "./notifications";
 import { openRequestModal } from "./requests";
-import { activeTierFilter, bookById, setTierFilter } from "./shelf";
+import { activeScope, bookById, setShelfScope } from "./shelf";
 import { appState } from "./state";
 import { openConfirmStatusModal } from "./status";
 import { ALL_MODAL_IDS, closeModal, hideInlineError, openModal, showInlineError, showToast } from "./ui";
@@ -206,8 +206,8 @@ export function renderMemberNav() {
   const label = currentMember ? t("nav_my_page") : t("nav_login");
   const count = currentMember ? newNotificationCount() : 0;
   document.body.classList.toggle("is-member", Boolean(currentMember));
-  // "My books" is for logged-in members only: back to All after Log out.
-  if (!currentMember && activeTierFilter === "mine") setTierFilter("all");
+  // "My books" and Favourites are for logged-in members only: back to All after Log out.
+  if (!currentMember && activeScope !== "all") setShelfScope("all");
   renderLoginTicker();
   renderShelfAddBtn();
   for (const id of ["member-nav-label"]) {
