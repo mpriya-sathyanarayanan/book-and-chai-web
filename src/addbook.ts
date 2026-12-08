@@ -1,6 +1,7 @@
 // @ts-nocheck  -- migrated from the single-file site; remove this line and add types gradually
 // Adding a book to the shelf.
 
+import { findDuplicate } from "./bookMatch";
 import { doc, serverTimestamp, writeBatch } from "firebase/firestore";
 import { appId } from "./config";
 import { sendCircleEmail } from "./mail";
@@ -12,7 +13,7 @@ import { showSharePanel } from "./share";
 import { COVER_PALETTES } from "./shelf";
 import { appState } from "./state";
 import { hideInlineError, showInlineError } from "./ui";
-import { isOffline, saveErrorText, withTimeout } from "./util";
+import { fillTemplate, isOffline, saveErrorText, withTimeout } from "./util";
 import { emailOn } from "./emailSwitches";
 
 export async function submitNewBook(event) {
@@ -40,6 +41,13 @@ export async function submitNewBook(event) {
 
   const title = document.getElementById("new-title").value.trim();
   const author = document.getElementById("new-author").value.trim();
+  // The same book (main title + author) is already on the shelf: one listing
+  // per book, so members request that one instead.
+  const dup = findDuplicate(appState.books, title, author);
+  if (dup) {
+    showInlineError("add-id-error", "add-id-error-text", fillTemplate(t("add_err_duplicate"), { title: dup.title, owner: dup.owner || t("member_fallback") }), false);
+    return;
+  }
   const tier = document.getElementById("new-tier").value;
   const city = document.getElementById("new-city").value.trim();
   const owner = document.getElementById("new-owner").value.trim();

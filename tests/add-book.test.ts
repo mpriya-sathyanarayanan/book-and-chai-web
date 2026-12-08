@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { collectionsWritten, fake, fill, isHidden, loadSite, PRIYA, savedWrites, setOffline, submit, text, writesTo } from "./site";
+import { collectionsWritten, fake, fill, isHidden, loadSite, PRIYA, savedWrites, setOffline, submit, text, VARUN, writesTo } from "./site";
 
 const FORM = "#add-book-form";
 const validBook = {
@@ -123,5 +123,16 @@ describe("Add Book form (submitNewBook)", () => {
 
     expect(savedWrites()).toHaveLength(0);
     expect(text("add-id-error-text")).toMatch(/offline/);
+  });
+});
+
+describe("Add Book: one listing per book", () => {
+  beforeEach(loadSite);
+
+  it("refuses a book that's already on the shelf (same main title and author)", async () => {
+    fill({ "new-member-id": VARUN.id, "new-owner-email": VARUN.email, "new-owner": VARUN.name, "new-title": "The Psychology of Money: Timeless lessons", "new-author": "Housel", "new-city": "Tokyo" });
+    await submit("submitNewBook", "#add-book-form");
+    expect(writesTo("books")).toHaveLength(0);
+    expect(text("add-id-error-text")).toContain("already on the shelf");
   });
 });
