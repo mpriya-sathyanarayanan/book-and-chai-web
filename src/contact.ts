@@ -56,7 +56,7 @@ export async function submitContactForm(event) {
     return;
   }
 
-  showToast("Message Sent", "Thank you! We will reply to your email shortly.");
+  showToast("Message Sent", "Thank you! We will reply to your email shortly.", { showLogo: true });
   event.target.reset();
   closeModal("contact-modal");
 }

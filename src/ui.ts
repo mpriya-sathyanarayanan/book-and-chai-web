@@ -137,7 +137,7 @@ export function switchFromRequestToInviteModal() {
 
 export const ALL_MODAL_IDS = ["request-modal", "add-book-modal", "invite-modal", "contact-modal", "mail-modal", "login-modal", "my-page-modal", "progress-modal"];
 
-export function showToast(title, message) {
+export function showToast(title, message, { showLogo = false } = {}) {
   const container = document.getElementById("toast-container");
   if (!container) return;
   const toast = document.createElement("div");
@@ -146,6 +146,7 @@ export function showToast(title, message) {
   toast.innerHTML = `
     <div class="flex items-start justify-between gap-3">
       <div>
+        ${showLogo ? '<img class="confirmation-logo" src="/book-and-chai-logo-light.svg" width="422" height="100" alt="" />' : ""}
         <p class="toast-title font-medium text-xs uppercase tracking-wider text-cream"></p>
         <p class="toast-message text-xs text-cream/85 mt-1 leading-relaxed"></p>
       </div>
