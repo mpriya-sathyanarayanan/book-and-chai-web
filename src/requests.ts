@@ -69,6 +69,8 @@ export function toggleRequestPostalNote() {
   if (!handoffEl || !stationInputEl) return;
 
   const isJapanPost = handoffEl.value.includes("Japan Post Mail");
+  const isClickPost = handoffEl.selectedOptions[0]?.dataset.i18n === "req_opt_clickpost";
+  document.getElementById("req-clickpost-note")?.classList.toggle("hidden", !isClickPost);
   if (postalNoteEl) {
     postalNoteEl.classList.toggle("hidden", !isJapanPost);
   }
