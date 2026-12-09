@@ -587,6 +587,11 @@ body.is-member .guest-only, body:not(.is-member) .member-only { display: none !i
 
 .hero-ctas { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
 .hero-ctas > .btn { width: 13rem; max-width: 100%; justify-content: center; text-align: center; }
+@media (max-width: 639px) {
+  .hero-title { text-align: center; }
+  .hero-ctas { justify-content: center; }
+  .hero-ctas > .btn { width: 20rem; }
+}
 
 /* Logged out: member actions on book cards look disabled (tap = log in). */
 .is-locked { opacity: .5; display: inline-flex; align-items: center; gap: .3rem; }
