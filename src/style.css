@@ -134,7 +134,14 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 /* ---------- Hero ---------- */
 .hero {
   position: relative; overflow: hidden;
+  min-height: calc(100svh - 4rem);
   padding: clamp(3.5rem, 8vw, 6.5rem) 0 clamp(3.5rem, 7vw, 6rem);
+}
+body.is-member .hero { display: grid; align-content: center; }
+#hero-activity > div { padding-top: 1rem; border-top: 1px solid var(--bc-line); }
+#hero-activity .btn.hidden { display: none; }
+@media (min-width: 640px) {
+  .hero { min-height: calc(100svh - 72px); }
 }
 .pill { display: inline-flex; align-items: center; gap: .55rem; padding: .4rem .85rem; border-radius: 999px; background: var(--bc-green-tint); color: var(--bc-green); font-size: .78rem; font-weight: 600; }
 .pill-dot { width: .45rem; height: .45rem; border-radius: 999px; background: var(--bc-green); box-shadow: 0 0 0 4px rgba(30, 42, 74, .15); }
@@ -559,14 +566,13 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
   .member-btn { gap: .3rem; padding: 0 .55rem; white-space: nowrap; }
   .member-btn .member-badge { position: absolute; top: -.35rem; right: -.35rem; }
   .lang-toggle { padding: 2px; }
-  .lang-toggle button.is-active { display: none; }
+  .site-header .lang-toggle button.is-active { display: none; }
   .lang-toggle button { padding: .4rem .65rem; }
 }
 @media (max-width: 479px) {
   body.is-member .site-header > .wrap { flex-wrap: wrap; height: auto; padding-block: .55rem; }
   body.is-member .site-header .brand-mark { flex-basis: 100%; }
-  body.is-member .header-actions { width: 100%; gap: .25rem; }
-  body.is-member .header-actions .lang-toggle { margin-left: auto; }
+  body.is-member .header-actions { width: 100%; justify-content: flex-end; gap: .25rem; }
 }
 @media (max-width: 380px) {
   .site-header .brand-dot { display: none; }

@@ -191,8 +191,24 @@ export function onMemberNavClick() {
 
 export function renderMemberNav() {
   const label = currentMember ? t("nav_my_page") : t("nav_login");
-  const count = currentMember ? newNotificationCount() + unreadChatCount() : 0;
+  const notificationCount = currentMember ? newNotificationCount() : 0;
+  const messageCount = currentMember ? unreadChatCount() : 0;
+  const count = notificationCount + messageCount;
+  document.getElementById("hero-activity")?.classList.toggle("hidden", count === 0);
+  for (const [buttonId, countId, total] of [
+    ["hero-activity-notifications", "hero-activity-notification-count", notificationCount],
+    ["hero-activity-messages", "hero-activity-message-count", messageCount]
+  ]) {
+    document.getElementById(buttonId)?.classList.toggle("hidden", total === 0);
+    const badge = document.getElementById(countId);
+    if (badge) badge.textContent = String(total);
+  }
   document.body.classList.toggle("is-member", Boolean(currentMember));
+  const languageSwitcher = document.getElementById("language-switcher");
+  const languageContainer = document.getElementById(currentMember ? "footer-meta" : "header-actions");
+  if (languageSwitcher && languageContainer && languageSwitcher.parentElement !== languageContainer) {
+    languageContainer.append(languageSwitcher);
+  }
   // "My books" is for logged-in members only: back to All after Log out.
   if (!currentMember && activeScope !== "all") setShelfScope("all");
   renderJoinPopup();

@@ -60,12 +60,11 @@ describe("Member login", () => {
     await logIn(PRIYA);
     // CSS hides .guest-only and shows .member-only while body has is-member.
     expect(document.body.classList.contains("is-member")).toBe(true);
-    const guestOnly = [...document.querySelectorAll(".guest-only")].map((el) => el.textContent?.trim());
-    expect(guestOnly).toEqual(expect.arrayContaining(["Join the Circle"]));
     expect(text("member-nav-label")).toBe("My page");
     expect(document.querySelector('#hero [data-i18n="hero_cta_browse"]')?.getAttribute("href")).toBe("/bookshelf");
     expect(document.querySelector('#hero [onclick*="add-book-modal"]')).toBeNull();
-    expect(document.querySelector('#hero [data-i18n="hero_cta_join"]')?.classList.contains("guest-only")).toBe(true);
+    expect(document.querySelector('#hero [data-i18n="hero_cta_join"]')?.closest(".guest-only")).not.toBeNull();
+    expect(document.querySelector('#hero [data-i18n="hero_cta_browse"]')?.closest(".guest-only")).not.toBeNull();
     expect(text("toast-container")).toContain("My page any time from the My page button at the top");
     await (window as any).logoutMember();
     expect(document.body.classList.contains("is-member")).toBe(false);
@@ -156,10 +155,14 @@ describe("My page", () => {
   it("counts requests that arrive while logged in", async () => {
     await logIn(PRIYA);
     (window as any).closeMyPage();
+    expect(isHidden("hero-activity")).toBe(true);
     seedRequest({ createdAt: Date.now() + 1000 });
     await settle();
 
     expect(text("member-nav-badge")).toBe("1");
+    expect(isHidden("hero-activity")).toBe(false);
+    expect(text("hero-activity-notification-count")).toBe("1");
+    expect(isHidden("hero-activity-messages")).toBe(true);
   });
 
   it("doesn't show other members' requests", async () => {
@@ -951,17 +954,18 @@ describe("Header", () => {
     [...document.getElementById("contact-nav-btn")!.parentElement!.children].map((el) => el.id || el.className.split(" ")[0]);
 
   it("has Bookshelf beside My page for members, followed by Log out, Contact us, and language", () => {
-    expect(headerOrder()).toEqual(["member-nav-btn", "bookshelf-nav-btn", "logout-nav-btn", "contact-nav-btn", "lang-toggle"]);
+    expect(headerOrder()).toEqual(["member-nav-btn", "bookshelf-nav-btn", "logout-nav-btn", "contact-nav-btn", "language-switcher"]);
     // CSS hides .member-only for visitors, so they see Log in, Contact us and the language switch.
     expect(document.getElementById("logout-nav-btn")?.classList.contains("member-only")).toBe(true);
     expect(document.getElementById("bookshelf-nav-btn")?.classList.contains("member-only")).toBe(true);
     expect(document.getElementById("contact-nav-btn")?.classList.contains("member-only")).toBe(false);
-    expect(document.getElementById("contact-nav-btn")?.classList.contains("guest-only")).toBe(false);
+    expect(document.getElementById("contact-nav-btn")?.classList.contains("guest-only")).toBe(true);
     expect(text("contact-nav-btn")).toBe("Contact us");
   });
 
   it("opens the Bookshelf from the signed-in header", async () => {
     await logIn(PRIYA);
+    expect(isHidden("shelf-preview")).toBe(true);
     expect(document.getElementById("member-nav-btn")?.getAttribute("aria-current")).toBe("page");
     expect(document.querySelector('#my-page a[href="/bookshelf"]')).toBeNull();
     click(document.getElementById("bookshelf-nav-btn"));
@@ -970,7 +974,7 @@ describe("Header", () => {
     expect(document.getElementById("bookshelf-nav-btn")?.getAttribute("aria-current")).toBe("page");
   });
 
-  it("Contact us opens the contact form, logged in or not", async () => {
+  it("opens Contact us from the header for guests and the footer for members", async () => {
     const memberId = document.getElementById("contact-member-id") as HTMLInputElement;
     const name = document.getElementById("contact-name") as HTMLInputElement;
     const email = document.getElementById("contact-email") as HTMLInputElement;
@@ -981,7 +985,7 @@ describe("Header", () => {
     (window as any).closeModal("contact-modal");
     await logIn(PRIYA);
     (window as any).closeMyPage();
-    click(document.getElementById("contact-nav-btn"));
+    click(document.querySelector('footer button[data-nav="contact"]'));
     expect(isHidden("contact-modal")).toBe(false);
     expect([name.value, email.value]).toEqual([PRIYA.name, PRIYA.email]);
     expect(memberId.value).toBe(PRIYA.id);
@@ -995,11 +999,13 @@ describe("Header", () => {
 
   it("Log out in the header logs the member out", async () => {
     await logIn(PRIYA);
+    expect(document.getElementById("language-switcher")?.parentElement?.id).toBe("footer-meta");
     (window as any).closeMyPage();
     click(document.getElementById("logout-nav-btn"));
     await settle();
     expect(document.body.classList.contains("is-member")).toBe(false);
     expect(text("member-nav-label")).toBe("Log in");
+    expect(document.getElementById("language-switcher")?.parentElement?.id).toBe("header-actions");
   });
 
   it("names the buttons in Japanese too", () => {
