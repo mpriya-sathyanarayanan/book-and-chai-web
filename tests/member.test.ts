@@ -622,26 +622,6 @@ describe("Login required for member actions", () => {
     expect((document.getElementById("login-member-id") as HTMLInputElement).value).toBe("BC-KENJ-003");
     expect((document.getElementById("login-email") as HTMLInputElement).value).toBe("kenji@example.com");
   });
-
-  it("shows the running login reminder to every logged-out visitor, with no close button", async () => {
-    expect(isHidden("login-ticker")).toBe(false);
-    expect(document.querySelector("#login-ticker .login-ticker-close")).toBeNull();
-    expect((window as any).closeLoginTicker).toBeUndefined();
-    await logIn(PRIYA);
-    expect(isHidden("login-ticker")).toBe(true);
-    await (window as any).logoutMember();
-    expect(isHidden("login-ticker")).toBe(false);
-  });
-
-  it("never shows the login reminder to a member who comes back logged in, even while the page loads", async () => {
-    putDoc(SESSION, { memberId: VARUN.id, email: VARUN.email, verifiedAt: Date.now() - 86400000 });
-    document.dispatchEvent(new Event("DOMContentLoaded", { bubbles: true }));
-    // Before the saved login has been checked: still hidden.
-    expect(isHidden("login-ticker")).toBe(true);
-    await settle();
-    expect(text("member-nav-label")).toBe("My page");
-    expect(isHidden("login-ticker")).toBe(true);
-  });
 });
 
 describe("My own books", () => {
@@ -1007,6 +987,19 @@ describe("Join pop-up (lower right)", () => {
     expect(text("join-popup")).toContain("Your next English book is closer than you think.");
   });
 
+  it("hides while the footer is in view and returns above it", async () => {
+    const footer = document.querySelector(".site-footer")!;
+    Object.defineProperty(footer, "getBoundingClientRect", {
+      value: () => new DOMRect(0, window.scrollY > 3200 ? window.innerHeight - 100 : window.innerHeight + 100, 500, 300)
+    });
+    await scrollTo(3000);
+    expect(isHidden("join-popup")).toBe(false);
+    await scrollTo(3500);
+    expect(isHidden("join-popup")).toBe(true);
+    await scrollTo(3000);
+    expect(isHidden("join-popup")).toBe(false);
+  });
+
   it("speaks Japanese on the Japanese page", async () => {
     (window as any).setLanguage("ja");
     try {
@@ -1038,17 +1031,6 @@ describe("Join pop-up (lower right)", () => {
     (window as any).closeModal("my-page-modal");
     await scrollTo(3000);
     expect(isHidden("join-popup")).toBe(true);
-  });
-});
-
-describe("Login bar", () => {
-  beforeEach(loadSite);
-  it("reads Already a member? as plain text, with the Log in button beside it", () => {
-    expect(document.querySelector("#login-ticker a")).toBeNull();
-    expect(document.querySelector("#login-ticker .login-ticker-text")?.textContent?.trim()).toBe(
-      "Already a member? Log in to add, request and waitlist books, and track them on My page."
-    );
-    expect(document.querySelector("#login-ticker .login-ticker-btn")?.textContent).toBe("Log in");
   });
 });
 

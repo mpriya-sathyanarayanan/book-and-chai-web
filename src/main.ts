@@ -3,20 +3,18 @@
 // calls (onclick="..."), and starts the page.
 
 import { initChat, openChatAbout } from "./chat";
-import "./style.css";
 import { submitNewBook } from "./addbook";
 import { submitContactForm } from "./contact";
 import { toggleFavorite } from "./favorites";
 import { initCloudSync } from "./firebase";
 import { openProgressModal } from "./history";
 import { currentLang, setLanguage } from "./i18n";
-import { copyIssuedId, submitInviteRequest, useIssuedIdToAddBook } from "./join";
+import { copyIssuedId, renderJoinPopup, submitInviteRequest, useIssuedIdToAddBook } from "./join";
 import {
   loginWithIssuedId,
   logoutMember,
   onMemberNavClick,
   onShelfAddClick,
-  renderLoginTicker,
   renderMemberNav,
   showLockPopover,
   submitLogin
@@ -121,6 +119,6 @@ window.addEventListener("DOMContentLoaded", () => {
   setLanguage(currentLang);
   initCloudSync().finally(() => {
     appState.memberChecked = true;
-    renderLoginTicker();
+    renderJoinPopup();
   });
 });

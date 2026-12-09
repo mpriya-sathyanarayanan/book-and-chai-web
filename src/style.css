@@ -85,6 +85,18 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .text-link:hover { color: var(--bc-green-dark); }
 
 /* ---------- Header ---------- */
+#test-site-banner {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem;
+  background: var(--bc-rust); color: #fff; padding: .25rem .75rem;
+  font-size: .8125rem; font-weight: 600; line-height: 1.4; letter-spacing: .02em; text-align: center;
+}
+#test-site-banner a { color: inherit; text-decoration: underline; }
+#test-site-banner button {
+  display: grid; place-items: center; width: 2.25rem; height: 2.25rem;
+  border-radius: 50%; color: inherit; cursor: pointer;
+}
+#test-site-banner button:hover { background: rgba(255, 255, 255, .16); }
+#test-site-banner :is(a, button):focus-visible { outline-color: #fff !important; }
 .site-header {
   background: rgba(255, 255, 255, .88);
   border-bottom: 1px solid var(--bc-line);
@@ -103,43 +115,60 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .drawer-link { display: block; width: 100%; text-align: left; padding: .7rem .9rem; border-radius: 10px; font-size: .875rem; color: var(--bc-text); }
 .drawer-link:hover { background: var(--bc-soft); color: var(--bc-ink); }
 
+/* ---------- Site backdrop ---------- */
+.site-background { isolation: isolate; background: #faf6ed; }
+.site-background::before {
+  content: "";
+  position: fixed; inset: -12px; z-index: -1; pointer-events: none;
+  filter: blur(8px);
+  background:
+    linear-gradient(100deg, rgba(255, 253, 248, .83), rgba(255, 253, 248, .43)),
+    #faf6ed url("/hero-books-background.jpg") right center / cover no-repeat;
+}
+@media (max-width: 639px) {
+  .site-background::before { background-position: 70% center; }
+}
+
 /* ---------- Hero ---------- */
 .hero {
   position: relative; overflow: hidden;
   padding: clamp(3.5rem, 8vw, 6.5rem) 0 clamp(3.5rem, 7vw, 6rem);
-  background:
-    radial-gradient(60rem 30rem at 100% 0%, rgba(30, 42, 74, .07), transparent 60%),
-    radial-gradient(40rem 24rem at 0% 100%, rgba(224, 165, 38, .10), transparent 60%),
-    #fff;
 }
 .pill { display: inline-flex; align-items: center; gap: .55rem; padding: .4rem .85rem; border-radius: 999px; background: var(--bc-green-tint); color: var(--bc-green); font-size: .78rem; font-weight: 600; }
 .pill-dot { width: .45rem; height: .45rem; border-radius: 999px; background: var(--bc-green); box-shadow: 0 0 0 4px rgba(30, 42, 74, .15); }
 .hero-title {
-  margin-top: 0; color: var(--bc-ink);
-  font-size: clamp(2.5rem, 5.4vw, 4.25rem); line-height: 1.05; font-weight: 700; letter-spacing: -.035em;
+  margin-top: 0; color: var(--bc-green);
+  font-size: clamp(1.875rem, calc(6.51vw - .729rem), 3.4375rem); line-height: 1.05; font-weight: 700; letter-spacing: -.035em;
   text-wrap: balance;
 }
-html[lang="ja"] .hero-title { letter-spacing: -.01em; line-height: 1.2; font-size: clamp(2.1rem, 4.4vw, 3.4rem); }
+.hero-title-accent { color: var(--bc-gold-ink); }
+html[lang="ja"] .hero-title { letter-spacing: -.01em; line-height: 1.2; }
+html[lang="ja"] .hero-title-accent { white-space: nowrap; }
+@media (min-width: 1024px) {
+  html[lang="en"] .hero-title { font-size: 3.75rem; }
+}
 .hero-sub { margin-top: 1.3rem; max-width: 36rem; color: var(--bc-text); font-size: clamp(1rem, 1.4vw, 1.125rem); line-height: 1.7; }
 /* Video */
-.video-frame { position: relative; }
 .video-slot {
   position: relative; aspect-ratio: 16 / 9; width: 100%; overflow: hidden;
-  border-radius: 20px; background: var(--bc-green-dark);
-  box-shadow: 0 30px 60px -20px rgba(18, 26, 46, .35), 0 0 0 1px rgba(18, 26, 46, .06);
+  border-radius: var(--bc-radius); background: #faf6ed;
+}
+@media (min-width: 1024px) {
+  .hero .video-slot {
+    /* Extend into the desktop gutter while keeping at least 12px at the viewport edge. */
+    width: calc(100% + clamp(.5rem, (100vw - 1160px) / 2 + .5rem, 4rem));
+  }
 }
 .video-slot video.video-local { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; }
 .video-slot iframe, .video-slot img.video-poster { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; }
 .video-play {
-  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%;
-  background: linear-gradient(180deg, rgba(0,0,0,0) 40%, rgba(0,0,0,.35));
+  position: absolute; right: clamp(.85rem, 2.5vw, 1.45rem); bottom: clamp(.85rem, 2.5vw, 1.45rem);
+  display: inline-flex; align-items: center; gap: .45rem; min-height: 2.75rem; padding: .55rem .9rem;
+  border: 1px solid var(--bc-line); border-radius: 999px; background: #fff; color: var(--bc-ink);
+  font-size: .8rem; font-weight: 700; box-shadow: var(--bc-shadow-sm);
+  transition: background-color .2s ease, color .2s ease;
 }
-.video-play span { position: relative;
-  display: inline-flex; align-items: center; justify-content: center; width: 4.5rem; height: 4.5rem; border-radius: 999px;
-  background: rgba(255, 255, 255, .95); color: var(--bc-green); box-shadow: 0 10px 30px rgba(0,0,0,.25);
-  transition: transform .2s ease;
-}
-.video-play:hover span { transform: scale(1.06); }
+.video-play:hover { background: var(--bc-green); color: #fff; }
 .video-placeholder {
   position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 1.6rem;
   color: #fff;
@@ -152,11 +181,11 @@ html[lang="ja"] .hero-title { letter-spacing: -.01em; line-height: 1.2; font-siz
 .video-placeholder .vp-title { font-size: 1.35rem; font-weight: 700; letter-spacing: -.02em; }
 .video-placeholder .vp-sub { margin-top: .3rem; font-size: .85rem; color: rgba(255,255,255,.75); }
 .video-placeholder .vp-badge { align-self: flex-start; margin-bottom: auto; font-size: .7rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; padding: .35rem .65rem; border-radius: 999px; background: rgba(255,255,255,.14); }
-.video-caption { margin-top: .9rem; font-size: .82rem; color: var(--bc-muted); text-align: center; }
 
 /* ---------- Sections ---------- */
 .section { padding: clamp(4rem, 8vw, 6rem) 0; }
 .bg-soft { background: var(--bc-soft); }
+.site-background main > .bg-soft { background: rgba(255, 255, 255, .45); }
 .section-head { margin-bottom: 2.5rem; }
 .eyebrow { font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--bc-gold-ink); }
 .section-title { margin-top: .4rem; font-size: clamp(1.75rem, 3.2vw, 2.4rem); font-weight: 700; letter-spacing: -.03em; line-height: 1.15; color: var(--bc-ink); }
@@ -284,11 +313,16 @@ html[lang="ja"] .section-title { letter-spacing: 0; }
 /* CTA band */
 
 /* Footer */
-.site-footer { padding: 4rem 0 2.5rem; background: var(--bc-green-dark); color: #fff; }
-.footer-heading { font-size: .8rem; font-weight: 600; color: rgba(255,255,255,.9); margin-bottom: .9rem; }
-.footer-list { display: flex; flex-direction: column; gap: .6rem; font-size: .88rem; }
+.site-footer { padding: 1.75rem 0 1.25rem; background: var(--bc-green-dark); color: #fff; }
+.footer-heading { font-size: .8rem; font-weight: 600; color: rgba(255,255,255,.9); margin-bottom: .35rem; }
+.footer-list { display: flex; flex-direction: column; gap: .15rem; font-size: .88rem; }
+.footer-explore { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: .75rem; }
 .footer-list a, .footer-list button { color: rgba(255,255,255,.65); text-align: left; }
+.footer-list :is(a, button) { display: inline-flex; align-items: center; min-height: 1.75rem; }
 .footer-list a:hover, .footer-list button:hover { color: #fff; }
+@media (max-width: 767px) {
+  .footer-list :is(a, button) { min-height: 2rem; }
+}
 
 
 /* Header menu button */
@@ -396,7 +430,7 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
 .tier-card-pass { background: linear-gradient(180deg, var(--bc-teal-tint), #fff 70%); }
 .stamp-pass { color: var(--bc-green); background: var(--bc-green-tint); }
 .tier-btn.is-active { background: var(--bc-green); }
-.site-footer { background: var(--bc-green-dark); }
+.site-background .site-footer { background: rgba(18, 26, 46, .93); }
 .site-footer .brand-mark { color: #fff; }
 .footer-heading { color: var(--bc-gold); }
 [id$="-modal"] > div > p.uppercase:first-of-type { background: var(--bc-gold-tint); color: var(--bc-gold-ink) !important; }
@@ -444,8 +478,8 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
 .tier-card, .tier-card-pass, .tier-card-lend { background: #fff; box-shadow: var(--bc-shadow-sm); }
 .tier-card .tier-heading { margin-top: 1.25rem; }
 /* Footer contact: icon + text rows */
-.footer-contact a, .footer-contact button { display: inline-flex; align-items: flex-start; gap: .6rem; }
-.footer-contact svg { width: 1.05rem; height: 1.05rem; margin-top: .12rem; flex-shrink: 0; color: var(--bc-gold); }
+.footer-contact a, .footer-contact button { gap: .6rem; }
+.footer-contact svg { width: 1.05rem; height: 1.05rem; flex-shrink: 0; color: var(--bc-gold); }
 
 /* FAQ: clean list with dividers, contact box on the left */
 .faq-list { gap: 0; border-top: 1px solid var(--bc-line); }
@@ -560,35 +594,6 @@ body.is-member .hero-add { background: var(--bc-green); color: #fff; border-colo
 .lock-pop { position: fixed; z-index: 70; width: 15rem; padding: .8rem; border-radius: 12px; background: #fff; border: 1px solid var(--bc-line); box-shadow: var(--bc-shadow); font-size: .8rem; color: var(--bc-ink); }
 .lock-pop p { margin-bottom: .6rem; line-height: 1.4; }
 
-/* Running login reminder at the bottom of the screen. */
-.login-ticker { position: fixed; left: 0; right: 0; bottom: 0; z-index: 35; display: flex; align-items: center; gap: .6rem; padding: .5rem .75rem; padding-bottom: calc(.5rem + env(safe-area-inset-bottom)); background: var(--bc-green); color: #fff; font-size: .8rem; line-height: 1.3; box-shadow: 0 -4px 16px rgba(18, 26, 46, .15); }
-.login-ticker.hidden { display: none; }
-.login-ticker-icon { flex-shrink: 0; width: 1rem; height: 1rem; color: var(--bc-gold); }
-/* Phones: the message scrolls in a seamless loop (two copies), fading at the edges. */
-.login-ticker-track { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 .75rem, #000 calc(100% - .75rem), transparent 100%);
-          mask-image: linear-gradient(90deg, transparent 0, #000 .75rem, #000 calc(100% - .75rem), transparent 100%); }
-.login-ticker-move { display: inline-flex; animation: login-ticker 20s linear infinite; }
-.login-ticker-text { flex-shrink: 0; padding-right: 3rem; }
-@keyframes login-ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-/* Wider screens: the whole message fits, so it stays still, centred with the button. */
-@media (min-width: 640px) {
-  .login-ticker { justify-content: center; gap: .75rem; }
-  .login-ticker-track { flex: 0 1 auto; -webkit-mask-image: none; mask-image: none; }
-  .login-ticker-move { animation: none; }
-  .login-ticker-text { padding-right: 0; }
-  .login-ticker-copy { display: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .login-ticker-move { animation: none; }
-  .login-ticker-track { white-space: normal; -webkit-mask-image: none; mask-image: none; }
-  .login-ticker-text { padding-right: 0; }
-  .login-ticker-copy { display: none; }
-}
-.login-ticker-btn { flex-shrink: 0; padding: .35rem .8rem; border-radius: 999px; background: var(--bc-gold); color: var(--bc-ink); font-weight: 700; font-size: .75rem; }
-body:not(.is-member) #toast-container { bottom: 3.5rem; }
-/* Keep the end of the page (footer) clear of the reminder bar. */
-body.has-login-ticker > footer { padding-bottom: calc(5.75rem + env(safe-area-inset-bottom)); }
 .shelf-add { display: inline-flex; align-items: center; gap: .4rem; }
 .shelf-add .lock-icon { width: .9rem; height: .9rem; }
 
@@ -611,10 +616,9 @@ body.has-login-ticker > footer { padding-bottom: calc(5.75rem + env(safe-area-in
 .progress-steps .step-contacted { color: var(--bc-gold-ink); font-weight: 600; }
 
 /* Join pop-up (replaces the old closing banner): lower right, logged-out
-   visitors only, after they scroll; sits above the login bar. */
+   visitors only, after they scroll. */
 .join-popup { position: fixed; right: 1rem; bottom: 1rem; z-index: 38; width: min(22rem, calc(100vw - 2rem)); padding: 1.1rem 1.15rem 1.15rem; border-radius: 18px; background: var(--bc-green-dark, #121a2e); color: #fff; box-shadow: 0 18px 40px rgba(18, 26, 46, .35); animation: join-popup-in .35s ease-out; }
 .join-popup.hidden { display: none; }
-body.has-login-ticker .join-popup { bottom: calc(3.75rem + env(safe-area-inset-bottom)); }
 .join-popup-title { padding-right: 1.75rem; font-size: 1.05rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.3; }
 .join-popup-desc { margin-top: .4rem; font-size: .8rem; line-height: 1.45; color: rgba(255, 255, 255, .75); }
 .join-popup-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .9rem; }

@@ -26,23 +26,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet" />
   <link rel="preconnect" href="https://covers.openlibrary.org" />
+  <link rel="stylesheet" href="/src/style.css" />
 </head>
-<body class="antialiased bg-white text-ink">
+<body class="site-background antialiased text-ink">
 
   <a href="#main" class="skip-link">Skip to content</a>
 
-  <!-- Toast Container -->
-  <!-- Running reminder for visitors who aren't logged in (see renderLoginTicker). -->
-  <div id="login-ticker" class="login-ticker hidden" role="region" aria-label="Log in" data-i18n-aria-label="nav_login">
-    <svg class="login-ticker-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-    <div class="login-ticker-track">
-      <div class="login-ticker-move">
-        <span class="login-ticker-text" data-i18n="login_ticker">Already a member? Log in to add, request and waitlist books, and track them on My page.</span>
-        <span class="login-ticker-text login-ticker-copy" data-i18n="login_ticker" aria-hidden="true">Already a member? Log in to add, request and waitlist books, and track them on My page.</span>
-      </div>
-    </div>
-    <button type="button" onclick="onMemberNavClick()" data-i18n="nav_login" class="login-ticker-btn cursor-pointer">Log in</button>
-  </div>
   <!-- Join pop-up: lower right, for visitors who aren't logged in, once they scroll down. -->
   <aside id="join-popup" class="join-popup hidden" role="complementary" aria-labelledby="join-popup-title">
     <button type="button" id="join-popup-close" data-join-popup="close" class="join-popup-close cursor-pointer" aria-label="Close" data-i18n-aria-label="join_popup_close">
@@ -93,9 +82,9 @@
 
   <!-- ============ HERO ============ -->
   <section id="hero" class="hero">
-    <div class="wrap grid lg:grid-cols-[1.05fr_1fr] gap-12 lg:gap-14 items-center">
+    <div class="wrap grid lg:grid-cols-[1.05fr_1fr] gap-8 lg:gap-12 items-center">
       <div>
-        <h1 data-i18n="hero_title" class="hero-title">Share English books across Japan.</h1>
+        <h1 data-i18n-html="hero_title" class="hero-title">Share English books <span class="hero-title-accent">across Japan.</span></h1>
 
         <p data-i18n="hero_subtitle" class="hero-sub">
           English books are hard to find in Japan. Book &amp; Chai is a small, friendly circle of readers who lend and pass along the books they love, by station handoff or Japan Post.
@@ -113,11 +102,7 @@
 
       </div>
 
-      <!-- Video (YouTube). IDs are set in src/video.ts (VIDEO_IDS). -->
-      <div class="video-frame">
-        <div id="video-slot" class="video-slot"></div>
-        <p id="video-caption" data-i18n="video_caption" class="video-caption">Watch: Book &amp; Chai in 30 seconds</p>
-      </div>
+      <div id="video-slot" class="video-slot"></div>
     </div>
   </section>
 
@@ -320,11 +305,11 @@
   <!-- ============ FOOTER ============ -->
   <footer class="site-footer">
     <div class="wrap">
-      <div class="grid gap-10 md:grid-cols-[1.4fr_1fr_1.1fr] pb-10 border-b border-white/10">
+      <div class="grid gap-x-6 gap-y-5 md:grid-cols-[1.25fr_1fr_1.1fr] pb-4 border-b border-white/10">
         <!-- Brand + follow -->
         <div class="max-w-sm">
           <p class="brand-mark !text-white"><span class="brand-dot" aria-hidden="true"></span><span class="font-brand">Book &amp; Chai</span></p>
-          <p data-i18n="footer_tagline" class="mt-3 text-sm leading-relaxed text-white/65">
+          <p data-i18n="footer_tagline" class="mt-2 text-sm text-white/65">
             An English reading circle across Japan, open to every book lover, sharing books by free station handoff or flat-rate Japan Post mail.
           </p>
         </div>
@@ -332,7 +317,7 @@
         <!-- Site links -->
         <nav aria-label="Footer" data-i18n-aria-label="aria_footer">
           <p data-i18n="footer_explore_heading" class="footer-heading">Explore</p>
-          <ul class="footer-list">
+          <ul class="footer-list footer-explore">
             <li><a href="#how" data-i18n="nav_how">How it works</a></li>
             <li><a href="#two-tier" data-i18n="nav_two_tier">Two-Tier Shelf</a></li>
             <li><a href="#catalog" data-i18n="nav_bookshelf">Bookshelf</a></li>
@@ -373,10 +358,10 @@
           </ul>
         </div>
       </div>
-      <div class="pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-white/50">
+      <div class="pt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-white/50">
         <p><span id="footer-year">©</span> <span data-i18n="footer_copy">Book & Chai — Reading Circle Across Japan</span></p>
         <p><span data-i18n="covers_credit_label">Book covers:</span> <a href="https://openlibrary.org/" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2 hover:text-white">Open Library</a></p>
-        <p data-i18n="footer_note">Invite-only community · Handle every page with care.</p>
+        <p data-i18n="footer_note">A free book-sharing circle in Japan.</p>
       </div>
     </div>
   </footer>
