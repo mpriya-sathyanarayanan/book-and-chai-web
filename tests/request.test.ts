@@ -15,19 +15,27 @@ const asVarun = (bookId: string) => ({
 describe("Request / Waitlist form (submitBookRequest)", () => {
   beforeEach(loadSite);
 
-  it("shows reimbursement for all mail options and the PDF alternative only for Click Post", async () => {
-    const { toggleRequestPostalNote } = await import("../src/requests");
+  it("opens the mail guide and returns to the request with its handoff preference", async () => {
+    const { openModal, closeModal } = await import("../src/ui");
+    const request = document.getElementById("request-modal")!;
+    const guide = document.getElementById("mail-modal")!;
+    const guideLink = document.getElementById("req-mail-guide")!;
     const handoff = document.querySelector<HTMLSelectElement>("#req-handoff")!;
-    const postageNote = document.getElementById("req-postal-note")!;
-    const pdfNote = document.getElementById("req-clickpost-note")!;
+    const selectedHandoff = handoff.options[1].value;
 
-    for (const option of handoff.options) {
-      handoff.value = option.value;
-      toggleRequestPostalNote();
+    openModal("request-modal");
+    handoff.value = selectedHandoff;
+    guideLink.click();
 
-      expect(postageNote.classList.contains("hidden")).toBe(option.dataset.i18n === "req_opt_station");
-      expect(pdfNote.classList.contains("hidden")).toBe(option.dataset.i18n !== "req_opt_clickpost");
-    }
+    expect(guide.classList.contains("hidden")).toBe(false);
+    expect(request.classList.contains("invisible")).toBe(true);
+
+    closeModal("mail-modal");
+
+    expect(guide.classList.contains("hidden")).toBe(true);
+    expect(request.classList.contains("invisible")).toBe(false);
+    expect(handoff.value).toBe(selectedHandoff);
+    expect(document.activeElement).toBe(guideLink);
   });
 
   it("marks an Available book Requested and saves the request in one go", async () => {

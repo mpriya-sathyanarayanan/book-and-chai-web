@@ -55,25 +55,19 @@ export function openRequestModal(bookId) {
         ? "Japan Post Mail (Click Post ¥185 - Receiver Pays)"
         : "Local Station Handoff (Free)";
   }
-  toggleRequestPostalNote();
+  updateRequestStationField();
   // Joining a waitlist while another member's copy (one or more) is on the
   // shelf and available: a message to check the shelf. Joining stays possible.
   document.getElementById("req-other-copy")?.classList.toggle("hidden", isAvailable || !otherAvailableCopy(book));
   openModal("request-modal");
 }
 
-export function toggleRequestPostalNote() {
+export function updateRequestStationField() {
   const handoffEl = document.getElementById("req-handoff");
-  const postalNoteEl = document.getElementById("req-postal-note");
   const stationInputEl = document.getElementById("req-station");
   if (!handoffEl || !stationInputEl) return;
 
   const isJapanPost = handoffEl.value.includes("Japan Post Mail");
-  const isClickPost = handoffEl.selectedOptions[0]?.dataset.i18n === "req_opt_clickpost";
-  document.getElementById("req-clickpost-note")?.classList.toggle("hidden", !isClickPost);
-  if (postalNoteEl) {
-    postalNoteEl.classList.toggle("hidden", !isJapanPost);
-  }
 
   if (isJapanPost) {
     stationInputEl.value = "";
@@ -210,7 +204,7 @@ export async function submitBookRequest(event) {
 
   if (reqForm) {
     reqForm.reset();
-    toggleRequestPostalNote();
+    updateRequestStationField();
     reqForm.classList.add("hidden");
   }
 

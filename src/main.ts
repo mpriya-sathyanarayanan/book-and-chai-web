@@ -22,13 +22,14 @@ import {
   submitLogin
 } from "./login";
 import { myPages, onMyPageAction, openMyPage, renderMyPage, setMyTab } from "./mypage";
-import { openRequestModal, submitBookRequest, toggleRequestPostalNote } from "./requests";
+import { openRequestModal, submitBookRequest, updateRequestStationField } from "./requests";
 import { hideSharePanel, shareBookFromCard } from "./share";
 import { goToShelfPage, onShelfFilterChange, renderBooks, resetFilters, setShelfScope, setTierFilter } from "./shelf";
 import { appState } from "./state";
 import {
   ALL_MODAL_IDS,
   closeModal,
+  openMailGuideFromRequest,
   openModal,
   switchFromRequestToInviteModal,
   switchToInviteModal
@@ -46,7 +47,7 @@ window.setShelfScope = setShelfScope;
 window.renderBooks = renderBooks;
 window.onShelfFilterChange = onShelfFilterChange;
 window.openRequestModal = openRequestModal;
-window.toggleRequestPostalNote = toggleRequestPostalNote;
+window.updateRequestStationField = updateRequestStationField;
 window.submitBookRequest = submitBookRequest;
 window.submitInviteRequest = submitInviteRequest;
 window.copyIssuedId = copyIssuedId;
@@ -70,6 +71,7 @@ window.addEventListener("click", (e) => {
 });
 
 window.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("req-mail-guide")?.addEventListener("click", openMailGuideFromRequest);
   initChat(renderMyPage);
   appState.memberChecked = false;
   document.getElementById("share-add-another")?.addEventListener("click", hideSharePanel);
