@@ -61,6 +61,19 @@ export function closeModal(id) {
   if (id === "login-modal" && !modal.classList.contains("hidden")) appState.afterLogin = null;
   modal.classList.add("hidden");
   modal.classList.remove("flex");
+  if (id === "mail-modal") {
+    const request = document.getElementById("request-modal");
+    if (request?.classList.contains("invisible")) {
+      request.classList.remove("invisible");
+      document.getElementById("req-mail-guide")?.focus();
+    }
+  }
+}
+
+export function openMailGuideFromRequest() {
+  document.getElementById("request-modal")?.classList.add("invisible");
+  openModal("mail-modal");
+  document.querySelector("#mail-modal button")?.focus();
 }
 
 export function switchToInviteModal() {

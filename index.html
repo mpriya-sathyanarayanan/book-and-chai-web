@@ -382,9 +382,9 @@
   <!-- ========================================== -->
   <!-- MODAL 1: REQUEST / WAITLIST A BOOK         -->
   <!-- ========================================== -->
-  <div id="request-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/45 p-4 overflow-y-auto">
-    <div class="bg-cream rounded-sm max-w-md w-full p-6 sm:p-7 border border-hairline shadow-xl relative my-8">
-      <button onclick="closeModal('request-modal')" class="absolute top-4 right-4 text-sepia hover:text-ink text-sm cursor-pointer">✕</button>
+  <div id="request-modal" class="fixed inset-0 z-50 hidden items-start justify-center bg-black/45 p-4 overflow-y-auto">
+    <div class="bg-cream rounded-sm max-w-md w-full p-6 sm:p-7 border border-hairline shadow-xl relative my-auto">
+      <button type="button" onclick="closeModal('request-modal')" class="absolute top-4 right-4 text-sepia hover:text-ink text-sm cursor-pointer" aria-label="Close">✕</button>
 
       <p id="req-modal-eyebrow" class="text-[11px] uppercase tracking-widest text-terracotta">Request Book</p>
       <h3 id="req-modal-title" class="font-editorial text-2xl text-ink mt-1">Book Title</h3>
@@ -438,16 +438,13 @@
 
         <div>
           <label data-i18n="req_label_handoff" class="block text-xs font-medium text-ink mb-1">Handoff Preference *</label>
-          <select id="req-handoff" onchange="toggleRequestPostalNote()" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink">
+          <select id="req-handoff" onchange="updateRequestStationField()" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink">
             <option value="Local Station Handoff (Free)" data-i18n="req_opt_station">Station Handoff (Free)</option>
             <option value="Japan Post Mail (Click Post ¥185 - Receiver Pays)" data-i18n="req_opt_clickpost">Japan Post Mail: Click Post (¥185 · Receiver Pays)</option>
             <option value="Japan Post Mail (Smart Letter ¥210 - Receiver Pays)" data-i18n="req_opt_smartletter">Japan Post Mail: Smart Letter (¥210 · Receiver Pays)</option>
             <option value="Japan Post Mail (Letter Pack Light ¥430 - Receiver Pays)" data-i18n="req_opt_letterpack">Japan Post Mail: Letter Pack Light (¥430 · Receiver Pays)</option>
           </select>
-          <div id="req-postal-note" class="hidden mt-1.5 space-y-1 text-[11px] text-sepia leading-relaxed">
-            <p data-i18n="mail_paypay_desc">The sender pays postage upfront. The receiver pays them back by PayPay or bank transfer.</p>
-            <p id="req-clickpost-note" data-i18n="mail_pdf_desc" class="hidden">For Click Post, the receiver can instead pay online and send the PDF label to the sender to print and attach.</p>
-          </div>
+          <button type="button" id="req-mail-guide" data-i18n="mail_title" class="link-quiet mt-2 text-xs font-semibold text-terracotta cursor-pointer">Mail &amp; Handoff Across Japan</button>
         </div>
 
         <div>
@@ -712,9 +709,9 @@
   <!-- ========================================== -->
   <!-- MODAL 5: MAIL & HANDOFF GUIDE              -->
   <!-- ========================================== -->
-  <div id="mail-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/45 p-4 overflow-y-auto">
-    <div class="bg-cream rounded-sm max-w-2xl w-full p-6 sm:p-8 border border-hairline shadow-xl relative my-8">
-      <button onclick="closeModal('mail-modal')" class="absolute top-4 right-4 text-sepia hover:text-ink text-sm cursor-pointer">✕</button>
+  <div id="mail-modal" class="fixed inset-0 z-50 hidden items-start justify-center bg-black/45 p-4 overflow-y-auto">
+    <div class="bg-cream rounded-sm max-w-2xl w-full p-6 sm:p-8 border border-hairline shadow-xl relative my-auto">
+      <button type="button" onclick="closeModal('mail-modal')" class="absolute top-4 right-4 text-sepia hover:text-ink text-sm cursor-pointer" aria-label="Close">✕</button>
 
       <p data-i18n="mail_eyebrow" class="text-[11px] uppercase tracking-widest text-terracotta">Receiver Covers Postage</p>
       <h3 data-i18n="mail_title" class="font-editorial text-2xl sm:text-3xl text-ink mt-1">Mail & Handoff Across Japan</h3>
