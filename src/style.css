@@ -105,6 +105,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 }
 .brand-mark { display: inline-flex; align-items: center; gap: .55rem; color: var(--bc-ink); font-size: 1.6rem; font-weight: 600; letter-spacing: -.03em; white-space: nowrap; }
 .brand-dot { width: .7rem; height: .7rem; border-radius: 999px; background: var(--bc-gold); box-shadow: .38rem 0 0 var(--bc-green); margin-right: .38rem; }
+.confirmation-brand { font-size: 1.15rem; margin-bottom: .55rem; }
+#toast-container .confirmation-brand { background: #fff; border-radius: .5rem; padding: .2rem .55rem; }
 .nav-link { color: var(--bc-text); font-weight: 500; }
 .nav-link:hover { color: var(--bc-green); }
 .lang-toggle { display: inline-flex; padding: 3px; border: 1px solid var(--bc-line); border-radius: 999px; background: var(--bc-soft); }
