@@ -15,27 +15,57 @@ const asVarun = (bookId: string) => ({
 describe("Request / Waitlist form (submitBookRequest)", () => {
   beforeEach(loadSite);
 
+  it("translates request details, saved handoff values, and popup controls when switching languages", async () => {
+    const { handoffLabel, setLanguage } = await import("../src/i18n");
+    fill({ "req-book-id": "lend-1" });
+    const savedHandoff = "Japan Post Mail (Click Post ¥185 - Receiver Pays)";
+    const closeButton = document.querySelector('#request-modal [data-i18n-aria-label="join_popup_close"]');
+
+    try {
+      setLanguage("ja");
+      expect(text("req-modal-meta")).toBe("著者：Morgan Housel · 持ち主：Priya（Yokohama）");
+      expect(handoffLabel(savedHandoff)).toBe("クリックポスト · ¥185");
+      expect(closeButton?.getAttribute("aria-label")).toBe("閉じる");
+
+      setLanguage("en");
+      expect(text("req-modal-meta")).toBe("by Morgan Housel · Shared by Priya (Yokohama)");
+      expect(handoffLabel(savedHandoff)).toBe("Click Post · ¥185");
+      expect(closeButton?.getAttribute("aria-label")).toBe("Close");
+    } finally {
+      setLanguage("en");
+    }
+  });
+
   it("opens the mail guide and returns to the request with its handoff preference", async () => {
-    const { openModal, closeModal } = await import("../src/ui");
+    const { openModal } = await import("../src/ui");
     const request = document.getElementById("request-modal")!;
     const guide = document.getElementById("mail-modal")!;
     const guideLink = document.getElementById("req-mail-guide")!;
     const handoff = document.querySelector<HTMLSelectElement>("#req-handoff")!;
     const selectedHandoff = handoff.options[1].value;
+    const opener = document.getElementById("shelf-add-btn")!;
 
+    opener.focus();
     openModal("request-modal");
+    expect(document.activeElement).toBe(request.querySelector('[aria-label="Close"]'));
     handoff.value = selectedHandoff;
     guideLink.click();
 
     expect(guide.classList.contains("hidden")).toBe(false);
     expect(request.classList.contains("invisible")).toBe(true);
+    expect(document.activeElement).toBe(guide.querySelector('[aria-label="Close"]'));
 
-    closeModal("mail-modal");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 
     expect(guide.classList.contains("hidden")).toBe(true);
     expect(request.classList.contains("invisible")).toBe(false);
     expect(handoff.value).toBe(selectedHandoff);
     expect(document.activeElement).toBe(guideLink);
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+
+    expect(request.classList.contains("hidden")).toBe(true);
+    expect(document.activeElement).toBe(opener);
   });
 
   it("marks an Available book Requested and saves the request in one go", async () => {

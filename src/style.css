@@ -218,10 +218,12 @@ html[lang="ja"] .section-title { letter-spacing: 0; }
 #search-input { width: 100%; padding: 0 1rem 0 2.3rem; }
 #search-input:focus, #status-filter:focus { outline: none; border-color: var(--bc-green); background-color: #fff; }
 #status-filter { padding-left: 1rem; background-color: #fff; font-weight: 600; flex-shrink: 0; color: var(--bc-ink); }
-select.editorial-select {
-  appearance: none; -webkit-appearance: none; -moz-appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b716d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
-  background-repeat: no-repeat; background-position: right .8rem center; background-size: 12px 12px; padding-right: 2.1rem;
+.select-control { position: relative; color: var(--bc-ink); }
+.select-control select { appearance: none; display: block; padding-right: 2.2rem; cursor: pointer; }
+.select-control::after {
+  content: ""; position: absolute; right: 1rem; top: 50%; width: .5rem; height: .5rem;
+  border: solid currentColor; border-width: 0 2px 2px 0;
+  transform: translateY(-70%) rotate(45deg); pointer-events: none;
 }
 
 #books-list { display: grid; grid-template-columns: 1fr; gap: 1.1rem; margin-top: 1.5rem; }
@@ -298,6 +300,7 @@ select.editorial-select {
    restyle it in place: white panel, clear labels, larger fields,
    green pill buttons. */
 [id$="-modal"] { background: rgba(18, 33, 27, .55) !important; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+[id$="-modal"][data-active-modal] { z-index: 51; }
 [id$="-modal"] > div {
   background: #fff !important; border: 0 !important; border-radius: 22px !important;
   padding: clamp(1.5rem, 4vw, 2.25rem) !important; max-width: 32rem !important;
@@ -334,6 +337,20 @@ select.editorial-select {
 [id$="-modal"] select:focus, [id$="-modal"] textarea:focus {
   outline: none; border-color: var(--bc-green) !important; background-color: #fff !important;
   box-shadow: 0 0 0 4px rgba(30, 42, 74, .12);
+}
+[id$="-modal"] .select-control select {
+  line-height: 1.5;
+}
+[id$="-modal"] .select-control select:hover {
+  border-color: var(--bc-green) !important;
+}
+[id$="-modal"] .select-control select:focus {
+  outline: 2px solid transparent !important;
+  outline-offset: 0;
+  box-shadow: inset 0 0 0 1px var(--bc-green);
+}
+@media (forced-colors: active) {
+  [id$="-modal"] .select-control select:focus { outline-color: Highlight !important; }
 }
 [id$="-modal"] input::placeholder, [id$="-modal"] textarea::placeholder { color: #9aa0ae; }
 [id$="-modal"] input[type="checkbox"] { width: 1.05rem; height: 1.05rem; accent-color: var(--bc-green); }
@@ -495,17 +512,21 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
 .step-time { font-size: .65rem; color: var(--bc-muted); }
 .progress-history { display: flex; flex-direction: column; gap: .35rem; font-size: .75rem; color: var(--bc-ink); }
 .progress-history li { display: flex; justify-content: space-between; gap: .75rem; padding-bottom: .35rem; border-bottom: 1px dashed var(--bc-line); }
-/* Phones: Log in / My page lives in the menu, whose button shows the badge. */
-/* Phones: the header buttons are round icons (the Menu is gone, so Log in /
-   My page stays visible), and the language switch shows only the language you
-   can switch to, so a member's four controls fit beside the logo. */
 @media (max-width: 639px) {
-  .header-actions { gap: .375rem; }
-  .member-btn, .menu-btn { position: relative; width: 2.25rem; height: 2.25rem; padding: 0; justify-content: center; }
+  .site-header > .wrap { gap: .5rem; padding-inline: .75rem; }
+  .site-header .brand-mark { min-width: 0; white-space: normal; line-height: 1; }
+  .site-header .brand-dot { flex-shrink: 0; }
+  .header-actions { flex-shrink: 0; gap: .375rem; }
+  .member-btn, .menu-btn { position: relative; height: 2.25rem; justify-content: center; }
+  .menu-btn { width: 2.25rem; padding: 0; }
+  .member-btn { gap: .3rem; padding: 0 .55rem; white-space: nowrap; }
   .member-btn .member-badge { position: absolute; top: -.35rem; right: -.35rem; }
   .lang-toggle { padding: 2px; }
   .lang-toggle button.is-active { display: none; }
   .lang-toggle button { padding: .4rem .65rem; }
+}
+@media (max-width: 380px) {
+  .site-header .brand-dot { display: none; }
 }
 
 /* Logged in (body.is-member): hide Join / Log in, show My page. */
