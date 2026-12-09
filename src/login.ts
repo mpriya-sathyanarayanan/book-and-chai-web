@@ -7,7 +7,7 @@ import { currentUser, db } from "./firebase";
 import { t } from "./i18n";
 import { lastIssuedEmail, lastIssuedMemberId, renderJoinPopup, resetJoinForm } from "./join";
 import { currentMember, setCurrentMember, verifyExistingMember } from "./member";
-import { openMyPage } from "./mypage";
+import { closeMyPage, openMyPage } from "./mypage";
 import { newNotificationCount } from "./notifications";
 import { openRequestModal } from "./requests";
 import { activeScope, bookById, setShelfScope } from "./shelf";
@@ -166,16 +166,16 @@ export async function logoutMember() {
     }
   }
   setCurrentMember(null);
+  closeMyPage();
   clearMemberForms();
   showToast(t("logout_title"), t("logout_msg"));
 }
 
-// After Log out nothing of that account stays in the forms: Join back to an
-// empty form, the login form and the member fields of Request / Add book
-// emptied (the next person on this browser starts fresh).
+// Clear form data from the previous member when the session ends.
 export function clearMemberForms() {
   resetJoinForm();
   document.getElementById("login-form")?.reset();
+  document.getElementById("contact-form")?.reset();
   document.getElementById("login-reason")?.classList.add("hidden");
   for (const id of ["req-member-id", "req-contact", "req-member-name", "new-member-id", "new-owner-email", "new-owner"]) {
     const el = document.getElementById(id);
@@ -219,7 +219,8 @@ export function prefillMemberFields(modalId) {
   if (!currentMember) return;
   const fields = {
     "request-modal": { "req-member-id": currentMember.id, "req-contact": currentMember.email, "req-member-name": currentMember.name },
-    "add-book-modal": { "new-member-id": currentMember.id, "new-owner-email": currentMember.email, "new-owner": currentMember.name }
+    "add-book-modal": { "new-member-id": currentMember.id, "new-owner-email": currentMember.email, "new-owner": currentMember.name },
+    "contact-modal": { "contact-member-id": currentMember.id, "contact-name": currentMember.name, "contact-email": currentMember.email }
   }[modalId];
   for (const [id, value] of Object.entries(fields || {})) {
     const el = document.getElementById(id);

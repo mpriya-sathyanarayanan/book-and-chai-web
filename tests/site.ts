@@ -39,6 +39,7 @@ let loaded = false;
 
 /** Load the page once per test file; later calls just reset the page and data. */
 export async function loadSite() {
+  history.replaceState(null, "", "/");
   document.body.outerHTML = body;
   localStorage.clear();
   Object.defineProperty(navigator, "onLine", { configurable: true, get: () => true });

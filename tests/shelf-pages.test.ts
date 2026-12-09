@@ -16,6 +16,23 @@ function addBooks(n: number) {
 describe("Bookshelf pages", () => {
   beforeEach(loadSite);
 
+  it("opens Browse Shelf as its own page and preserves the book ID in old sharing links", () => {
+    const browse = document.querySelector<HTMLAnchorElement>("#hero a[href='/bookshelf']")!;
+    expect(browse.textContent).toBe("Browse Shelf");
+    expect(isHidden("catalog")).toBe(true);
+
+    browse.click();
+    expect(location.pathname).toBe("/bookshelf");
+    expect(isHidden("home-page")).toBe(true);
+    expect(isHidden("catalog")).toBe(false);
+    expect(cards()).toHaveLength(2);
+
+    history.replaceState(null, "", "/?book=lend-1#catalog");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    expect(location.pathname + location.search).toBe("/bookshelf?book=lend-1");
+    expect(isHidden("catalog")).toBe(false);
+  });
+
   it("shows no page numbers for 6 books or fewer", () => {
     expect(cards()).toHaveLength(2);
     expect(isHidden("shelf-more")).toBe(true);

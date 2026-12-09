@@ -5,6 +5,7 @@
 import { t } from "./i18n";
 import { renderBooks } from "./shelf";
 import { appState } from "./state";
+import { BOOKSHELF_PATH } from "./siteRoutes";
 import { showToast } from "./ui";
 import { copyText, fillTemplate } from "./util";
 
@@ -33,7 +34,7 @@ async function copyBookLink(url) {
 // ---------- sharing ----------
 // Link to one book: opens the shelf and highlights it (see highlightSharedBook).
 function bookShareUrl(bookId) {
-  const url = new URL(window.location.pathname, window.location.origin);
+  const url = new URL(BOOKSHELF_PATH, window.location.origin);
   url.searchParams.set("book", bookId);
   return url.toString();
 }

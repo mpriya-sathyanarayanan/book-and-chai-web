@@ -347,7 +347,7 @@ export function afterMessagesRender(hadFocus) {
 
 /** Clicks and typing inside My page → Messages (wired once). */
 export function initChat(rerender) {
-  const modal = document.getElementById("my-page-modal");
+  const modal = document.getElementById("my-page");
   if (!modal) return;
   modal.addEventListener("click", (e) => {
     const open = e.target.closest("[data-chat-open]");

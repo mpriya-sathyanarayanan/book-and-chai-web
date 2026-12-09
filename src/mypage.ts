@@ -28,9 +28,10 @@ import {
 import { openRequestModal } from "./requests";
 import { bookById, pagerHtml, renderBooks } from "./shelf";
 import { appState } from "./state";
+import { MY_PAGE_PATH, showSiteRoute } from "./siteRoutes";
 import { afterMessagesRender, isUnread, myChatIdFor, openOwnerChat, renderMessagesPanel, unreadChatCount } from "./chat";
 import { applyStatusChange } from "./status";
-import { closeModal, openModal, showToast } from "./ui";
+import { openModal, showToast } from "./ui";
 import {
   escapeHtml,
   exactTime,
@@ -43,6 +44,22 @@ import {
 } from "./util";
 
 // ---------- My page ----------
+const MY_TABS = ["notifications", "books", "requests", "messages"];
+
+export function syncMyPageRoute() {
+  showSiteRoute();
+  if (isMyPageOpen()) {
+    if (currentMember && appState.memberChecked) openMyPage();
+    else renderMyPage();
+  }
+}
+
+export function closeMyPage() {
+  if (!isMyPageOpen()) return;
+  history.pushState(null, "", "/");
+  syncMyPageRoute();
+}
+
 export function openMyPage(tab, focusBookId = "") {
   if (!currentMember) {
     openModal("login-modal");
@@ -55,17 +72,21 @@ export function openMyPage(tab, focusBookId = "") {
   confirmDeleteId = "";
   appState.confirmCancelId = "";
   appState.openChatId = ""; // the chat list (a chat opens from its button)
-  appState.myTab = MY_TABS.includes(tab)
-    ? tab
-    : tab ? "notifications"
+  const alreadyOpen = isMyPageOpen();
+  const requestedTab = tab || (alreadyOpen ? new URLSearchParams(location.search).get("tab") : "");
+  appState.myTab = MY_TABS.includes(requestedTab)
+    ? requestedTab
+    : requestedTab ? "notifications"
     : newNotificationCount() > 0 ? "notifications"
     : unreadChatCount() > 0 ? "messages"
     : "books";
-  openModal("my-page-modal");
+  if (!alreadyOpen) {
+    history.pushState(null, "", MY_PAGE_PATH);
+    showSiteRoute();
+    document.getElementById("my-page-title")?.focus();
+  }
   showMyTab(appState.myTab, focusBookId);
 }
-
-const MY_TABS = ["notifications", "books", "requests", "messages"];
 
 // Switch tab; with a book, open the page of the list that holds it, scroll
 // to it and highlight it for a moment (a shelf card's "Manage in My page",
@@ -74,6 +95,7 @@ function showMyTab(tab, focusBookId = "") {
   // Another tab closes the open chat.
   if (tab !== appState.myTab) appState.openChatId = "";
   appState.myTab = tab;
+  if (isMyPageOpen()) history.replaceState(null, "", `${MY_PAGE_PATH}?tab=${tab}`);
   const id = String(focusBookId || "");
   if (id && tab === "books") {
     const idx = myBooksSorted().findIndex((b) => String(b.id) === id);
@@ -84,9 +106,6 @@ function showMyTab(tab, focusBookId = "") {
   }
   myFocusId = id;
   clearTimeout(myFocusTimer);
-  // A new tab starts at the top of the (scrolling) panel.
-  const panel = document.getElementById("my-panel");
-  if (panel) panel.scrollTop = 0;
   renderMyPage();
   if (!id) return;
   focusedMyCard()?.scrollIntoView?.({ block: "center" });
@@ -112,8 +131,7 @@ export function setMyTab(tab) {
 }
 
 function isMyPageOpen() {
-  const el = document.getElementById("my-page-modal");
-  return Boolean(el && !el.classList.contains("hidden"));
+  return location.pathname === MY_PAGE_PATH;
 }
 
 export function myBooks() {
@@ -270,7 +288,7 @@ function renderMyBooksPanel() {
   ensureEvents(list, renderMyPage);
   if (!all.length) {
     return `<div class="my-empty"><p>${escapeHtml(t("my_books_empty"))}</p>
-      <button type="button" onclick="closeModal('my-page-modal'); openModal('add-book-modal')" class="btn btn-primary btn-sm mt-3 cursor-pointer">${escapeHtml(t("shelf_add_btn"))}</button></div>`;
+      <button type="button" onclick="openModal('add-book-modal')" class="btn btn-primary btn-sm mt-3 cursor-pointer">${escapeHtml(t("shelf_add_btn"))}</button></div>`;
   }
   return list
     .map((book) => {
@@ -416,7 +434,17 @@ function renderNotificationsPanel() {
 }
 
 export function renderMyPage() {
-  if (!isMyPageOpen() || !currentMember) return;
+  if (!isMyPageOpen()) return;
+  document.getElementById("my-page-loading")?.classList.toggle("hidden", appState.memberChecked || Boolean(currentMember));
+  document.getElementById("my-page-sign-in")?.classList.toggle("hidden", !appState.memberChecked || Boolean(currentMember));
+  document.getElementById("my-page-identity")?.classList.toggle("hidden", !currentMember);
+  document.getElementById("my-page-content")?.classList.toggle("hidden", !currentMember);
+  if (!currentMember) {
+    document.getElementById("my-name").textContent = "";
+    document.getElementById("my-id").textContent = "";
+    document.getElementById("my-panel").replaceChildren();
+    return;
+  }
   document.getElementById("my-name").textContent = currentMember.name || currentMember.id;
   document.getElementById("my-id").textContent = currentMember.id;
   const count = myNotifications().filter((n) => isNewNotification(n, appState.notifSeenBefore)).length;
@@ -515,12 +543,10 @@ export async function onMyPageAction(action, bookId) {
   const book = bookById(bookId);
   if (!book || !currentMember) return;
   if (action === "progress") {
-    closeModal("my-page-modal");
     openProgressModal(bookId);
     return;
   }
   if (action === "request-now") {
-    closeModal("my-page-modal");
     openRequestModal(bookId);
     return;
   }

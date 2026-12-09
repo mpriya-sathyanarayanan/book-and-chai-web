@@ -10,7 +10,7 @@ async function logIn(who: { id: string; email: string }) {
   (window as any).openModal("login-modal");
   fill({ "login-member-id": who.id, "login-email": who.email });
   await submit("submitLogin", "#login-form");
-  (window as any).closeModal("my-page-modal");
+  (window as any).closeMyPage();
 }
 const click = (el: Element | null) => {
   if (!el) throw new Error("Nothing to click");

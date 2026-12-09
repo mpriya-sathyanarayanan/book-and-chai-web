@@ -41,7 +41,7 @@
     <p data-i18n="cta_desc" class="join-popup-desc">Join free, list one book, and start borrowing from readers across Japan.</p>
     <div class="join-popup-actions">
       <button type="button" data-join-popup="join" data-i18n="hero_cta_join" class="btn btn-primary btn-sm cursor-pointer">Join the Circle</button>
-      <a href="#catalog" data-join-popup="browse" data-i18n="hero_cta_browse" class="btn btn-outline btn-sm">Browse the Shelf</a>
+      <a href="/bookshelf" data-join-popup="browse" data-i18n="hero_cta_browse" class="btn btn-outline btn-sm">Browse Shelf</a>
     </div>
   </aside>
   <div id="toast-container" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2.5 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
@@ -49,7 +49,7 @@
   <!-- ============ HEADER ============ -->
   <header class="site-header sticky top-0 z-40">
     <div class="wrap h-16 sm:h-[72px] flex items-center justify-between gap-4 relative">
-      <a href="#" class="brand-mark" aria-label="Book & Chai home" data-i18n-aria-label="aria_home">
+      <a href="/" class="brand-mark" aria-label="Book & Chai home" data-i18n-aria-label="aria_home">
         <span class="brand-dot" aria-hidden="true"></span>
         <span class="font-brand">Book &amp; Chai</span>
       </a>
@@ -60,14 +60,15 @@
           <span id="member-nav-label">Log in</span>
           <span id="member-nav-badge" class="member-badge hidden">0</span>
         </button>
+        <a id="bookshelf-nav-btn" href="/bookshelf" data-i18n="nav_bookshelf" class="member-only member-btn">Bookshelf</a>
         <!-- Members: Log out. Everyone: Contact us. (Replaces the old Menu.) -->
         <button id="logout-nav-btn" type="button" data-nav="logout" aria-label="Log out" data-i18n-aria-label="nav_logout" class="member-only menu-btn cursor-pointer">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
-          <span class="hidden sm:inline" data-i18n="nav_logout">Log out</span>
+          <span class="hidden md:inline" data-i18n="nav_logout">Log out</span>
         </button>
         <button id="contact-nav-btn" type="button" data-nav="contact" aria-label="Contact us" data-i18n-aria-label="nav_contact_us" class="menu-btn cursor-pointer">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
-          <span class="hidden sm:inline" data-i18n="nav_contact_us">Contact us</span>
+          <span class="hidden md:inline" data-i18n="nav_contact_us">Contact us</span>
         </button>
         <!-- Language switch: last, in the header's right-hand corner -->
         <div class="lang-toggle" role="group" aria-label="Language" data-i18n-aria-label="aria_language">
@@ -79,6 +80,7 @@
   </header>
 
   <main id="main">
+    <div id="home-page">
 
   <!-- ============ HERO ============ -->
   <section id="hero" class="hero">
@@ -91,9 +93,8 @@
         </p>
 
         <div class="hero-ctas mt-8">
-          <button type="button" onclick="openModal('invite-modal')" data-i18n="hero_cta_join" class="guest-only hero-cta-main btn btn-primary btn-lg cursor-pointer">Join the Circle</button>
-          <a href="#catalog" data-i18n="hero_cta_browse" class="btn btn-outline btn-lg">Browse the Shelf</a>
-          <button type="button" onclick="openModal('add-book-modal')" data-i18n="hero_btn_add" class="hero-add btn btn-lg cursor-pointer">+ Add a book</button>
+          <button type="button" onclick="openModal('invite-modal')" data-i18n="hero_cta_join" class="guest-only btn btn-primary btn-lg cursor-pointer">Join the Circle</button>
+          <a href="/bookshelf" data-i18n="hero_cta_browse" class="btn btn-outline btn-lg">Browse Shelf</a>
         </div>
         <p class="guest-only mt-4 text-sm text-sepia">
           <span data-i18n="hero_member_q">Already a member?</span>
@@ -172,62 +173,6 @@
     </div>
   </section>
 
-  <!-- ============ BOOKSHELF ============ -->
-  <section id="catalog" class="section bg-soft">
-    <div class="wrap">
-      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-7">
-        <div class="section-head !mb-0">
-          <p data-i18n="shelf_eyebrow" class="eyebrow">Live Catalog</p>
-          <h2 data-i18n="shelf_title" class="section-title">Community Bookshelf</h2>
-        </div>
-        <button id="shelf-add-btn" type="button" onclick="onShelfAddClick(this)" class="shelf-add btn btn-primary self-start sm:self-auto cursor-pointer">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lock-icon guest-only" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-          <span data-i18n="shelf_add_btn">+ Add Book</span>
-        </button>
-      </div>
-
-      <!-- Filter Controls: row 1 (members) My books / Favourites; row 2 (everyone) search, kind and status -->
-      <div class="filter-bar">
-        <div class="scope-row member-only" role="group" aria-label="Which books" data-i18n-aria-label="aria_shelf_scope">
-          <button type="button" data-scope="mine" onclick="setShelfScope('mine')" class="scope-btn cursor-pointer" aria-pressed="false"><span data-i18n="my_tab_books">My books</span></button>
-          <button type="button" data-scope="starred" onclick="setShelfScope('starred')" class="scope-btn cursor-pointer" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" class="scope-star" aria-hidden="true"><path d="M12 2.8l2.85 5.78 6.38.93-4.62 4.5 1.09 6.35L12 17.36l-5.7 3 1.09-6.35-4.62-4.5 6.38-.93z"/></svg><span data-i18n="filter_starred">Favourites</span></button>
-        </div>
-
-        <div class="filter-row">
-          <div class="search-wrap">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-            <input type="text" id="search-input" oninput="onShelfFilterChange()" data-i18n-placeholder="search_placeholder" placeholder="Search title, author, city..." aria-label="Search the shelf" data-i18n-aria-label="aria_shelf_search" />
-          </div>
-          <div class="tier-row">
-            <button type="button" data-tier="all" onclick="setTierFilter('all')" data-i18n="filter_all" class="tier-btn is-active cursor-pointer" aria-pressed="true">All</button>
-            <button type="button" data-tier="pass-along" onclick="setTierFilter('pass-along')" data-i18n="filter_pass" class="tier-btn cursor-pointer" aria-pressed="false">Pass along</button>
-            <button type="button" data-tier="lend" onclick="setTierFilter('lend')" class="tier-btn cursor-pointer" aria-pressed="false"><span data-i18n="filter_lend" class="tier-long">Lend · 30d</span><span data-i18n="filter_lend_short" class="tier-short">Lend</span></button>
-            <div class="select-control">
-              <select id="status-filter" onchange="onShelfFilterChange()" class="cursor-pointer" aria-label="Filter by book status" data-i18n-aria-label="aria_shelf_status">
-                <option value="all" data-i18n="status_all">Book status</option>
-                <option value="Available" data-i18n="status_available">Available</option>
-                <option value="Requested" data-i18n="status_requested">Requested</option>
-                <option value="Borrowed" data-i18n="status_borrowed">Borrowed</option>
-              </select>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div id="shared-banner" class="hidden mt-5 p-4 rounded-xl border border-terracotta/30 bg-terracotta/5">
-        <p class="text-sm text-ink leading-relaxed"><span id="shared-banner-text"></span></p>
-        <button type="button" onclick="openModal('invite-modal')" data-i18n="share_banner_join" class="guest-only link-quiet mt-2 text-sm font-semibold text-terracotta cursor-pointer">Join the Circle →</button>
-      </div>
-      <div id="books-list"></div>
-      <div id="shelf-more" class="hidden mt-8 text-center"></div>
-
-      <div id="empty-state" class="hidden py-12 text-center">
-        <p data-i18n="empty_title" class="text-base font-medium text-ink">No matching books found on the shelf.</p>
-        <button onclick="resetFilters()" data-i18n="empty_reset" class="link-quiet mt-3 text-sm text-sepia hover:text-ink cursor-pointer">Reset filters</button>
-      </div>
-    </div>
-  </section>
-
   <!-- ============ PLEDGE ============ -->
   <section id="pledge" class="section">
     <div class="wrap">
@@ -300,6 +245,87 @@
     </div>
   </section>
 
+    </div>
+  <!-- ============ BOOKSHELF ============ -->
+  <section id="catalog" class="hidden section bg-soft" aria-labelledby="catalog-title">
+    <div class="wrap">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-7">
+        <div class="section-head !mb-0">
+          <p data-i18n="shelf_eyebrow" class="eyebrow">Live Catalog</p>
+          <h1 id="catalog-title" tabindex="-1" data-i18n="shelf_title" class="section-title">Community Bookshelf</h1>
+        </div>
+        <button id="shelf-add-btn" type="button" onclick="onShelfAddClick(this)" class="shelf-add btn btn-primary self-start sm:self-auto cursor-pointer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lock-icon guest-only" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          <span data-i18n="shelf_add_btn">+ Add Book</span>
+        </button>
+      </div>
+
+      <!-- Filter Controls: row 1 (members) My books / Favourites; row 2 (everyone) search, kind and status -->
+      <div class="filter-bar">
+        <div class="scope-row member-only" role="group" aria-label="Which books" data-i18n-aria-label="aria_shelf_scope">
+          <button type="button" data-scope="mine" onclick="setShelfScope('mine')" class="scope-btn cursor-pointer" aria-pressed="false"><span data-i18n="my_tab_books">My books</span></button>
+          <button type="button" data-scope="starred" onclick="setShelfScope('starred')" class="scope-btn cursor-pointer" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" class="scope-star" aria-hidden="true"><path d="M12 2.8l2.85 5.78 6.38.93-4.62 4.5 1.09 6.35L12 17.36l-5.7 3 1.09-6.35-4.62-4.5 6.38-.93z"/></svg><span data-i18n="filter_starred">Favourites</span></button>
+        </div>
+
+        <div class="filter-row">
+          <div class="search-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="text" id="search-input" oninput="onShelfFilterChange()" data-i18n-placeholder="search_placeholder" placeholder="Search title, author, city..." aria-label="Search the shelf" data-i18n-aria-label="aria_shelf_search" />
+          </div>
+          <div class="tier-row">
+            <button type="button" data-tier="all" onclick="setTierFilter('all')" data-i18n="filter_all" class="tier-btn is-active cursor-pointer" aria-pressed="true">All</button>
+            <button type="button" data-tier="pass-along" onclick="setTierFilter('pass-along')" data-i18n="filter_pass" class="tier-btn cursor-pointer" aria-pressed="false">Pass along</button>
+            <button type="button" data-tier="lend" onclick="setTierFilter('lend')" class="tier-btn cursor-pointer" aria-pressed="false"><span data-i18n="filter_lend" class="tier-long">Lend · 30d</span><span data-i18n="filter_lend_short" class="tier-short">Lend</span></button>
+            <div class="select-control">
+              <select id="status-filter" onchange="onShelfFilterChange()" class="cursor-pointer" aria-label="Filter by book status" data-i18n-aria-label="aria_shelf_status">
+                <option value="all" data-i18n="status_all">Book status</option>
+                <option value="Available" data-i18n="status_available">Available</option>
+                <option value="Requested" data-i18n="status_requested">Requested</option>
+                <option value="Borrowed" data-i18n="status_borrowed">Borrowed</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="shared-banner" class="hidden mt-5 p-4 rounded-xl border border-terracotta/30 bg-terracotta/5">
+        <p class="text-sm text-ink leading-relaxed"><span id="shared-banner-text"></span></p>
+        <button type="button" onclick="openModal('invite-modal')" data-i18n="share_banner_join" class="guest-only link-quiet mt-2 text-sm font-semibold text-terracotta cursor-pointer">Join the Circle →</button>
+      </div>
+      <div id="books-list"></div>
+      <div id="shelf-more" class="hidden mt-8 text-center"></div>
+
+      <div id="empty-state" class="hidden py-12 text-center">
+        <p data-i18n="empty_title" class="text-base font-medium text-ink">No matching books found on the shelf.</p>
+        <button onclick="resetFilters()" data-i18n="empty_reset" class="link-quiet mt-3 text-sm text-sepia hover:text-ink cursor-pointer">Reset filters</button>
+      </div>
+    </div>
+  </section>
+
+    <section id="my-page" class="hidden section" aria-labelledby="my-page-title">
+      <div class="wrap">
+        <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <h1 id="my-page-title" tabindex="-1" class="section-title" data-i18n="nav_my_page">My page</h1>
+          <div id="my-page-identity" class="hidden ml-auto min-w-0 max-w-full text-right">
+            <p id="my-name" class="break-words text-base font-semibold text-ink"></p>
+            <p class="my-id-line mt-1 text-xs text-sepia"><span data-i18n="my_member_id">Member ID</span>: <span id="my-id" class="break-all text-ink"></span></p>
+          </div>
+        </div>
+        <p id="my-page-loading" class="mt-4 text-sepia" role="status" data-i18n="my_loading">Loading…</p>
+        <div id="my-page-sign-in" class="hidden mt-5">
+          <button type="button" onclick="onMemberNavClick()" class="btn btn-primary cursor-pointer" data-i18n="nav_login">Log in</button>
+        </div>
+        <div id="my-page-content" class="my-page-box hidden mt-5">
+          <div class="my-tabs mt-5" role="tablist">
+            <button type="button" role="tab" data-my-tab="notifications" class="cursor-pointer"><span data-i18n="my_tab_notifications">Notifications</span> <span id="my-notif-count" class="member-badge hidden">0</span></button>
+            <button type="button" role="tab" data-my-tab="books" class="cursor-pointer"><span data-i18n="my_tab_books">My books</span> <span id="my-books-count" class="my-tab-count hidden">0</span></button>
+            <button type="button" role="tab" data-my-tab="requests" class="cursor-pointer"><span data-i18n="my_tab_requests">Requests</span> <span id="my-req-count" class="my-tab-count hidden">0</span></button>
+            <button type="button" role="tab" data-my-tab="messages" class="cursor-pointer"><span data-i18n="my_tab_messages">Conversations</span> <span id="my-msg-count" class="member-badge hidden">0</span></button>
+          </div>
+          <div id="my-panel" class="mt-4" role="tabpanel" tabindex="-1"></div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- ============ FOOTER ============ -->
@@ -318,12 +344,12 @@
         <nav aria-label="Footer" data-i18n-aria-label="aria_footer">
           <p data-i18n="footer_explore_heading" class="footer-heading">Explore</p>
           <ul class="footer-list footer-explore">
-            <li><a href="#how" data-i18n="nav_how">How it works</a></li>
-            <li><a href="#two-tier" data-i18n="nav_two_tier">Two-Tier Shelf</a></li>
-            <li><a href="#catalog" data-i18n="nav_bookshelf">Bookshelf</a></li>
-            <li><a href="#pledge" data-i18n="nav_book_care">Book Care</a></li>
-            <li><a href="#handoff" data-i18n="nav_mail">Mail &amp; Handoff</a></li>
-            <li><a href="#faq" data-i18n="nav_faq">FAQ</a></li>
+            <li><a href="/#how" data-i18n="nav_how">How it works</a></li>
+            <li><a href="/#two-tier" data-i18n="nav_two_tier">Two-Tier Shelf</a></li>
+            <li><a href="/bookshelf" data-i18n="nav_bookshelf">Bookshelf</a></li>
+            <li><a href="/#pledge" data-i18n="nav_book_care">Book Care</a></li>
+            <li><a href="/#handoff" data-i18n="nav_mail">Mail &amp; Handoff</a></li>
+            <li><a href="/#faq" data-i18n="nav_faq">FAQ</a></li>
           </ul>
         </nav>
 
@@ -664,30 +690,6 @@
   </div>
 
   <!-- ========================================== -->
-  <!-- MY PAGE                                    -->
-  <!-- ========================================== -->
-  <div id="my-page-modal" role="dialog" aria-modal="true" aria-labelledby="my-name" class="fixed inset-0 z-50 hidden items-start justify-center bg-black/45 p-4 overflow-y-auto">
-    <div class="my-page-box bg-cream rounded-sm w-full p-6 sm:p-7 border border-hairline shadow-xl relative my-auto">
-      <button type="button" onclick="closeModal('my-page-modal')" class="absolute top-4 right-4 text-sepia hover:text-ink text-sm cursor-pointer" aria-label="Close" data-i18n-aria-label="join_popup_close">✕</button>
-      <p data-i18n="my_eyebrow" class="my-eyebrow text-[11px] uppercase tracking-widest text-terracotta">My page</p>
-      <div class="my-head">
-        <div>
-          <h3 id="my-name" class="font-editorial text-2xl text-ink mt-1"></h3>
-          <p class="my-id-line text-xs text-sepia mt-1"><span data-i18n="my_member_id">Member ID</span>: <span id="my-id" class="text-ink"></span></p>
-        </div>
-        <button type="button" onclick="logoutMember()" data-i18n="nav_logout" class="my-logout cursor-pointer">Log out</button>
-      </div>
-      <div class="my-tabs mt-5" role="tablist">
-        <button type="button" role="tab" data-my-tab="notifications" class="cursor-pointer"><span data-i18n="my_tab_notifications">Notifications</span> <span id="my-notif-count" class="member-badge hidden">0</span></button>
-        <button type="button" role="tab" data-my-tab="books" class="cursor-pointer"><span data-i18n="my_tab_books">My books</span> <span id="my-books-count" class="my-tab-count hidden">0</span></button>
-        <button type="button" role="tab" data-my-tab="requests" class="cursor-pointer"><span data-i18n="my_tab_requests">Requests</span> <span id="my-req-count" class="my-tab-count hidden">0</span></button>
-        <button type="button" role="tab" data-my-tab="messages" class="cursor-pointer"><span data-i18n="my_tab_messages">Conversations</span> <span id="my-msg-count" class="member-badge hidden">0</span></button>
-      </div>
-      <div id="my-panel" class="mt-4" role="tabpanel" tabindex="-1"></div>
-    </div>
-  </div>
-
-  <!-- ========================================== -->
   <!-- BOOK PROGRESS                              -->
   <!-- ========================================== -->
   <div id="progress-modal" role="dialog" aria-modal="true" aria-labelledby="progress-modal-title" class="fixed inset-0 z-50 hidden items-start justify-center bg-black/45 p-4 overflow-y-auto">
@@ -761,7 +763,12 @@
         Have a question about book sharing, postage, or joining the circle? Send us a note directly.
       </p>
 
-      <form onsubmit="submitContactForm(event)" class="mt-5 space-y-3.5">
+      <form id="contact-form" onsubmit="submitContactForm(event)" class="mt-5 space-y-3.5">
+        <div class="member-only">
+          <label for="contact-member-id" data-i18n="inv_issued_label" class="block text-xs font-medium text-ink mb-1">Your Member Invite ID</label>
+          <input type="text" id="contact-member-id" readonly class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink" />
+        </div>
+
         <div>
           <label data-i18n="contact_name_label" class="block text-xs font-medium text-ink mb-1">Your Name *</label>
           <input type="text" id="contact-name" required data-i18n-placeholder="contact_name_ph" placeholder="Your full name" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />

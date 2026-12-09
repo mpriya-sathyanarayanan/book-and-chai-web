@@ -184,8 +184,7 @@ export function renderMyRequestsPanel() {
   const { list, pager } = myPageSlice("reqs", all);
   ensureEvents(list.map((x) => x.book).filter(Boolean), renderMyPage);
   if (!all.length) {
-    return `<div class="my-empty"><p>${escapeHtml(t("my_req_empty"))}</p>
-      <button type="button" onclick="closeModal('my-page-modal'); document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' })" class="btn btn-primary btn-sm mt-3 cursor-pointer">${escapeHtml(t("my_req_browse"))}</button></div>`;
+    return `<div class="my-empty"><p>${escapeHtml(t("my_req_empty"))}</p></div>`;
   }
   return (
     list
