@@ -8,9 +8,9 @@ import { addBookEvent, eventCache } from "./history";
 import { t } from "./i18n";
 import { requireLogin } from "./login";
 import { callMailHelper } from "./mail";
-import { currentMember, verifyExistingMember } from "./member";
+import { currentMember, ownsBook, verifyExistingMember } from "./member";
 import { openMyPage } from "./mypage";
-import { isMyBook, otherAvailableCopy, renderBooks } from "./shelf";
+import { otherAvailableCopy, renderBooks } from "./shelf";
 import { appState } from "./state";
 import { hideInlineError, openModal, showInlineError, showToast } from "./ui";
 import { fillTemplate, isOffline, saveErrorText, withTimeout } from "./util";
@@ -27,15 +27,22 @@ export function renderRequestBookMeta() {
   }
 }
 
-export function openRequestModal(bookId) {
+export async function openRequestModal(bookId) {
   const book = appState.books.find((b) => String(b.id) === String(bookId));
   if (!book) return;
   if (!currentMember) {
     requireLogin(book.status === "Available" ? "login_reason_request" : "login_reason_waitlist", () => openRequestModal(bookId));
     return;
   }
-  if (isMyBook(book)) {
-    openMyPage("books");
+  const member = currentMember;
+  const owner = await ownsBook(book, member);
+  if (currentMember?.id !== member.id) return;
+  if (owner === null) {
+    showToast(t("err_save_failed"), t("err_connection"));
+    return;
+  }
+  if (owner) {
+    openMyPage("books", bookId);
     return;
   }
 
@@ -131,6 +138,13 @@ export async function submitBookRequest(event) {
 
   const book = appState.books.find((b) => String(b.id) === bookId);
   if (!book) return;
+
+  const owner = await ownsBook(book, { id: requesterMemberId });
+  if (currentMember?.id !== requesterMemberId) return;
+  if (owner !== false) {
+    showInlineError("req-id-error", "req-id-error-text", t(owner ? "req_err_own_book" : "err_connection"), false);
+    return;
+  }
 
   const wasAvailable = book.status === "Available";
   // My own request for this book is still live (or it's with me): nothing to add.

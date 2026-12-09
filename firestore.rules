@@ -446,6 +446,8 @@ service cloud.firestore {
         && request.resource.data.type in ['Request', 'Waitlist']
         && request.resource.data.bookId is string
         && exists(bookPath(request.resource.data.bookId))
+        && (!exists(contactsPath(request.resource.data.bookId))
+          || bookOwnerId(request.resource.data.bookId) != sessionMember())
         && isText(request.resource.data, 'requesterName', 100)
         && isText(request.resource.data, 'handoff', 100)
         && isText(request.resource.data, 'station', 200)
