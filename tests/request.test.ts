@@ -15,6 +15,17 @@ const asVarun = (bookId: string) => ({
 describe("Request / Waitlist form (submitBookRequest)", () => {
   beforeEach(loadSite);
 
+  it.each(["Available", "Borrowed"])("rejects an owner's submission for their own %s book", async (status) => {
+    const path = pathOf("books", "lend-1");
+    putDoc(path, { ...fake.store.get(path), status });
+    fill({ ...asVarun("lend-1"), "req-member-id": PRIYA.id, "req-member-name": PRIYA.name, "req-contact": PRIYA.email });
+    await submit("submitBookRequest", FORM);
+    expect(writesTo("requests")).toHaveLength(0);
+    expect(writesTo("waitlist_marks")).toHaveLength(0);
+    expect(fake.store.get(path)?.status).toBe(status);
+    expect(text("req-id-error-text")).toContain("your own book");
+  });
+
   it("translates request details, saved handoff values, and popup controls when switching languages", async () => {
     const { handoffLabel, setLanguage } = await import("../src/i18n");
     fill({ "req-book-id": "lend-1" });

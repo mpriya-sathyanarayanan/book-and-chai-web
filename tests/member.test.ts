@@ -130,7 +130,7 @@ describe("Member login", () => {
   it("fills the member's details into the forms", async () => {
     await logIn(VARUN);
     (window as any).closeMyPage();
-    (window as any).openRequestModal("lend-1");
+    await (window as any).openRequestModal("lend-1");
 
     expect((document.getElementById("req-member-id") as HTMLInputElement).value).toBe(VARUN.id);
     expect((document.getElementById("req-contact") as HTMLInputElement).value).toBe(VARUN.email);
@@ -556,6 +556,17 @@ describe("Login required for member actions", () => {
   beforeEach(loadSite);
   const cardBtn = (action: string, id = "lend-1") => document.querySelector(`[data-book-action="${action}"][data-book-id="${id}"]`) as HTMLElement;
 
+  it("sends the owner to My books after starting a waitlist as a guest", async () => {
+    const path = pathOf("books", "lend-1");
+    putDoc(path, { ...fake.store.get(path), status: "Borrowed" });
+    click(cardBtn("request"));
+    click(document.querySelector("#lock-pop button"));
+    await logIn(PRIYA);
+    expect(isHidden("request-modal")).toBe(true);
+    expect(location.pathname + location.search).toBe("/my-page?tab=books");
+    expect(writesTo("waitlist_marks")).toHaveLength(0);
+  });
+
   it("shows the card actions as disabled while logged out, with no Progress link", () => {
     expect(cardBtn("request").classList.contains("is-locked")).toBe(true);
     expect(cardBtn("request").getAttribute("aria-disabled")).toBe("true");
@@ -654,6 +665,16 @@ describe("Login required for member actions", () => {
 describe("My own books", () => {
   beforeEach(loadSite);
   const card = (id: string) => document.querySelector(`[data-book-card="${id}"]`) as HTMLElement;
+
+  it("opens My books when a signed-in owner requests a book before their ownership list is ready", async () => {
+    await logIn(PRIYA);
+    (window as any).closeMyPage();
+    const { memberData } = await import("../src/member");
+    memberData.bookIds.delete("lend-1");
+    await (window as any).openRequestModal("lend-1");
+    expect(isHidden("request-modal")).toBe(true);
+    expect(location.pathname + location.search).toBe("/my-page?tab=books");
+  });
 
   it("marks my books on the shelf and offers My page instead of Request", async () => {
     // Logged out: no badge.

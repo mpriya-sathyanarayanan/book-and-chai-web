@@ -183,6 +183,17 @@ describe("My page reads", () => {
 });
 
 describe("requests keep contact details private", () => {
+  it.each(["Request", "Waitlist"])("rejects an owner's %s for their own book", async (type) => {
+    const p = as("p");
+    await login(p, "p", PRIYA);
+    if (type === "Waitlist") {
+      await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), D, "books", "lend-1"), { status: "Borrowed" }));
+    }
+    const batch = writeBatch(p);
+    addRequest(batch, p, "own-request", { type, requesterMemberId: PRIYA.id, requesterContact: PRIYA.email, requesterName: PRIYA.name });
+    batch.set(ev(p, "lend-1", "own-request"), { type: type === "Waitlist" ? "waitlisted" : "requested", at: serverTimestamp() });
+    await assertFails(batch.commit());
+  });
   it("a member requests a book in one batch: the book move and the three records", async () => {
     const v = as("v"); await login(v, "v", VARUN);
     // As the site sends it: with the history step too.
