@@ -16,6 +16,17 @@ import { hideInlineError, openModal, showInlineError, showToast } from "./ui";
 import { fillTemplate, isOffline, saveErrorText, withTimeout } from "./util";
 import { myRequestOn, onWaitlistFor } from "./myrequests";
 
+export function renderRequestBookMeta() {
+  const bookId = document.getElementById("req-book-id")?.value;
+  const book = appState.books.find((entry) => String(entry.id) === bookId);
+  const meta = document.getElementById("req-modal-meta");
+  if (book && meta) {
+    meta.textContent = fillTemplate(t("req_book_meta"), {
+      author: book.author, owner: book.owner, city: book.city
+    });
+  }
+}
+
 export function openRequestModal(bookId) {
   const book = appState.books.find((b) => String(b.id) === String(bookId));
   if (!book) return;
@@ -36,7 +47,7 @@ export function openRequestModal(bookId) {
 
   document.getElementById("req-book-id").value = String(book.id);
   document.getElementById("req-modal-title").textContent = book.title;
-  document.getElementById("req-modal-meta").textContent = `by ${book.author} · Shared by ${book.owner} (${book.city})`;
+  renderRequestBookMeta();
 
   const isAvailable = book.status === "Available";
   const eyebrowEl = document.getElementById("req-modal-eyebrow");

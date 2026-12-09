@@ -29,6 +29,7 @@ import { appState } from "./state";
 import {
   ALL_MODAL_IDS,
   closeModal,
+  handleDialogKeydown,
   openMailGuideFromRequest,
   openModal,
   switchFromRequestToInviteModal,
@@ -62,6 +63,7 @@ window.onMemberNavClick = onMemberNavClick;
 window.openMyPage = openMyPage;
 window.openProgressModal = openProgressModal;
 
+window.addEventListener("keydown", handleDialogKeydown);
 window.addEventListener("click", (e) => {
   ALL_MODAL_IDS.forEach((id) => {
     const modal = document.getElementById(id);

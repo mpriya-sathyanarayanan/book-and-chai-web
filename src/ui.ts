@@ -6,6 +6,8 @@ import { currentMember } from "./member";
 import { hideSharePanel } from "./share";
 import { appState } from "./state";
 
+const openDialogs = [];
+
 export function showInlineError(containerId, textId, message, showJoinLink = false) {
   const container = document.getElementById(containerId);
   const textEl = document.getElementById(textId);
@@ -41,6 +43,17 @@ export function openModal(id) {
   }
   const modal = document.getElementById(id);
   if (!modal) return;
+  if (modal.classList.contains("hidden")) {
+    while (openDialogs.length && !openDialogs.at(-1).modal.isConnected) openDialogs.pop();
+    const previous = openDialogs.at(-1)?.modal;
+    if (previous) {
+      previous.inert = true;
+      previous.removeAttribute("data-active-modal");
+    }
+    openDialogs.push({ modal, opener: document.activeElement });
+    modal.setAttribute("data-active-modal", "");
+    modal.scrollTop = 0;
+  }
   modal.classList.remove("hidden");
   modal.classList.add("flex");
   if (id === "add-book-modal") {
@@ -52,28 +65,64 @@ export function openModal(id) {
     renderLoginReason();
   }
   prefillMemberFields(id);
+  if (!modal.contains(document.activeElement)) {
+    modal.querySelector('button[data-i18n-aria-label="join_popup_close"]')?.focus({ preventScroll: true });
+  }
 }
 
 export function closeModal(id) {
   const modal = document.getElementById(id);
-  if (!modal) return;
+  if (!modal || modal.classList.contains("hidden")) return;
   // Closing the login screen without logging in drops what it was opened for.
-  if (id === "login-modal" && !modal.classList.contains("hidden")) appState.afterLogin = null;
+  if (id === "login-modal") appState.afterLogin = null;
+  const wasActive = modal.hasAttribute("data-active-modal");
+  const entryIndex = openDialogs.findIndex((entry) => entry.modal === modal);
+  const [entry] = entryIndex >= 0 ? openDialogs.splice(entryIndex, 1) : [];
   modal.classList.add("hidden");
   modal.classList.remove("flex");
+  modal.removeAttribute("data-active-modal");
+  modal.inert = false;
   if (id === "mail-modal") {
     const request = document.getElementById("request-modal");
-    if (request?.classList.contains("invisible")) {
-      request.classList.remove("invisible");
-      document.getElementById("req-mail-guide")?.focus();
+    request?.classList.remove("invisible");
+  }
+  if (wasActive) {
+    const previous = openDialogs.at(-1)?.modal;
+    if (previous) {
+      previous.inert = false;
+      previous.setAttribute("data-active-modal", "");
     }
+    const opener = entry?.opener;
+    const canRestore = opener?.isConnected && (!previous || previous.contains(opener));
+    const target = canRestore ? opener : previous?.querySelector('button[data-i18n-aria-label="join_popup_close"]');
+    target?.focus({ preventScroll: true });
   }
 }
 
 export function openMailGuideFromRequest() {
-  document.getElementById("request-modal")?.classList.add("invisible");
+  document.getElementById("req-mail-guide")?.focus({ preventScroll: true });
   openModal("mail-modal");
-  document.querySelector("#mail-modal button")?.focus();
+  document.getElementById("request-modal")?.classList.add("invisible");
+}
+
+export function handleDialogKeydown(event) {
+  const modal = openDialogs.at(-1)?.modal;
+  if (!modal?.isConnected || event.defaultPrevented) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeModal(modal.id);
+  }
+  if (event.key === "Tab") {
+    const controls = [...modal.querySelectorAll("a[href], button, input, select, textarea, [tabindex]")]
+      .filter((control) => control.tabIndex >= 0 && !control.matches(":disabled") && control.getClientRects().length);
+    const first = controls[0];
+    const last = controls.at(-1);
+    const active = document.activeElement;
+    if (!controls.includes(active) || active === (event.shiftKey ? first : last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first)?.focus();
+    }
+  }
 }
 
 export function switchToInviteModal() {
