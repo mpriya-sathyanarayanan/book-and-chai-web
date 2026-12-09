@@ -16,6 +16,18 @@ function addBooks(n: number) {
 describe("Bookshelf pages", () => {
   beforeEach(loadSite);
 
+  it("previews up to three available books on the guest homepage", () => {
+    addBooks(4);
+    expect(isHidden("shelf-preview")).toBe(false);
+    const links = [...document.querySelectorAll("#shelf-preview-books a")];
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/bookshelf?book=b-1&from=preview", "/bookshelf?book=b-2&from=preview", "/bookshelf?book=b-3&from=preview"
+    ]);
+    putDoc(pathOf("books", "b-1"), { title: "Book 1", status: "Borrowed", createdAt: 9999 });
+    expect(document.querySelector('#shelf-preview-books a[href="/bookshelf?book=b-1&from=preview"]')).toBeNull();
+    expect(document.querySelector('#shelf-preview-books a[href="/bookshelf?book=b-4&from=preview"]')).not.toBeNull();
+  });
+
   it("opens Browse Shelf as its own page and preserves the book ID in old sharing links", () => {
     const browse = document.querySelector<HTMLAnchorElement>("#hero a[href='/bookshelf']")!;
     expect(browse.textContent).toBe("Browse Shelf");

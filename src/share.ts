@@ -60,20 +60,30 @@ export function hideSharePanel() {
 
 // Someone opened a shared link (?book=ID): once the shelf loads, scroll to
 // that book, highlight it, and welcome them with a Join link.
-export const sharedBookId = new URLSearchParams(window.location.search).get("book");
+const bookLinkParams = new URLSearchParams(window.location.search);
+export const sharedBookId = bookLinkParams.get("book");
 export let sharedBookShown = false;
 export let sharedHighlightUntil = 0; // kept through shelf refreshes until this time
 export function highlightSharedBook() {
-  if (!sharedBookId || sharedBookShown) return;
+  if (!sharedBookId) return;
   const book = appState.books.find((b) => String(b.id) === sharedBookId);
   if (!book) return;
+  if (sharedBookShown) {
+    renderSharedBanner(book);
+    return;
+  }
   const card = [...document.querySelectorAll("[data-book-card]")].find((el) => el.dataset.bookCard === sharedBookId);
   if (!card) return;
   sharedBookShown = true;
-  document.getElementById("shared-banner-text").textContent = fillTemplate(t("share_banner"), { title: book.title, owner: book.owner });
-  document.getElementById("shared-banner").classList.remove("hidden");
+  renderSharedBanner(book);
   sharedHighlightUntil = Date.now() + 6000;
   card.classList.add("is-shared");
   card.scrollIntoView({ behavior: "smooth", block: "center" });
   setTimeout(() => renderBooks(), 6100); // re-render without the highlight
+}
+
+function renderSharedBanner(book) {
+  if (bookLinkParams.get("from") === "preview") return;
+  document.getElementById("shared-banner-text").textContent = fillTemplate(t("share_banner"), { title: book.title, owner: book.owner });
+  document.getElementById("shared-banner").classList.remove("hidden");
 }

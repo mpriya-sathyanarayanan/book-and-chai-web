@@ -9,6 +9,7 @@ import { highlightSharedBook, sharedBookId, sharedBookShown, sharedHighlightUnti
 import { myRequestOn, onWaitlistFor } from "./myrequests";
 import { canMessageOwner } from "./chat";
 import { appState } from "./state";
+import { BOOKSHELF_PATH } from "./siteRoutes";
 import { findCopies } from "./bookMatch";
 import { activityHtml, escapeHtml, fillTemplate } from "./util";
 
@@ -160,7 +161,44 @@ function myBookBadge() {
   return `<span class="my-book-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>${escapeHtml(t("card_my_book"))}</span>`;
 }
 
+function bookCoverHtml(book) {
+  const isPassAlong = book.tier === "pass-along";
+  const coverClass = isPassAlong ? COVER_PASS : COVER_LEND;
+  const coverKey = coverKeyFor(book);
+  const coverUrl = coverCache[coverKey]?.u || "";
+  const coverImg = coverUrl ? `<img src="${escapeHtml(coverUrl)}" alt="" loading="lazy" decoding="async" />` : "";
+  return `<div class="book-cover ${coverClass} select-none" data-cover-key="${escapeHtml(coverKey)}" aria-hidden="true">
+    <span class="text-[7px] uppercase tracking-wider opacity-75 line-clamp-1">${escapeHtml(t(isPassAlong ? "filter_pass" : "filter_lend"))}</span>
+    <span class="text-[10px] font-semibold leading-tight line-clamp-4">${escapeHtml(book.title)}</span>
+    ${coverImg}
+  </div>`;
+}
+
+function renderShelfPreview() {
+  const section = document.getElementById("shelf-preview");
+  const list = document.getElementById("shelf-preview-books");
+  if (!section || !list) return;
+  const books = currentMember ? [] : appState.books.filter((book) => book.status === "Available").slice(0, 3);
+  section.classList.toggle("hidden", books.length === 0);
+  list.innerHTML = books.map((book) => `
+    <a href="${BOOKSHELF_PATH}?book=${encodeURIComponent(book.id)}&amp;from=preview" class="book-card hover:border-ink">
+      <div class="flex items-center gap-4">
+        ${bookCoverHtml(book)}
+        <div class="min-w-0">
+          <h3 class="book-title">${escapeHtml(book.title)}</h3>
+          <p class="mt-1 text-xs text-sepia">${escapeHtml(t("card_by"))} ${escapeHtml(book.author)}</p>
+          <p class="mt-2 text-xs text-ink"><span class="status-dot" style="background:var(--bc-teal)"></span>${escapeHtml(t("status_available_label"))}</p>
+        </div>
+      </div>
+    </a>`).join("");
+  if (books.length && !document.getElementById("home-page")?.classList.contains("hidden")) {
+    wireCoverImages(list);
+    loadCovers(books);
+  }
+}
+
 export function renderBooks() {
+  renderShelfPreview();
   const listEl = document.getElementById("books-list");
   const emptyEl = document.getElementById("empty-state");
   if (!listEl || !emptyEl) return;
@@ -262,10 +300,6 @@ export function renderBooks() {
         ? `<button type="button" disabled data-book-id="${safeId}" class="book-btn-secondary is-waiting" data-tip="${escapeHtml(t("action_on_waitlist_tip"))}" title="${escapeHtml(t("action_on_waitlist_tip"))}">${escapeHtml(t("action_on_waitlist"))}</button>`
         : `<button data-book-action="request" data-book-id="${safeId}" class="book-btn-secondary${lockCls} cursor-pointer"${lockAttrs}>${lockIcon}${escapeHtml(t("action_waitlist"))}</button>`;
 
-      const coverClass = isPassAlong ? COVER_PASS : COVER_LEND;
-      const coverKey = coverKeyFor(book);
-      const coverUrl = coverCache[coverKey]?.u || "";
-      const coverImg = coverUrl ? `<img src="${escapeHtml(coverUrl)}" alt="" loading="lazy" decoding="async" />` : "";
       const isShared = String(book.id) === sharedBookId && Date.now() < sharedHighlightUntil;
       // A Pass Along book passed to a reader: dimmed, no Waitlist / share /
       // Message owner, until the reader passes it on (it's Available again).
@@ -285,11 +319,7 @@ export function renderBooks() {
       return `
         <article data-book-card="${safeId}" class="book-card${isShared ? " is-shared" : ""}${isMine ? " is-mine" : ""}${passedAlong && !withMe ? " is-passed" : ""}">
           <div class="flex items-start gap-4">
-            <div class="book-cover ${coverClass} select-none" data-cover-key="${escapeHtml(coverKey)}" aria-hidden="true">
-              <span class="text-[7px] uppercase tracking-wider opacity-75 line-clamp-1">${escapeHtml(t(isPassAlong ? "filter_pass" : "filter_lend"))}</span>
-              <span class="text-[10px] font-semibold leading-tight line-clamp-4">${escapeHtml(book.title)}</span>
-              ${coverImg}
-            </div>
+            ${bookCoverHtml(book)}
             <div class="min-w-0 flex-1">
               ${stampHtml}${isMine ? myBookBadge() : ""}
               <h3 class="book-title mt-2">${escapeHtml(book.title)}</h3>

@@ -71,7 +71,7 @@ function joinFromPopup() {
   dismissJoinPopup();
   openModal("invite-modal");
 }
-// Header buttons: Contact us (everyone) and Log out (members).
+// Contact and sign-out actions in the site navigation.
 document.addEventListener("click", (e) => {
   const btn = e.target instanceof Element ? e.target.closest("[data-nav]") : null;
   if (!btn) return;
