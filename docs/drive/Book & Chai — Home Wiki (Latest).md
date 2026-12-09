@@ -133,21 +133,22 @@ Every book card shows recent activity, e.g. *"Added 3 days ago · Requested 2 ho
 ## 📑 Tab 3: Japan Post & Handoff Playbook
 
 ### Exchange options
-- **Local station handoff (¥0):** free meetup at a major station ticket gate (e.g. Yokohama, Tokyo, Kawasaki, Osaka).
-- **Nationwide Japan Post mail (receiver pays):** flat-rate envelopes that drop into any red postbox.
+- **Station handoff (free):** meet at a station you both agree on.
+- **Nationwide Japan Post mail:** the person receiving the book covers postage. Use a compatible postbox or a post office counter.
+- Arrange the handoff in **Conversations** on My page or by email.
 
-| Service | Cost | Limits | Tracking | Printer needed? |
+| Service | Cost | Limits | Tracking | Packaging |
 |---|---|---|---|---|
-| Click Post（クリックポスト） | ¥185 | Up to 3 cm thick / 1 kg | Yes | Yes (home or konbini) |
-| Smart Letter（スマートレター） | ¥210 | A5, up to 2 cm thick / 1 kg | No | No (pre-paid envelope) |
-| Letter Pack Light（レターパックライト） | ¥430 | A4, up to 3 cm thick / 4 kg | Yes | No (pre-paid envelope) |
+| Click Post（クリックポスト） | ¥185 | 14–34 × 9–25 cm, up to 3 cm thick and 1 kg | Yes | Your own packaging with a printed label |
+| Smart Letter（スマートレター） | ¥210 | A5, up to 2 cm thick and 1 kg | No | Prepaid envelope |
+| Letter Pack Light（レターパックライト） | ¥430 | A4, up to 3 cm thick and 4 kg | Yes | Prepaid envelope |
 
-*Prices are as shown in the site's Mail & Handoff guide (the homepage itself shows no prices). Check Japan Post's official pages if they change.*
+The Mail & Handoff guide and the Request and Waitlist form show these prices.
 
 ### How receiver-paid postage works
-These services are prepaid by the sender (no cash-on-delivery), so the receiver covers postage in one of two ways:
-- **Method A (PayPay / bank):** the sender pays ¥185–¥430 upfront and sends a photo of the label; the receiver pays back the exact amount by PayPay or bank transfer.
-- **Method B (Click Post PDF):** the receiver pays ¥185 on clickpost.jp and sends the PDF label to the sender to print and attach.
+
+- **PayPay or bank transfer:** the sender pays postage upfront. The receiver pays them back by PayPay or bank transfer.
+- **Click Post PDF:** for Click Post, the receiver can instead pay online and send the PDF label to the sender to print and attach.
 
 ---
 

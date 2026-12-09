@@ -145,7 +145,7 @@
           <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h13l5 5v5h-3"/><path d="M3 7v10h2"/><circle cx="7.5" cy="17.5" r="2"/><circle cx="16.5" cy="17.5" r="2"/><path d="M9.5 17.5h5"/></svg></span>
           <p class="step-num">03</p>
           <h3 data-i18n="how_3_title" class="step-title">Borrow &amp; hand off</h3>
-          <p data-i18n="how_3_desc" class="step-desc">Request a book and meet at a station, or receive it by Japan Post. The reader pays postage.</p>
+          <p data-i18n="how_3_desc" class="step-desc">Request a book and agree on a free station handoff or nationwide Japan Post delivery. The person receiving the book covers postage.</p>
         </li>
       </ol>
     </div>
@@ -279,10 +279,10 @@
     <div class="wrap">
       <div class="flex flex-col md:flex-row md:items-end justify-between gap-5">
         <div class="section-head !mb-0">
-          <p data-i18n="mail_summary_eyebrow" class="eyebrow">Postage Paid by Receiver</p>
+          <p data-i18n="mail_summary_eyebrow" class="eyebrow">Receiver Covers Postage</p>
           <h2 data-i18n="mail_summary_title" class="section-title">Mail & Handoff Across Japan</h2>
           <p data-i18n="mail_summary_desc" class="section-intro">
-            Free same-city station handoffs, or nationwide flat-rate Japan Post envelopes (Click Post, Smart Letter, Letter Pack Light).
+            Meet for free at a station you both agree on, or send the book anywhere in Japan by Click Post, Smart Letter or Letter Pack Light.
           </p>
         </div>
         <button onclick="openModal('mail-modal')" data-i18n="mail_summary_btn" class="btn btn-primary shrink-0 self-start md:self-auto cursor-pointer">View Postage & Mail Guide ↗</button>
@@ -308,7 +308,7 @@
         <details class="faq-item"><summary data-i18n="faq_3_q">How do I borrow a book?</summary><p data-i18n="faq_3_a">Find a book on the shelf and press Request. Enter your Member ID and email, and the owner gets your request so you can arrange a station handoff or Japan Post delivery.</p></details>
         <details class="faq-item"><summary data-i18n="faq_4_q">What's the difference between Pass Along and Lend?</summary><p data-i18n="faq_4_a">Pass Along books are yours to keep or pass on to the next reader. Lend books are a 30-day loan and go back to the owner in the same condition.</p></details>
         <details class="faq-item"><summary data-i18n="faq_5_q">What if I need more time with a Lend book?</summary><p data-i18n="faq_5_a">Message the owner before the 30 days are up. If nobody is waiting for the book, they can usually extend the loan.</p></details>
-        <details class="faq-item"><summary data-i18n="faq_6_q">How does mailing work?</summary><p data-i18n="faq_6_a">We use flat-rate Japan Post envelopes such as Click Post, Smart Letter and Letter Pack Light. The Mail & Handoff guide explains the options and how the receiver pays.</p></details>
+        <details class="faq-item"><summary data-i18n="faq_6_q">How does mailing work?</summary><p data-i18n="faq_6_a">We use flat-rate Japan Post services such as Click Post, Smart Letter and Letter Pack Light. The Mail & Handoff guide explains the options and how the receiver covers postage.</p></details>
       </div>
     </div>
   </section>
@@ -323,7 +323,7 @@
         <div class="max-w-sm">
           <p class="brand-mark !text-white"><span class="brand-dot" aria-hidden="true"></span><span class="font-brand">Book &amp; Chai</span></p>
           <p data-i18n="footer_tagline" class="mt-3 text-sm leading-relaxed text-white/65">
-            An English reading circle across Japan, open to every book lover, sharing books by station handoff or flat-rate Japan Post mail.
+            An English reading circle across Japan, open to every book lover, sharing books by free station handoff or flat-rate Japan Post mail.
           </p>
         </div>
 
@@ -398,7 +398,7 @@
         <p id="req-sent-badge" data-i18n="req_sent_badge_plain" class="text-[10px] uppercase tracking-wider text-forest font-semibold">Request Logged</p>
         <p id="req-sent-status" class="text-xs text-ink mt-1.5 leading-relaxed"></p>
         <p id="req-sent-hint" data-i18n="req_sent_hint_no_copy" class="text-[11px] text-sepia mt-1.5 leading-relaxed">
-          The owner will message you in Conversations on My page to arrange the handover. You can message them there too.
+          Arrange the handoff in Conversations on My page or by email.
         </p>
         <div class="mt-3 pt-2.5 border-t border-hairline flex items-center justify-end">
           <button type="button" onclick="closeModal('request-modal')" data-i18n="req_btn_done" class="link-quiet text-xs text-sepia hover:text-ink cursor-pointer">
@@ -439,25 +439,26 @@
         <div>
           <label data-i18n="req_label_handoff" class="block text-xs font-medium text-ink mb-1">Handoff Preference *</label>
           <select id="req-handoff" onchange="toggleRequestPostalNote()" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink">
-            <option value="Local Station Handoff (Free)" data-i18n="req_opt_station">Local Station Handoff (Free)</option>
+            <option value="Local Station Handoff (Free)" data-i18n="req_opt_station">Station Handoff (Free)</option>
             <option value="Japan Post Mail (Click Post ¥185 - Receiver Pays)" data-i18n="req_opt_clickpost">Japan Post Mail: Click Post (¥185 · Receiver Pays)</option>
             <option value="Japan Post Mail (Smart Letter ¥210 - Receiver Pays)" data-i18n="req_opt_smartletter">Japan Post Mail: Smart Letter (¥210 · Receiver Pays)</option>
             <option value="Japan Post Mail (Letter Pack Light ¥430 - Receiver Pays)" data-i18n="req_opt_letterpack">Japan Post Mail: Letter Pack Light (¥430 · Receiver Pays)</option>
           </select>
-          <p id="req-postal-note" data-i18n="req_postal_note" class="hidden mt-1.5 text-[11px] text-sepia leading-relaxed">
-            Flat-rate Japan Post envelopes are sender-prepaid—receiver reimburses postage via PayPay or sends a Click Post PDF label.
-          </p>
+          <div id="req-postal-note" class="hidden mt-1.5 space-y-1 text-[11px] text-sepia leading-relaxed">
+            <p data-i18n="mail_paypay_desc">The sender pays postage upfront. The receiver pays them back by PayPay or bank transfer.</p>
+            <p id="req-clickpost-note" data-i18n="mail_pdf_desc" class="hidden">For Click Post, the receiver can instead pay online and send the PDF label to the sender to print and attach.</p>
+          </div>
         </div>
 
         <div>
-          <label data-i18n="req_label_station" class="block text-xs font-medium text-ink mb-1">City / Nearest Station *</label>
+          <label data-i18n="req_label_station" class="block text-xs font-medium text-ink mb-1">Preferred City / Station *</label>
           <input type="text" id="req-station" required data-i18n-placeholder="req_ph_station" placeholder="e.g., Yokohama Station, Shibuya, Umeda" class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-xs text-ink focus:outline-none focus:border-ink" />
         </div>
 
         <label class="flex items-start gap-2 pt-1 cursor-pointer">
           <input type="checkbox" required class="mt-0.5 accent-ink" />
           <span data-i18n="req_pledge_check" class="text-[11px] text-sepia leading-relaxed">
-            I agree to the Book Lovers’ Pledge (bookmarks only, dry & chai-safe, and timely return/handoff).
+            I agree to the Book Lovers’ Pledge. I’ll use a bookmark, protect the book, share a cover photo at handoff, and return loans within 30 days unless we agree to an extension.
           </span>
         </label>
 
@@ -715,17 +716,17 @@
     <div class="bg-cream rounded-sm max-w-2xl w-full p-6 sm:p-8 border border-hairline shadow-xl relative my-8">
       <button onclick="closeModal('mail-modal')" class="absolute top-4 right-4 text-sepia hover:text-ink text-sm cursor-pointer">✕</button>
 
-      <p data-i18n="mail_eyebrow" class="text-[11px] uppercase tracking-widest text-terracotta">Postage Paid by Receiver</p>
+      <p data-i18n="mail_eyebrow" class="text-[11px] uppercase tracking-widest text-terracotta">Receiver Covers Postage</p>
       <h3 data-i18n="mail_title" class="font-editorial text-2xl sm:text-3xl text-ink mt-1">Mail & Handoff Across Japan</h3>
       <p data-i18n="mail_intro" class="text-xs text-sepia mt-2 leading-relaxed">
-        Free at a station in the same city. Anywhere else in Japan, the book goes by flat-rate Japan Post and the reader pays the postage.
+        Meet for free at a station you both agree on, or mail the book anywhere in Japan with Japan Post. The person receiving the book covers postage.
       </p>
 
       <div class="mail-opts">
         <a href="https://clickpost.jp/" target="_blank" rel="noopener noreferrer" class="mail-opt">
           <span class="min-w-0">
             <span data-i18n="mail_cp_name" class="mail-opt-name">Click Post</span>
-            <span data-i18n="mail_cp_desc" class="mail-opt-desc">Up to 3 cm · Tracked</span>
+            <span data-i18n="mail_cp_desc" class="mail-opt-desc">14–34 × 9–25 cm · Up to 3 cm thick and 1 kg · Tracked · Print a label</span>
           </span>
           <span class="mail-opt-price">¥185</span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mail-opt-arrow" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
@@ -733,7 +734,7 @@
         <a href="https://www.post.japanpost.jp/service/send/domestic/mail/smartletter/" target="_blank" rel="noopener noreferrer" class="mail-opt">
           <span class="min-w-0">
             <span data-i18n="mail_sl_name" class="mail-opt-name">Smart Letter</span>
-            <span data-i18n="mail_sl_desc" class="mail-opt-desc">A5, up to 2 cm · No printer needed</span>
+            <span data-i18n="mail_sl_desc" class="mail-opt-desc">A5 · Up to 2 cm thick and 1 kg · No tracking · Prepaid envelope</span>
           </span>
           <span class="mail-opt-price">¥210</span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mail-opt-arrow" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
@@ -741,7 +742,7 @@
         <a href="https://www.post.japanpost.jp/service/letterpack/index_en.html" target="_blank" rel="noopener noreferrer" class="mail-opt">
           <span class="min-w-0">
             <span data-i18n="mail_lp_name" class="mail-opt-name">Letter Pack Light</span>
-            <span data-i18n="mail_lp_desc" class="mail-opt-desc">A4, up to 3 cm · Tracked</span>
+            <span data-i18n="mail_lp_desc" class="mail-opt-desc">A4 · Up to 3 cm thick and 4 kg · Tracked · Prepaid envelope</span>
           </span>
           <span class="mail-opt-price">¥430</span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mail-opt-arrow" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
@@ -750,8 +751,8 @@
 
       <p data-i18n="mail_how_title" class="mail-how-title">How to pay the postage</p>
       <ol class="mail-how">
-        <li><span class="mail-step">1</span><span data-i18n="mail_paypay_desc">The sender posts the book, and you pay them back by PayPay or bank transfer.</span></li>
-        <li><span class="mail-step">2</span><span data-i18n="mail_pdf_desc">Or buy a Click Post label yourself and send the PDF to the sender.</span></li>
+        <li><span class="mail-step">1</span><span data-i18n="mail_paypay_desc">The sender pays postage upfront. The receiver pays them back by PayPay or bank transfer.</span></li>
+        <li><span class="mail-step">2</span><span data-i18n="mail_pdf_desc">For Click Post, the receiver can instead pay online and send the PDF label to the sender to print and attach.</span></li>
       </ol>
     </div>
   </div>

@@ -15,6 +15,21 @@ const asVarun = (bookId: string) => ({
 describe("Request / Waitlist form (submitBookRequest)", () => {
   beforeEach(loadSite);
 
+  it("shows reimbursement for all mail options and the PDF alternative only for Click Post", async () => {
+    const { toggleRequestPostalNote } = await import("../src/requests");
+    const handoff = document.querySelector<HTMLSelectElement>("#req-handoff")!;
+    const postageNote = document.getElementById("req-postal-note")!;
+    const pdfNote = document.getElementById("req-clickpost-note")!;
+
+    for (const option of handoff.options) {
+      handoff.value = option.value;
+      toggleRequestPostalNote();
+
+      expect(postageNote.classList.contains("hidden")).toBe(option.dataset.i18n === "req_opt_station");
+      expect(pdfNote.classList.contains("hidden")).toBe(option.dataset.i18n !== "req_opt_clickpost");
+    }
+  });
+
   it("marks an Available book Requested and saves the request in one go", async () => {
     fill(asVarun("lend-1"));
     await submit("submitBookRequest", FORM);
