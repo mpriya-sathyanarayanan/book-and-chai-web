@@ -108,19 +108,6 @@ function renderShelfAddBtn() {
   }
 }
 
-// The scrolling reminder at the bottom for visitors who aren't logged in.
-// It stays until they log in (no close button), and never shows for a
-// logged-in member: it waits until the saved login has been checked, so a
-// member doesn't see it flash while the page loads.
-export function renderLoginTicker() {
-  const el = document.getElementById("login-ticker");
-  if (!el) return;
-  const show = !currentMember && appState.memberChecked;
-  el.classList.toggle("hidden", !show);
-  document.body.classList.toggle("has-login-ticker", show);
-  renderJoinPopup();
-}
-
 // After Join the Circle: log in with the new ID straight away.
 export function loginWithIssuedId() {
   const id = document.getElementById("inv-issued-id")?.textContent?.trim() || lastIssuedMemberId;
@@ -208,7 +195,7 @@ export function renderMemberNav() {
   document.body.classList.toggle("is-member", Boolean(currentMember));
   // "My books" is for logged-in members only: back to All after Log out.
   if (!currentMember && activeScope !== "all") setShelfScope("all");
-  renderLoginTicker();
+  renderJoinPopup();
   renderShelfAddBtn();
   for (const id of ["member-nav-label"]) {
     const el = document.getElementById(id);

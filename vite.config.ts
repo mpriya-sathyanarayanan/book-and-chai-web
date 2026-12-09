@@ -6,9 +6,10 @@ import { resolve } from "node:path";
 // [TEST], and the member site shows a TEST SITE bar linking to production.
 function testSiteMarkers(): Plugin {
   const banner = `
-  <div id="test-site-banner" role="note" style="background:#b4532f;color:#fff;font:600 13px/1.4 Inter,'Noto Sans JP',sans-serif;text-align:center;padding:8px 12px;letter-spacing:.02em">
-    TEST SITE: for trying things out, not the real Book &amp; Chai. テスト用サイトです。
-    Real site / 本番サイト: <a href="https://book-and-chai.web.app/" style="color:#fff;text-decoration:underline">book-and-chai.web.app</a>
+  <div id="test-site-banner" role="note">
+    <p>TEST SITE: for trying things out, not the real Book &amp; Chai. テスト用サイトです。
+    Real site / 本番サイト: <a href="https://book-and-chai.web.app/">book-and-chai.web.app</a></p>
+    <button type="button" data-i18n-aria-label="join_popup_close" aria-label="Close" onclick="this.parentElement.remove()">✕</button>
   </div>`;
   return {
     name: "test-site-markers",
@@ -25,6 +26,7 @@ function testSiteMarkers(): Plugin {
 // and book-and-chai-test.web.app (test, built with --mode staging).
 export default defineConfig(({ mode }) => ({
   base: "/",
+  cacheDir: mode === "staging" ? "node_modules/.vite-staging" : "node_modules/.vite",
   plugins: mode === "staging" ? [testSiteMarkers()] : [],
   build: {
     rollupOptions: {

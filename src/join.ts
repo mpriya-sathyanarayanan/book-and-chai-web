@@ -53,7 +53,9 @@ export function renderJoinPopup() {
   const el = document.getElementById("join-popup");
   if (!el) return;
   const scrolled = window.scrollY > window.innerHeight * 0.6;
-  const show = !currentMember && appState.memberChecked && scrolled && !joinPopupClosed();
+  const footer = document.querySelector(".site-footer")?.getBoundingClientRect();
+  const footerVisible = footer && footer.top < window.innerHeight && footer.bottom > 0;
+  const show = !currentMember && appState.memberChecked && scrolled && !joinPopupClosed() && !footerVisible;
   el.classList.toggle("hidden", !show);
   document.getElementById("join-popup-close")?.setAttribute("aria-label", t("join_popup_close"));
 }
@@ -86,6 +88,7 @@ document.addEventListener("click", (e) => {
   else dismissJoinPopup();
 });
 let joinPopupFrame = 0;
+window.addEventListener("resize", renderJoinPopup);
 window.addEventListener(
   "scroll",
   () => {
