@@ -234,7 +234,7 @@ export async function tellOwnerReturned(bookId) {
   const book = bookById(bookId);
   if (!book || !currentMember) return;
   if (await sendChatMessage(myChatIdFor(bookId), t("ret_msg"), "returned")) {
-    showToast(t("my_status_updated"), fillTemplate(t("ret_sent"), { owner: book.owner || t("rep_owner") }));
+    showToast(t("my_status_updated"), fillTemplate(t("ret_sent"), { owner: book.owner || t("rep_owner") }), { showLogo: true });
   }
 }
 
@@ -311,5 +311,5 @@ export async function cancelMyRequest(bookId) {
   }
   renderMyPage();
   const title = book?.title || r.bookTitle || "";
-  showToast(t(`my_req_${kind}_done_title`), fillTemplate(t(`my_req_${kind}_done_msg`), { title, owner: book?.owner || r.owner || "" }));
+  showToast(t(`my_req_${kind}_done_title`), fillTemplate(t(`my_req_${kind}_done_msg`), { title, owner: book?.owner || r.owner || "" }), { showLogo: true });
 }

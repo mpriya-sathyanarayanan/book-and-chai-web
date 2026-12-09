@@ -230,7 +230,8 @@ export async function submitBookRequest(event) {
 
   showToast(
     t(wasAvailable ? "req_toast_request_title" : "req_toast_waitlist_title"),
-    fillTemplate(t(wasAvailable ? "req_toast_request_msg" : "req_toast_waitlist_msg"), { title: book.title })
+    fillTemplate(t(wasAvailable ? "req_toast_request_msg" : "req_toast_waitlist_msg"), { title: book.title }),
+    { showLogo: true }
   );
 
   await ownerAlert;

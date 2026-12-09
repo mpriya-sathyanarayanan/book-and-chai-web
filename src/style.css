@@ -105,6 +105,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 }
 .brand-mark { display: inline-flex; align-items: center; gap: .55rem; color: var(--bc-ink); font-size: 1.6rem; font-weight: 600; letter-spacing: -.03em; white-space: nowrap; }
 .brand-dot { width: .7rem; height: .7rem; border-radius: 999px; background: var(--bc-gold); box-shadow: .38rem 0 0 var(--bc-green); margin-right: .38rem; }
+.header-logo { display: block; width: clamp(7rem, 16vw, 10.5rem); min-width: 0; max-width: 100%; height: auto; }
 .nav-link { color: var(--bc-text); font-weight: 500; }
 .nav-link:hover { color: var(--bc-green); }
 .lang-toggle { display: inline-flex; padding: 3px; border: 1px solid var(--bc-line); border-radius: 999px; background: var(--bc-soft); }
@@ -431,7 +432,8 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
 .stamp-pass { color: var(--bc-green); background: var(--bc-green-tint); }
 .tier-btn.is-active { background: var(--bc-green); }
 .site-background .site-footer { background: rgba(18, 26, 46, .93); }
-.site-footer .brand-mark { color: #fff; }
+.footer-logo { display: block; width: 10.5rem; max-width: 100%; height: auto; }
+.confirmation-logo { display: block; width: 7.5rem; max-width: 100%; height: auto; margin-bottom: .55rem; }
 .footer-heading { color: var(--bc-gold); }
 [id$="-modal"] > div > p.uppercase:first-of-type { background: var(--bc-gold-tint); color: var(--bc-gold-ink) !important; }
 

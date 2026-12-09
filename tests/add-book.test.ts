@@ -75,6 +75,7 @@ describe("Add Book form (submitNewBook)", () => {
     await submit("submitNewBook", FORM);
 
     expect(isHidden("add-shared-box")).toBe(false);
+    expect(document.querySelector("#add-shared-box .confirmation-logo")?.getAttribute("src")).toBe("/book-and-chai-logo.svg");
     const id = writesTo("books")[0].path.split("/").pop();
     expect((document.getElementById("add-share-url") as HTMLInputElement).value).toContain(`?book=${id}`);
   });

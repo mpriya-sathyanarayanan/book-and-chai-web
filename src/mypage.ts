@@ -550,7 +550,7 @@ export async function onMyPageAction(action, bookId) {
     memberData.bookIds.delete(String(bookId));
     renderBooks();
     renderMyPage();
-    showToast(t("my_delete_done_title"), fillTemplate(t("my_delete_done_msg"), { title: book.title }));
+    showToast(t("my_delete_done_title"), fillTemplate(t("my_delete_done_msg"), { title: book.title }), { showLogo: true });
     return;
   }
   const map = {
@@ -590,7 +590,8 @@ export async function onMyPageAction(action, bookId) {
   }
   showToast(
     t("my_status_updated"),
-    fillTemplate(t("my_updated_msg"), { title: book.title, status: statusLabel(book.status) })
+    fillTemplate(t("my_updated_msg"), { title: book.title, status: statusLabel(book.status) }),
+    { showLogo: true }
   );
 }
 

@@ -30,6 +30,7 @@ describe("Contact form (submitContactForm)", () => {
     await submit("submitContactForm", FORM);
 
     expect(document.getElementById("toast-container")?.textContent).toContain("Message Sent");
+    expect(document.querySelector("#toast-container .confirmation-logo")?.getAttribute("src")).toBe("/book-and-chai-logo-light.svg");
     expect((document.getElementById("contact-message") as HTMLTextAreaElement).value).toBe("");
   });
 });

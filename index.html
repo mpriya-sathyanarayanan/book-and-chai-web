@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Book & Chai — Share English books across Japan</title>
   <meta name="description" content="English books are hard to find in Japan. Book &amp; Chai is a free, friendly circle of readers who lend and pass along English books across Japan, by station handoff or Japan Post." />
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/svg+xml" href="/book-and-chai-icon.svg" />
   <meta name="theme-color" content="#1e2a4a" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Book & Chai" />
@@ -13,14 +13,14 @@
   <meta property="og:description" content="A free, friendly circle of readers lending and passing along English books across Japan. See what's on the shelf and Join the Circle." />
   <meta property="og:url" content="https://book-and-chai.web.app/" />
   <!-- Link preview picture (LINE, WhatsApp, Instagram DMs, X, Slack…): public/og-image.png, 1200 × 630 -->
-  <meta property="og:image" content="https://book-and-chai.web.app/og-image.png" />
-  <meta property="og:image:secure_url" content="https://book-and-chai.web.app/og-image.png" />
+  <meta property="og:image" content="https://book-and-chai.web.app/og-image.png?v=2" />
+  <meta property="og:image:secure_url" content="https://book-and-chai.web.app/og-image.png?v=2" />
   <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Book &amp; Chai: share English books across Japan. Pass Along, Lend 30 days, free to join." />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:image" content="https://book-and-chai.web.app/og-image.png" />
+  <meta name="twitter:image" content="https://book-and-chai.web.app/og-image.png?v=2" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -50,8 +50,7 @@
   <header class="site-header sticky top-0 z-40">
     <div class="wrap h-16 sm:h-[72px] flex items-center justify-between gap-4 relative">
       <a href="#" class="brand-mark" aria-label="Book & Chai home" data-i18n-aria-label="aria_home">
-        <span class="brand-dot" aria-hidden="true"></span>
-        <span class="font-brand">Book &amp; Chai</span>
+        <img class="header-logo" src="/book-and-chai-logo.svg" width="422" height="100" alt="" />
       </a>
 
       <div class="header-actions flex items-center gap-2">
@@ -308,7 +307,7 @@
       <div class="grid gap-x-6 gap-y-5 md:grid-cols-[1.25fr_1fr_1.1fr] pb-4 border-b border-white/10">
         <!-- Brand + follow -->
         <div class="max-w-sm">
-          <p class="brand-mark !text-white"><span class="brand-dot" aria-hidden="true"></span><span class="font-brand">Book &amp; Chai</span></p>
+          <img class="footer-logo" src="/book-and-chai-logo-light.svg" width="422" height="100" alt="Book &amp; Chai" />
           <p data-i18n="footer_tagline" class="mt-2 text-sm text-white/65">
             An English reading circle across Japan, open to every book lover, sharing books by free station handoff or flat-rate Japan Post mail.
           </p>
@@ -382,6 +381,7 @@
       </div>
 
       <div id="req-sent-box" class="hidden mt-5 p-4 bg-white border border-forest/30 rounded-sm">
+        <img class="confirmation-logo" src="/book-and-chai-logo.svg" width="422" height="100" alt="" />
         <p id="req-sent-badge" data-i18n="req_sent_badge_plain" class="text-[10px] uppercase tracking-wider text-forest font-semibold">Request Logged</p>
         <p id="req-sent-status" class="text-xs text-ink mt-1.5 leading-relaxed"></p>
         <p id="req-sent-hint" data-i18n="req_sent_hint_no_copy" class="text-[11px] text-sepia mt-1.5 leading-relaxed">
@@ -466,6 +466,7 @@
       <h3 id="add-modal-heading" data-i18n="add_title" class="font-editorial text-2xl text-ink mt-1">Add a Book to the Shelf</h3>
 
       <div id="add-shared-box" class="hidden mt-5 p-4 bg-white border border-forest/30 rounded-sm">
+        <img class="confirmation-logo" src="/book-and-chai-logo.svg" width="422" height="100" alt="" />
         <p class="text-sm font-semibold text-forest"><span id="add-shared-title"></span></p>
         <p data-i18n="share_invite" class="text-xs text-sepia mt-1 leading-relaxed">Help the circle grow: share your book with friends who love English books. The link opens straight to it.</p>
 
@@ -563,6 +564,7 @@
       </p>
 
       <div id="inv-issued-box" class="hidden mt-4 p-4 bg-white border border-forest/30 rounded-sm">
+        <img class="confirmation-logo" src="/book-and-chai-logo.svg" width="422" height="100" alt="" />
         <div class="flex items-center justify-between gap-2">
           <div>
             <p data-i18n="inv_issued_label" class="text-[10px] uppercase tracking-wider text-sepia">Your Member Invite ID</p>
