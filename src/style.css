@@ -187,7 +187,8 @@ html[lang="ja"] .hero-title-accent { white-space: nowrap; }
 /* ---------- Sections ---------- */
 .section { padding: clamp(4rem, 8vw, 6rem) 0; }
 .bg-soft { background: var(--bc-soft); }
-.site-background main > .bg-soft { background: rgba(255, 255, 255, .45); }
+.site-background :is(#home-page > .bg-soft, #catalog) { background: rgba(255, 255, 255, .45); }
+#catalog { min-height: 65vh; padding-block: clamp(2rem, 4vw, 3.5rem); }
 .section-head { margin-bottom: 2.5rem; }
 .eyebrow { font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--bc-gold-ink); }
 .section-title { margin-top: .4rem; font-size: clamp(1.75rem, 3.2vw, 2.4rem); font-weight: 700; letter-spacing: -.03em; line-height: 1.15; color: var(--bc-ink); }
@@ -511,6 +512,7 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
 /* ---------- Member login, My page and book progress ---------- */
 .member-btn { display: inline-flex; align-items: center; gap: .45rem; height: 2.4rem; padding: 0 .85rem; border-radius: 999px; border: 1px solid var(--bc-line); background: #fff; color: var(--bc-ink); font-size: .8rem; font-weight: 600; }
 .member-btn:hover { border-color: var(--bc-ink); }
+.member-btn[aria-current="page"] { background: var(--bc-green-tint); border-color: var(--bc-green); }
 .member-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 1.15rem; height: 1.15rem; padding: 0 .3rem; border-radius: 999px; background: var(--bc-rust); color: #fff; font-size: .68rem; font-weight: 700; line-height: 1; }
 .member-badge.hidden { display: none; }
 /* Book counts on the My books and Favourites tabs (quieter than the red "new" badge) */
@@ -529,7 +531,6 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
 .my-card .book-actions { margin-top: .75rem; padding-top: .75rem; justify-content: flex-start; }
 .my-empty { padding: 1.5rem 0; text-align: center; font-size: .85rem; color: var(--bc-muted); }
 .my-notifs { display: flex; flex-direction: column; gap: .5rem; }
-/* Notifications: all of them; on computers the My page panel scrolls (see .my-page-box). */
 .my-notifs-scroll { overscroll-behavior: contain; }
 .my-notifs > li { background: #fff; border: 1px solid var(--bc-line); border-radius: 12px; padding: .75rem 1rem; }
 .my-notifs > li.is-new { border-color: var(--bc-gold); background: var(--bc-gold-tint); }
@@ -548,7 +549,7 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
 .step-time { font-size: .65rem; color: var(--bc-muted); }
 .progress-history { display: flex; flex-direction: column; gap: .35rem; font-size: .75rem; color: var(--bc-ink); }
 .progress-history li { display: flex; justify-content: space-between; gap: .75rem; padding-bottom: .35rem; border-bottom: 1px dashed var(--bc-line); }
-@media (max-width: 639px) {
+@media (max-width: 767px) {
   .site-header > .wrap { gap: .5rem; padding-inline: .75rem; }
   .site-header .brand-mark { min-width: 0; white-space: normal; line-height: 1; }
   .site-header .brand-dot { flex-shrink: 0; }
@@ -561,6 +562,12 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
   .lang-toggle button.is-active { display: none; }
   .lang-toggle button { padding: .4rem .65rem; }
 }
+@media (max-width: 479px) {
+  body.is-member .site-header > .wrap { flex-wrap: wrap; height: auto; padding-block: .55rem; }
+  body.is-member .site-header .brand-mark { flex-basis: 100%; }
+  body.is-member .header-actions { width: 100%; gap: .25rem; }
+  body.is-member .header-actions .lang-toggle { margin-left: auto; }
+}
 @media (max-width: 380px) {
   .site-header .brand-dot { display: none; }
 }
@@ -572,16 +579,8 @@ body.is-member .guest-only, body:not(.is-member) .member-only { display: none !i
 @keyframes hint-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(224, 165, 38, .55); } 50% { box-shadow: 0 0 0 6px rgba(224, 165, 38, 0); } }
 .hint-pulse { border-color: var(--bc-gold) !important; animation: hint-pulse 1.2s ease-in-out 4; }
 
-/* Hero buttons. Logged out: Join the Circle, then Browse + Add a book side by
-   side (Join on its own row on phones). Logged in: Browse + Add a book. */
 .hero-ctas { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
-.hero-add { background: #fff; color: var(--bc-ink); border-color: var(--bc-line); }
-.hero-add:hover { border-color: var(--bc-ink); }
-body.is-member .hero-add { background: var(--bc-green); color: #fff; border-color: transparent; box-shadow: 0 6px 16px rgba(30, 42, 74, .22); }
-@media (max-width: 639px) {
-  .hero-ctas > * { flex: 1 1 0; justify-content: center; text-align: center; padding-left: .75rem; padding-right: .75rem; }
-  .hero-ctas > .hero-cta-main { flex-basis: 100%; }
-}
+.hero-ctas > .btn { width: 13rem; max-width: 100%; justify-content: center; text-align: center; }
 
 /* Logged out: member actions on book cards look disabled (tap = log in). */
 .is-locked { opacity: .5; display: inline-flex; align-items: center; gap: .3rem; }
@@ -673,21 +672,11 @@ body.is-member .hero-add { background: var(--bc-green); color: #fff; border-colo
 /* My page → Requests: my status messages about a book */
 .my-reports { border-top: 1px dashed var(--bc-line); padding-top: .6rem; }
 
-/* My page window: on phones a full-width page as before. On computers a
-   1200 × 700 window (smaller screens: up to 96% wide, 92% tall), centred:
-   name and tabs stay at the top, only the panel below scrolls, and book cards
-   sit two to a row. The shared modal rule caps every pop-up at 32rem with
-   !important, so this one needs the more specific selector. */
+/* My page uses document scrolling and a two-column list on wider screens. */
+#my-page { min-height: 65vh; padding-block: clamp(2rem, 4vw, 3.5rem); }
+.on-my-page #join-popup { display: none; }
 @media (min-width: 900px) {
-  #my-page-modal { align-items: center !important; }
-  #my-page-modal > .my-page-box {
-    max-width: min(1200px, 96vw) !important; width: min(1200px, 96vw);
-    height: min(700px, 92vh); margin: 0 auto !important;
-    display: flex; flex-direction: column;
-  }
   .my-page-box #my-panel {
-    flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
-    padding-right: .5rem; scrollbar-gutter: stable;
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-content: start;
   }
   .my-page-box #my-panel > :not(.my-card) { grid-column: 1 / -1; }
@@ -713,13 +702,7 @@ body.is-member .hero-add { background: var(--bc-green); color: #fff; border-colo
 .book-btn-link.is-done { cursor: default; color: var(--bc-muted); text-decoration: none; }
 
 /* ---------- My page polish ---------- */
-/* "MY PAGE": a small badge, not a full-width bar (the window is a column). */
-.my-page-box > .my-eyebrow { align-self: flex-start; }
-.my-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; }
-.my-head h3 { margin-top: .5rem !important; padding-right: 0 !important; }
 .my-id-line { letter-spacing: .01em; }
-.my-logout { font-size: .8rem; font-weight: 600; color: var(--bc-rust); border: 1px solid var(--bc-line); border-radius: 999px; padding: .35rem .9rem; background: #fff; white-space: nowrap; }
-.my-logout:hover { border-color: var(--bc-rust); }
 .my-page-box .my-tabs { margin-top: 1.1rem !important; }
 .my-card { padding: 1.1rem 1.25rem; box-shadow: 0 1px 2px rgba(30, 42, 74, .04); }
 .my-card .book-title { line-height: 1.25; }

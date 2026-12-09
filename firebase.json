@@ -6,6 +6,10 @@
     "public": "dist",
     "ignore": ["firebase.json", "**/.*"],
     "cleanUrls": false,
+    "rewrites": [
+      { "source": "/my-page", "destination": "/index.html" },
+      { "source": "/bookshelf", "destination": "/index.html" }
+    ],
     "headers": [
       {
         "source": "**/*.html",

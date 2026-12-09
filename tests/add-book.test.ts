@@ -76,7 +76,7 @@ describe("Add Book form (submitNewBook)", () => {
 
     expect(isHidden("add-shared-box")).toBe(false);
     const id = writesTo("books")[0].path.split("/").pop();
-    expect((document.getElementById("add-share-url") as HTMLInputElement).value).toContain(`?book=${id}`);
+    expect((document.getElementById("add-share-url") as HTMLInputElement).value).toContain(`/bookshelf?book=${id}`);
   });
 
   it("refuses an unknown Member ID, saves nothing and offers Join", async () => {

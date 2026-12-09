@@ -12,7 +12,6 @@ import { latestRequestFor, myBooks, renderMyPage } from "./mypage";
 import { claimHandedToMe } from "./myrequests";
 import { bookById, renderBooks } from "./shelf";
 import { appState } from "./state";
-import { closeModal } from "./ui";
 import { toMillis, withTimeout } from "./util";
 
 // After a matching Member ID + email, remember it as this visitor's verified
@@ -132,7 +131,6 @@ export function setCurrentMember(member) {
     if (member) startMemberListeners();
   }
   renderMemberNav();
-  if (!member) closeModal("my-page-modal");
   renderMyPage();
   renderBooks();
 }

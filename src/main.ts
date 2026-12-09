@@ -19,11 +19,12 @@ import {
   showLockPopover,
   submitLogin
 } from "./login";
-import { myPages, onMyPageAction, openMyPage, renderMyPage, setMyTab } from "./mypage";
+import { closeMyPage, myPages, onMyPageAction, openMyPage, renderMyPage, setMyTab, syncMyPageRoute } from "./mypage";
 import { openRequestModal, submitBookRequest, updateRequestStationField } from "./requests";
 import { hideSharePanel, shareBookFromCard } from "./share";
 import { goToShelfPage, onShelfFilterChange, renderBooks, resetFilters, setShelfScope, setTierFilter } from "./shelf";
 import { appState } from "./state";
+import { BOOKSHELF_PATH } from "./siteRoutes";
 import {
   ALL_MODAL_IDS,
   closeModal,
@@ -59,10 +60,20 @@ window.submitLogin = submitLogin;
 window.logoutMember = logoutMember;
 window.onMemberNavClick = onMemberNavClick;
 window.openMyPage = openMyPage;
+window.closeMyPage = closeMyPage;
+window.addEventListener("popstate", syncMyPageRoute);
+window.addEventListener("hashchange", syncMyPageRoute);
 window.openProgressModal = openProgressModal;
 
 window.addEventListener("keydown", handleDialogKeydown);
 window.addEventListener("click", (e) => {
+  const shelfLink = e.target instanceof Element && e.target.closest(`a[href="${BOOKSHELF_PATH}"]`);
+  if (shelfLink && !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+    e.preventDefault();
+    if (location.pathname !== BOOKSHELF_PATH) history.pushState(null, "", BOOKSHELF_PATH);
+    syncMyPageRoute();
+    document.getElementById("catalog-title")?.focus();
+  }
   ALL_MODAL_IDS.forEach((id) => {
     const modal = document.getElementById(id);
     if (modal && e.target === modal) closeModal(id);
@@ -74,6 +85,7 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("req-mail-guide")?.addEventListener("click", openMailGuideFromRequest);
   initChat(renderMyPage);
   appState.memberChecked = false;
+  syncMyPageRoute();
   document.getElementById("share-add-another")?.addEventListener("click", hideSharePanel);
   document.getElementById("shelf-more")?.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-page]");
@@ -99,7 +111,7 @@ window.addEventListener("DOMContentLoaded", () => {
     else if (btn.dataset.bookAction === "mine") openMyPage("books", btn.dataset.bookId);
     else if (btn.dataset.bookAction === "fav") toggleFavorite(btn.dataset.bookId);
   });
-  document.getElementById("my-page-modal")?.addEventListener("click", (e) => {
+  document.getElementById("my-page")?.addEventListener("click", (e) => {
     const tabBtn = e.target.closest("[data-my-tab]");
     if (tabBtn) setMyTab(tabBtn.dataset.myTab);
     const actionBtn = e.target.closest("[data-my-action]");
@@ -109,7 +121,7 @@ window.addEventListener("DOMContentLoaded", () => {
     if (pageBtn && !pageBtn.disabled && pageBtn.dataset.pageList in myPages) {
       myPages[pageBtn.dataset.pageList] = Number(pageBtn.dataset.page);
       renderMyPage();
-      document.querySelector("#my-page-modal .my-tabs")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      document.querySelector("#my-page .my-tabs")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
     }
   });
   renderMemberNav();
@@ -119,6 +131,7 @@ window.addEventListener("DOMContentLoaded", () => {
   setLanguage(currentLang);
   initCloudSync().finally(() => {
     appState.memberChecked = true;
+    syncMyPageRoute();
     renderJoinPopup();
   });
 });

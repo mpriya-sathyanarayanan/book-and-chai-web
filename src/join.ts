@@ -80,7 +80,7 @@ document.addEventListener("click", (e) => {
   else if (what === "logout") logoutMember();
 });
 
-// The pop-up's buttons: close, Join the Circle, Browse the Shelf.
+// The pop-up's buttons: close, Join the Circle, Browse Shelf.
 document.addEventListener("click", (e) => {
   const btn = e.target instanceof Element ? e.target.closest("[data-join-popup]") : null;
   if (!btn) return;

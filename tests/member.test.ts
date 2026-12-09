@@ -30,6 +30,31 @@ function seedRequest(over: Record<string, unknown> = {}) {
 describe("Member login", () => {
   beforeEach(loadSite);
 
+  it("opens a direct My page link, keeps its tab through login, and hides member content after logout", async () => {
+    history.pushState(null, "", "/my-page?tab=requests");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    expect(isHidden("home-page")).toBe(true);
+    expect(isHidden("my-page-content")).toBe(true);
+    expect(isHidden("my-page-identity")).toBe(true);
+    expect(isHidden("my-page-sign-in")).toBe(false);
+
+    await logIn(PRIYA);
+
+    expect(location.pathname).toBe("/my-page");
+    expect(location.search).toBe("?tab=requests");
+    expect(isHidden("my-page-content")).toBe(false);
+    expect(isHidden("my-page-identity")).toBe(false);
+    expect(text("my-id")).toBe(PRIYA.id);
+    expect(document.querySelector('[data-my-tab="requests"]')?.getAttribute("aria-selected")).toBe("true");
+    expect(document.getElementById("my-page")?.getAttribute("role")).toBeNull();
+
+    await (window as any).logoutMember();
+    expect(location.pathname).toBe("/");
+    expect(isHidden("home-page")).toBe(false);
+    expect(document.getElementById("my-panel")?.textContent).toBe("");
+    expect(text("my-id")).toBe("");
+  });
+
   it("swaps Join and Log in for My page once logged in", async () => {
     expect(document.body.classList.contains("is-member")).toBe(false);
     await logIn(PRIYA);
@@ -38,9 +63,8 @@ describe("Member login", () => {
     const guestOnly = [...document.querySelectorAll(".guest-only")].map((el) => el.textContent?.trim());
     expect(guestOnly).toEqual(expect.arrayContaining(["Join the Circle"]));
     expect(text("member-nav-label")).toBe("My page");
-    // Hero: "+ Add a book" right after Browse the Shelf; Join is for visitors only.
-    const heroAdd = document.querySelector('#hero [data-i18n="hero_btn_add"]');
-    expect(heroAdd?.previousElementSibling?.textContent).toBe("Browse the Shelf");
+    expect(document.querySelector('#hero [data-i18n="hero_cta_browse"]')?.getAttribute("href")).toBe("/bookshelf");
+    expect(document.querySelector('#hero [onclick*="add-book-modal"]')).toBeNull();
     expect(document.querySelector('#hero [data-i18n="hero_cta_join"]')?.classList.contains("guest-only")).toBe(true);
     expect(text("toast-container")).toContain("My page any time from the My page button at the top");
     await (window as any).logoutMember();
@@ -58,7 +82,7 @@ describe("Member login", () => {
     expect(fake.store.get(SESSION)).toMatchObject({ memberId: PRIYA.id, email: PRIYA.email });
     expect(text("member-nav-label")).toBe("My page");
     expect(isHidden("login-modal")).toBe(true);
-    expect(isHidden("my-page-modal")).toBe(false);
+    expect(isHidden("my-page")).toBe(false);
     expect(text("my-name")).toBe(PRIYA.name);
     expect(text("my-id")).toBe(PRIYA.id);
   });
@@ -89,7 +113,7 @@ describe("Member login", () => {
 
     expect(fake.deletes).toContain(SESSION);
     expect(text("member-nav-label")).toBe("Log in");
-    expect(isHidden("my-page-modal")).toBe(true);
+    expect(isHidden("my-page")).toBe(true);
   });
 
   it("stays logged in on the next visit, for up to 30 days", async () => {
@@ -106,7 +130,7 @@ describe("Member login", () => {
 
   it("fills the member's details into the forms", async () => {
     await logIn(VARUN);
-    (window as any).closeModal("my-page-modal");
+    (window as any).closeMyPage();
     (window as any).openRequestModal("lend-1");
 
     expect((document.getElementById("req-member-id") as HTMLInputElement).value).toBe(VARUN.id);
@@ -131,7 +155,7 @@ describe("My page", () => {
 
   it("counts requests that arrive while logged in", async () => {
     await logIn(PRIYA);
-    (window as any).closeModal("my-page-modal");
+    (window as any).closeMyPage();
     seedRequest({ createdAt: Date.now() + 1000 });
     await settle();
 
@@ -232,7 +256,7 @@ describe("My page", () => {
     expect(panel()).toContain("New");
     click(document.querySelector('#my-panel [data-my-action="my-req"][data-book-id="lend-1"]'));
     await settle();
-    expect(isHidden("my-page-modal")).toBe(false);
+    expect(isHidden("my-page")).toBe(false);
     expect(document.querySelector('[data-my-tab="requests"]')?.getAttribute("aria-selected")).toBe("true");
     const card = document.querySelector('#my-panel [data-my-req="lend-1"]');
     expect(card?.classList.contains("is-focus")).toBe(true);
@@ -376,7 +400,7 @@ describe("Organizer's member account (Book & Chai)", () => {
     const id = await joinAsOrganizer();
     (window as any).closeModal("invite-modal");
     await logIn({ id, email: ADMIN_EMAIL });
-    (window as any).closeModal("my-page-modal");
+    (window as any).closeMyPage();
 
     (window as any).openModal("add-book-modal");
     // Member ID, email and name come pre-filled from the login.
@@ -447,7 +471,7 @@ describe("My page: Mark as handed over / Mark as returned", () => {
     click(btn("handed-over"));
     await settle();
     // The history the buttons wrote, as the shelf reads it back.
-    (window as any).closeModal("my-page-modal");
+    (window as any).closeMyPage();
     (window as any).openProgressModal("lend-1");
     await settle();
 
@@ -549,7 +573,7 @@ describe("Login required for member actions", () => {
     expect(text("login-reason")).toBe("Please Log in to request this book.");
 
     await logIn(VARUN);
-    expect(isHidden("my-page-modal")).toBe(true);
+    expect(isHidden("my-page")).toBe(true);
     expect(isHidden("request-modal")).toBe(false);
     expect((document.getElementById("req-member-id") as HTMLInputElement).value).toBe(VARUN.id);
     expect((document.getElementById("req-contact") as HTMLInputElement).value).toBe(VARUN.email);
@@ -606,7 +630,7 @@ describe("Login required for member actions", () => {
     expect(isHidden("login-reason")).toBe(true);
     await logIn(PRIYA);
     expect(isHidden("add-book-modal")).toBe(true);
-    expect(isHidden("my-page-modal")).toBe(false);
+    expect(isHidden("my-page")).toBe(false);
   });
 
   it("after Join the Circle, offers the login screen with the new ID and email filled in", async () => {
@@ -632,7 +656,7 @@ describe("My own books", () => {
     // Logged out: no badge.
     expect(card("lend-1").classList.contains("is-mine")).toBe(false);
     await logIn(PRIYA);
-    (window as any).closeModal("my-page-modal");
+    (window as any).closeMyPage();
 
     expect(card("lend-1").classList.contains("is-mine")).toBe(true);
     expect(card("lend-1").querySelector(".my-book-badge")?.textContent).toBe("My book");
@@ -642,7 +666,7 @@ describe("My own books", () => {
     expect(card("pass-1").querySelector('[data-book-action="request"]')).not.toBeNull();
 
     click(card("lend-1").querySelector('[data-book-action="mine"]'));
-    expect(isHidden("my-page-modal")).toBe(false);
+    expect(isHidden("my-page")).toBe(false);
     expect(document.querySelector('[data-my-tab="books"]')?.classList.contains("is-active")).toBe(true);
 
     await (window as any).logoutMember();
@@ -859,7 +883,7 @@ describe("Waitlist: the book is available again", () => {
     expect(notifItems()[0]).toContain("“The Psychology of Money” is available again. You were on the waitlist");
     click(document.querySelector('[data-my-action="request-now"]'));
     await settle();
-    expect(isHidden("my-page-modal")).toBe(true);
+    expect(isHidden("my-page")).toBe(false);
     expect(isHidden("request-modal")).toBe(false);
     expect(text("req-modal-title")).toBe("The Psychology of Money");
   });
@@ -926,28 +950,52 @@ describe("Header", () => {
   const headerOrder = () =>
     [...document.getElementById("contact-nav-btn")!.parentElement!.children].map((el) => el.id || el.className.split(" ")[0]);
 
-  it("has Log in / My page, Log out (members), Contact us, then EN / 日本語", () => {
-    expect(headerOrder()).toEqual(["member-nav-btn", "logout-nav-btn", "contact-nav-btn", "lang-toggle"]);
+  it("has Bookshelf beside My page for members, followed by Log out, Contact us, and language", () => {
+    expect(headerOrder()).toEqual(["member-nav-btn", "bookshelf-nav-btn", "logout-nav-btn", "contact-nav-btn", "lang-toggle"]);
     // CSS hides .member-only for visitors, so they see Log in, Contact us and the language switch.
     expect(document.getElementById("logout-nav-btn")?.classList.contains("member-only")).toBe(true);
+    expect(document.getElementById("bookshelf-nav-btn")?.classList.contains("member-only")).toBe(true);
     expect(document.getElementById("contact-nav-btn")?.classList.contains("member-only")).toBe(false);
     expect(document.getElementById("contact-nav-btn")?.classList.contains("guest-only")).toBe(false);
     expect(text("contact-nav-btn")).toBe("Contact us");
   });
 
+  it("opens the Bookshelf from the signed-in header", async () => {
+    await logIn(PRIYA);
+    expect(document.getElementById("member-nav-btn")?.getAttribute("aria-current")).toBe("page");
+    expect(document.querySelector('#my-page a[href="/bookshelf"]')).toBeNull();
+    click(document.getElementById("bookshelf-nav-btn"));
+    expect(location.pathname).toBe("/bookshelf");
+    expect(isHidden("my-page")).toBe(true);
+    expect(document.getElementById("bookshelf-nav-btn")?.getAttribute("aria-current")).toBe("page");
+  });
+
   it("Contact us opens the contact form, logged in or not", async () => {
+    const memberId = document.getElementById("contact-member-id") as HTMLInputElement;
+    const name = document.getElementById("contact-name") as HTMLInputElement;
+    const email = document.getElementById("contact-email") as HTMLInputElement;
     click(document.getElementById("contact-nav-btn"));
     expect(isHidden("contact-modal")).toBe(false);
+    expect([name.value, email.value]).toEqual(["", ""]);
+    expect(memberId.value).toBe("");
     (window as any).closeModal("contact-modal");
     await logIn(PRIYA);
-    (window as any).closeModal("my-page-modal");
+    (window as any).closeMyPage();
     click(document.getElementById("contact-nav-btn"));
     expect(isHidden("contact-modal")).toBe(false);
+    expect([name.value, email.value]).toEqual([PRIYA.name, PRIYA.email]);
+    expect(memberId.value).toBe(PRIYA.id);
+    expect(memberId.readOnly).toBe(true);
+    (window as any).closeModal("contact-modal");
+    click(document.getElementById("logout-nav-btn"));
+    await settle();
+    expect([name.value, email.value]).toEqual(["", ""]);
+    expect(memberId.value).toBe("");
   });
 
   it("Log out in the header logs the member out", async () => {
     await logIn(PRIYA);
-    (window as any).closeModal("my-page-modal");
+    (window as any).closeMyPage();
     click(document.getElementById("logout-nav-btn"));
     await settle();
     expect(document.body.classList.contains("is-member")).toBe(false);
@@ -1028,7 +1076,7 @@ describe("Join pop-up (lower right)", () => {
 
   it("never shows for a logged-in member", async () => {
     await logIn(PRIYA);
-    (window as any).closeModal("my-page-modal");
+    (window as any).closeMyPage();
     await scrollTo(3000);
     expect(isHidden("join-popup")).toBe(true);
   });
@@ -1047,7 +1095,7 @@ describe("Favourites", () => {
 
   it("stars a book, shows it under the shelf's Starred filter, and unstars it there", async () => {
     await logIn(PRIYA);
-    (window as any).closeModal("my-page-modal");
+    (window as any).closeMyPage();
     fake.writes = [];
     click(star("pass-1"));
     await settle();
