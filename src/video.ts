@@ -30,20 +30,23 @@ function renderLocalVideo(slot, video) {
   if (slot.dataset.videoId === key) return;
   slot.dataset.videoId = key;
   slot.innerHTML = `
-    <video class="video-local" playsinline preload="none" poster="${base}${video.poster}" aria-label="${escapeHtml(t("video_play"))}">
-      <source src="${base}${video.src}" type="video/mp4" />
+    <video class="video-local" src="${base}${video.src}" playsinline preload="metadata" poster="${base}${video.poster}" aria-label="${escapeHtml(t("video_play"))}">
       <track kind="captions" src="${base}${video.captions}" srclang="${video.lang}" label="${video.label}" />
     </video>
+    <a class="video-fallback hidden" href="${base}${video.src}" target="_blank" rel="noopener">${escapeHtml(t("video_open_direct"))}</a>
     ${playButton()}`;
   const player = slot.querySelector("video");
   const button = slot.querySelector(".video-play");
+  const fallback = slot.querySelector(".video-fallback");
+  const showFallback = () => fallback.classList.remove("hidden");
+  player.addEventListener("error", showFallback);
+  player.addEventListener("playing", () => fallback.classList.add("hidden"));
   button.addEventListener("click", () => {
     player.controls = true;
+    // Start playback inside the tap handler, before moving focus to the controls.
+    player.play()?.catch(showFallback);
     player.focus({ preventScroll: true });
     button.remove();
-    player.play().catch(() => {
-      // Native controls remain available if playback cannot start yet.
-    });
   }, { once: true });
 }
 
