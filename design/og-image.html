@@ -6,8 +6,12 @@
   body { font-family: Inter, sans-serif; background: #ffffff; color: #161b26; position: relative; }
   .band { position: absolute; left: 0; top: 0; bottom: 0; width: 18px; background: #e0a526; }
   .wrap { position: absolute; left: 110px; right: 110px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
-  .brand { display: block; width: 844px; height: auto; margin-left: -23px; }
-  .tag { margin-top: 6px; font-size: 44px; font-weight: 600; color: #161b26; letter-spacing: -.5px; }
+  .brand { display: flex; align-items: center; gap: 34px; }
+  .mark { position: relative; width: 132px; height: 84px; flex-shrink: 0; }
+  .mark .navy { position: absolute; left: 48px; top: 0; width: 84px; height: 84px; border-radius: 50%; background: #1e2a4a; }
+  .mark .gold { position: absolute; left: 0; top: 0; width: 84px; height: 84px; border-radius: 50%; background: #e0a526; }
+  .name { font-family: Newsreader, Georgia, serif; font-weight: 600; font-size: 112px; letter-spacing: -2px; color: #1e2a4a; line-height: 1; }
+  .tag { margin-top: 40px; font-size: 44px; font-weight: 600; color: #161b26; letter-spacing: -.5px; }
   .sub { margin-top: 16px; font-size: 28px; color: #5f6577; }
   .pills { margin-top: 38px; display: flex; gap: 14px; }
   .pill { font-size: 24px; font-weight: 600; padding: 10px 22px; border-radius: 999px; }
@@ -19,7 +23,7 @@
 <body>
   <div class="band"></div>
   <div class="wrap">
-    <img class="brand" src="../public/book-and-chai-logo.png" width="1500" height="355" alt="Book &amp; Chai">
+    <div class="brand"><div class="mark"><div class="navy"></div><div class="gold"></div></div><div class="name">Book &amp; Chai</div></div>
     <div class="tag">Share English books across Japan</div>
     <div class="sub">A friendly, vouched circle of readers. 日本全国で英語の本をシェア</div>
     <div class="pills"><span class="pill pass">Pass Along</span><span class="pill lend">Lend · 30 days</span><span class="pill free">Free to join</span></div>

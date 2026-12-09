@@ -145,7 +145,7 @@ export async function submitLogin(event) {
   event.target.reset();
   const next = appState.afterLogin;
   closeModal("login-modal");
-  showToast(t("login_welcome_title"), fillTemplate(t("login_welcome_msg"), { name: currentMember?.name || memberId }), { showLogo: true });
+  showToast(t("login_welcome_title"), fillTemplate(t("login_welcome_msg"), { name: currentMember?.name || memberId }));
   // Point out where My page lives from now on (the button at the top).
   const myPageBtn = document.getElementById("member-nav-btn");
   if (myPageBtn) {

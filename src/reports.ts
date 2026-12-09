@@ -116,7 +116,7 @@ async function onReportAction(btn) {
   btn.disabled = true;
   try {
     await withTimeout(updateDoc(reportRef(id), changes));
-    showToast(t("my_status_updated"), t(btn.dataset.reportAction === "reply" ? "rep_sent" : "rep_resolved_toast"), { showLogo: true });
+    showToast(t("my_status_updated"), t(btn.dataset.reportAction === "reply" ? "rep_sent" : "rep_resolved_toast"));
   } catch (err) {
     btn.disabled = false;
     showToast(t("my_err_title"), saveErrorText(err));

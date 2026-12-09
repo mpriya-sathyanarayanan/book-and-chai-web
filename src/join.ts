@@ -334,7 +334,7 @@ export async function submitInviteRequest(event) {
     invForm.classList.add("hidden");
   }
 
-  showToast("Member ID Issued", `Your ID is ${memberId}. Keep it handy to list books!`, { showLogo: true });
+  showToast("Member ID Issued", `Your ID is ${memberId}. Keep it handy to list books!`);
 }
 
 export function copyIssuedId() {
