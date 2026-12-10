@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, deleteField, collection, getDocs, query, where, Timestamp } from "firebase/firestore";
-import { describe, it, beforeAll, beforeEach, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
 
 const D = "artifacts/book-and-chai-japan/public/data";
 const h = (e) => createHash("sha256").update(e.trim().toLowerCase()).digest("hex");
@@ -853,6 +853,19 @@ describe("members cancelling their own requests (My requests)", () => {
     const v = as("uv");
     await login(v, "uv", VARUN);
     await assertFails(cancelBatch(v));
+  });
+  it("only lets the requester hide an ended request without marking it cancelled", async () => {
+    const v = as("uv");
+    const p = as("up");
+    await login(v, "uv", VARUN);
+    await login(p, "up", PRIYA);
+    const hide = (db) => updateDoc(doc(db, D, "requests", "r1"), { removedAt: serverTimestamp() });
+    await assertFails(hide(v));
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), D, "books", "lend-1"), { status: "Available" }));
+    await assertFails(hide(p));
+    await assertSucceeds(hide(v));
+    const result = await getDoc(doc(v, D, "requests", "r1"));
+    expect(result.data()).not.toHaveProperty("cancelledAt");
   });
   it("cancelledAt is set once, by the requester, and nothing else changes", async () => {
     const v = as("uv");

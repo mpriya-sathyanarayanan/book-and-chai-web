@@ -1270,16 +1270,19 @@ describe("My requests", () => {
     expect(writesTo("request_cancels")[0]).toMatchObject({ path: pathOf("request_cancels", "lend-1"), data: { bookId: "lend-1", reqId: "r1", requesterName: "Varun" } });
     expect(writesTo("events")[0].data).toMatchObject({ type: "cancelled" });
     expect(fake.store.get(pathOf("books", "lend-1"))).toMatchObject({ status: "Available" });
-    // Gone from My requests and from my notifications.
-    expect(card("lend-1")).toBeNull();
+    expect(card("lend-1")?.querySelector(".my-req-state")?.textContent).toBe("Cancelled");
+    expect(card("lend-1")?.querySelector('[data-my-action="req-cancel"]')).toBeNull();
     tab("notifications");
     expect(panel()).not.toContain("You requested “The Psychology of Money”");
-    // The owner's view is marked too, so it drops off their list.
+    // The owner sees the same status in My request.
     expect(writesTo("owner_requests")[0]).toMatchObject({ op: "update", path: pathOf("owner_requests", "r1") });
     // No email: the cancellation shows on the owner's My page.
     expect(fake.emails).toHaveLength(0);
     expect(fake.helperCalls).toEqual([]);
     expect(fake.helperEmails).toEqual([]);
+    await logIn(PRIYA);
+    tab("requests");
+    expect(card("lend-1")?.querySelector(".my-req-state")?.textContent).toBe("Cancelled");
   });
 
   it("still cancels an older request that has no owner's view yet", async () => {
@@ -1366,6 +1369,8 @@ describe("My requests", () => {
     await settle();
     expect(writesTo("books").length).toBe(0);
     expect(writesTo("requests")[0].path).toBe(pathOf("requests", "r1"));
+    expect(writesTo("requests")[0].data).toHaveProperty("removedAt");
+    expect(writesTo("owner_requests")).toHaveLength(0);
     expect(card("lend-1")).toBeNull();
   });
 

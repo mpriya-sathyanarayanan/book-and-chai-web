@@ -501,18 +501,23 @@ service cloud.firestore {
       // My requests: the member who asked can cancel (cancelledAt, once).
       // A waitlist entry any time. A Request that is still the book's live
       // one only in the same batch that puts the book back to Available
-      // (request_cancels); one that has ended (handed over and back, or it
-      // fell through) any time, which just takes it off their list.
+      // (request_cancels). removedAt only hides an ended request in the
+      // requester's history without changing its cancellation status.
       allow update: if isAdmin() || (hasSession()
         && resource.data.requesterMemberId == sessionMember()
-        && !('cancelledAt' in resource.data)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cancelledAt'])
-        && request.resource.data.cancelledAt == request.time
-        && (resource.data.type == 'Waitlist'
-            || ('requestedAt' in resource.data
-                && (!isLiveRequest(resource.data)
-                    || (cancelledNow(resource.data.bookId)
-                        && getAfter(cancelPath(resource.data.bookId)).data.reqId == reqId)))));
+        && ((!('cancelledAt' in resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cancelledAt'])
+            && request.resource.data.cancelledAt == request.time
+            && (resource.data.type == 'Waitlist'
+                || ('requestedAt' in resource.data
+                    && (!isLiveRequest(resource.data)
+                        || (cancelledNow(resource.data.bookId)
+                            && getAfter(cancelPath(resource.data.bookId)).data.reqId == reqId)))))
+          || (!('removedAt' in resource.data)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['removedAt'])
+              && request.resource.data.removedAt == request.time
+              && (!exists(bookPath(resource.data.bookId))
+                  || (resource.data.type == 'Request' && !isLiveRequest(resource.data))))));
       allow delete: if isAdmin();
     }
 
@@ -561,7 +566,7 @@ service cloud.firestore {
       allow read: if isAdmin() || (hasSession()
         && bookOwnerId(resource.data.bookId) == sessionMember());
       // A cancel (My requests) marks the owner's view too, in the same batch
-      // as the full request, so the owner's list drops it.
+      // as the full request, so the owner's history can show it as cancelled.
       allow update: if isAdmin() || (hasSession()
         && get(requestPath(reqId)).data.requesterMemberId == sessionMember()
         && !('cancelledAt' in resource.data)

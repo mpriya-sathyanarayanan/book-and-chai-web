@@ -155,16 +155,16 @@ export function myRequestOn(book) {
   return state === "live" || state === "with_me" ? state : "";
 }
 
-const MY_REQ_ORDER = { live: 0, with_me: 1, waiting: 2, ended: 3, gone: 4 };
+const MY_REQ_ORDER = { live: 0, with_me: 1, waiting: 2, ended: 3, gone: 4, cancelled: 5 };
 function myRequestsSorted() {
   if (!currentMember) return [];
   const latestIds = new Set(myBorrowing().map((r) => r.id));
   return memberData.myRequests
-    .filter((r) => !r.cancelledAt || memberData.chats.has(String(r.id)))
+    .filter((r) => (!r.removedAt && (!r.cancelledAt || r.type !== "Waitlist")) || memberData.chats.has(String(r.id)))
     .map((r) => {
       const book = bookById(r.bookId);
       const latest = latestIds.has(r.id);
-      const state = !book ? "gone" : latest ? myRequestState(r, book) : "ended";
+      const state = r.cancelledAt ? "cancelled" : !book ? "gone" : latest ? myRequestState(r, book) : "ended";
       return { r, book, state, latest };
     })
     .sort((x, y) => MY_REQ_ORDER[x.state] - MY_REQ_ORDER[y.state] || reqTime(y.r) - reqTime(x.r));
@@ -196,7 +196,8 @@ function myRequestLine(x) {
   const round = state === "ended" && book && r.type !== "Waitlist" ? myRoundProgress(book, reqTime(r)) : null;
   const again = requestAgainKind(x);
   const stateText =
-    round?.outcome === "returned" ? fillTemplate(t("my_req_state_returned"), { when: timeAgo(round.at) })
+    state === "cancelled" && r.type === "Waitlist" ? t("my_req_state_left_waitlist")
+    : round?.outcome === "returned" ? fillTemplate(t("my_req_state_returned"), { when: timeAgo(round.at) })
     : round?.outcome === "passed" ? fillTemplate(t("my_req_state_passed_to_you"), { when: timeAgo(round.at) })
     : again ? t(`my_req_state_ended_${again}`)
     : state === "waiting" && book?.status === "Available" ? t("my_req_state_waiting_available") : t(`my_req_state_${state}`);
@@ -217,7 +218,7 @@ function requestAgainKind(x) {
 
 function myCancelHtml(x) {
   const { r, state } = x;
-  if (r.cancelledAt) return "";
+  if (r.cancelledAt || r.removedAt) return "";
   const id = String(r.bookId);
   const requestId = escapeHtml(String(r.id));
   if (state === "with_me") return `<p class="my-delete-row text-[11px] text-sepia">${escapeHtml(t("my_req_cant_cancel"))}</p>`;
@@ -244,6 +245,7 @@ function requestCardHtml({ r, book }, { requestDetails, showStatus, progress, no
     <details class="my-card my-request-card" data-my-req="${escapeHtml(String(r.bookId))}" data-request-id="${escapeHtml(requestId)}"${expanded ? " open" : ""}>
       <summary class="my-request-summary">
         ${myBookHead({ title: r.bookTitle, tier: r.tier, ...book }, { showWaitlist: false, showStatus })}
+        ${r.cancelledAt ? `<span class="my-request-cancelled text-xs font-semibold text-ink">${escapeHtml(t(r.type === "Waitlist" ? "my_req_state_left_waitlist" : "my_req_state_cancelled"))}</span>` : ""}
       </summary>
       ${notice ? `<p class="text-xs text-forest mt-1.5 leading-relaxed">${escapeHtml(notice)}</p>` : ""}
       ${progress ? `<div class="mt-3">${progress}</div>` : ""}
@@ -277,11 +279,13 @@ export function renderMyRequestsPanel() {
           const chat = memberData.chats.get(requestId);
           const active = book && book.status !== "Available" && String(latestRequestFor(id)?.id) === requestId;
           const requestedAt = r.type && reqTime(r);
-          const progress = book && r.type === "Request" && requestedAt
+          const progress = book && r.type === "Request" && requestedAt && !r.cancelledAt
             ? active ? progressStepsHtml(book) : myRoundProgress(book, requestedAt).html
             : "";
           const requestDetails = `<span class="block text-[11px] text-ink">${escapeHtml(fillTemplate(t("my_req_incoming"), { name }))}${requestedAt ? ` · <span title="${escapeHtml(exactTime(requestedAt))}">${escapeHtml(timeAgo(requestedAt))}</span>` : ""}</span>
-            ${requestedAt ? `<span class="my-req-state block text-xs text-ink mt-1">${escapeHtml(t(r.type === "Waitlist" ? "chat_state_waitlist" : "step_requested"))}</span>` : ""}`;
+            ${requestedAt || r.cancelledAt ? `<span class="my-req-state block text-xs text-ink mt-1">${escapeHtml(t(r.cancelledAt
+              ? (r.type === "Waitlist" ? "my_req_state_left_waitlist" : "my_req_state_cancelled")
+              : (r.type === "Waitlist" ? "chat_state_waitlist" : "step_requested")))}</span>` : ""}`;
           return requestCardHtml(x, {
             requestDetails, showStatus: Boolean(active), progress,
             conversation: chat || !r.cancelledAt ? conversationButtonHtml("owner", requestId, chat) : ""
@@ -305,7 +309,7 @@ export function renderMyRequestsPanel() {
             ? `<button type="button" disabled class="book-btn-secondary is-waiting">${escapeHtml(t("my_btn_return_reported"))}</button>`
             : myActionBtn("return-it", id, "my_btn_return_it", true);
         }
-        const showProgress = book && !again && !waitingOnly && !(state === "ended" && r.type === "Waitlist");
+        const showProgress = book && !again && !waitingOnly && state !== "cancelled" && !(state === "ended" && r.type === "Waitlist");
         const chat = memberData.chats.get(requestId);
         return requestCardHtml(x, {
           requestDetails: myRequestLine(x),
@@ -341,18 +345,18 @@ export async function cancelMyRequest(requestId) {
     return;
   }
   const { r, book, state } = x;
-  if (r.cancelledAt || state === "with_me") return;
+  if (r.cancelledAt || r.removedAt || state === "with_me") return;
   const bookId = String(r.bookId);
   const kind = state === "live" ? "cancel" : state === "waiting" ? "leave" : "remove";
   const reqRef = doc(db, "artifacts", appId, "public", "data", "requests", String(r.id));
   document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = true));
-  // The owner's view of the request (names only) is marked too, so it drops
-  // off their list. Requests from before the private layout may not have
+  // The owner's view of a cancellation is marked in the same batch.
+  // Requests from before the private layout may not have
   // one until the organizer's admin page adds it: then cancel without it.
   const save = async (withOwnerView) => {
     const batch = writeBatch(db);
-    batch.update(reqRef, { cancelledAt: serverTimestamp() });
-    if (withOwnerView) batch.update(doc(db, "artifacts", appId, "public", "data", "owner_requests", String(r.id)), { cancelledAt: serverTimestamp() });
+    batch.update(reqRef, kind === "remove" ? { removedAt: serverTimestamp() } : { cancelledAt: serverTimestamp() });
+    if (kind !== "remove" && withOwnerView) batch.update(doc(db, "artifacts", appId, "public", "data", "owner_requests", String(r.id)), { cancelledAt: serverTimestamp() });
     if (state === "live" && book) {
       // All in one batch (the rules check it): the book is Available again,
       // its history gets a "cancelled" step, and request_cancels/{bookId}
@@ -389,7 +393,8 @@ export async function cancelMyRequest(requestId) {
     return;
   }
   appState.confirmCancelId = "";
-  r.cancelledAt = Date.now();
+  if (kind === "remove") r.removedAt = Date.now();
+  else r.cancelledAt = Date.now();
   if (state === "live" && book) {
     book.status = "Available";
     book.lastEvent = "available";

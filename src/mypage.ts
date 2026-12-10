@@ -189,7 +189,7 @@ export function myBorrowing() {
   }
   // Cancelled or taken off the list (My requests): the book is gone from both
   // My requests and my notifications.
-  return [...latest.values()].filter((r) => !r.cancelledAt).sort((a, b) => reqTime(b) - reqTime(a));
+  return [...latest.values()].filter((r) => !r.cancelledAt && !r.removedAt).sort((a, b) => reqTime(b) - reqTime(a));
 }
 
 export function latestRequestFor(bookId) {
