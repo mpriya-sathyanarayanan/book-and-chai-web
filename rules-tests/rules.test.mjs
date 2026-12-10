@@ -94,7 +94,8 @@ describe("status changes", () => {
   it("any member may request; only owner may move Lend book otherwise", async () => {
     const v = as("v"); await login(v, "v", VARUN);
     await assertFails(updateDoc(doc(as("anon"), D, "books", "lend-1"), { status: "Requested" }));
-    await assertSucceeds(updateDoc(doc(v, D, "books", "lend-1"), { status: "Requested", lastEvent: "requested", lastEventAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(v, D, "books", "lend-1"), { status: "Requested", lastEvent: "requested", lastEventAt: serverTimestamp() }));
+    await assertSucceeds(addRequest(writeBatch(v), v, "r1").commit());
     // Joining a waitlist doesn't touch the book (its step goes with the request).
     await assertFails(updateDoc(doc(v, D, "books", "lend-1"), { lastEvent: "waitlisted", lastEventAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(v, D, "books", "lend-1"), { status: "Borrowed" }));
@@ -145,7 +146,6 @@ describe("status changes", () => {
     const batch = writeBatch(reader);
     addRequest(batch, reader, "pass-request", { bookId: "pass-1", tier: "pass-along",
       requesterMemberId: PRIYA.id, requesterName: PRIYA.name, requesterContact: PRIYA.email });
-    batch.set(doc(reader, D, "book_request_links", "pass-1"), { requestId: "pass-request" });
     batch.set(ev(reader, "pass-1", "requested"), { type: "requested", at: serverTimestamp() });
     await assertSucceeds(batch.commit());
     await assertFails(getDoc(doc(reader, D, "book_request_links", "pass-1")));
@@ -199,9 +199,12 @@ describe("migration by admin", () => {
 const reqData = (over = {}) => ({ bookId: "lend-1", bookTitle: "T", tier: "lend", owner: "Priya", requesterMemberId: VARUN.id, requesterName: "Varun", requesterContact: VARUN.email, handoff: "h", station: "s", type: "Request", createdAt: 1, requestedAt: serverTimestamp(), ...over });
 const ownerView = (r) => ({ bookId: r.bookId, bookTitle: r.bookTitle, type: r.type, requesterName: r.requesterName, handoff: r.handoff, station: r.station, createdAt: r.createdAt, requestedAt: serverTimestamp() });
 // Adds a request (and for a Request, the book move to Requested) to a batch.
-const addRequest = (b, db, id, over = {}, { contact = true, view = true, move = true, mark = true } = {}) => {
+const addRequest = (b, db, id, over = {}, { contact = true, view = true, move = true, mark = true, link = true } = {}) => {
   const r = reqData(over);
-  if (r.type === "Request" && move) b.update(doc(db, D, "books", r.bookId), { status: "Requested", lastEvent: "requested", lastEventAt: serverTimestamp() });
+  if (r.type === "Request" && move) {
+    b.update(doc(db, D, "books", r.bookId), { status: "Requested", lastEvent: "requested", lastEventAt: serverTimestamp() });
+    if (link) b.set(doc(db, D, "book_request_links", r.bookId), { requestId: id });
+  }
   b.set(doc(db, D, "requests", id), r);
   if (view) b.set(doc(db, D, "owner_requests", id), ownerView(r));
   if (r.type === "Request" && contact) b.set(doc(db, D, "request_contacts", id), { bookId: r.bookId, requesterContact: r.requesterContact, requestedAt: serverTimestamp() });
@@ -273,6 +276,7 @@ describe("requests keep contact details private", () => {
     await assertFails(addRequest(writeBatch(v), v, "r1", {}, { view: false }).commit());
     await assertFails(addRequest(writeBatch(v), v, "r1", {}, { contact: false }).commit());
     await assertFails(addRequest(writeBatch(v), v, "r1", {}, { move: false }).commit());
+    await assertFails(addRequest(writeBatch(v), v, "r1", {}, { link: false }).commit());
     await assertFails(setDoc(doc(v, D, "requests", "r1"), reqData()));
   });
   it("owner emails and Member IDs can't be copied onto a request", async () => {
@@ -359,21 +363,60 @@ describe("status reports (checkin_notes)", () => {
     b.set(ev(db, "lend-1", id), { type: "checkin", at: serverTimestamp() });
     return b.commit();
   };
-  it("a member reports with a note; only the owner reads it, without the reporter's details", async () => {
+  it("a member can write a note; only the organizer can read the archived copy", async () => {
     const v = as("v"); await login(v, "v", VARUN);
     await assertSucceeds(report(v, "k1"));
     const p = as("p"); await login(p, "p", PRIYA);
-    const snap = await assertSucceeds(getDocs(query(collection(p, D, "checkin_notes"), where("bookId", "==", "lend-1"))));
+    const snap = await assertSucceeds(getDocs(query(collection(admin(), D, "checkin_notes"), where("bookId", "==", "lend-1"))));
     const text = allText(snap.docs);
     if (!text.includes("I think it's out") || text.includes(VARUN.id) || text.includes(VARUN.email)) throw new Error(text);
     await assertFails(getDocs(query(collection(v, D, "checkin_notes"), where("bookId", "==", "lend-1"))));
-    await assertFails(getDocs(collection(p, D, "checkin_notes")));
+    await assertFails(getDoc(doc(p, D, "checkin_notes", "k1")));
+    await assertFails(getDocs(query(collection(p, D, "checkin_notes"), where("bookId", "==", "lend-1"))));
   });
   it("must go with the member's own report, and carry no names or emails", async () => {
     const v = as("v"); await login(v, "v", VARUN);
     await assertFails(setDoc(doc(v, D, "checkin_notes", "k2"), { bookId: "lend-1", note: "x", at: serverTimestamp() }));
     await assertFails(report(v, "k3", {}, { bookId: "lend-1", note: "x", at: serverTimestamp(), who: VARUN.email }));
     await assertFails(report(v, "k4", {}, { bookId: "pass-1", note: "x", at: serverTimestamp() }));
+  });
+});
+
+describe("archived reports after a Pass Along handoff", () => {
+  it("keeps a report with its reporter and organizer when the book changes hands", async () => {
+    const reporter = as("p"); await login(reporter, "p", PRIYA);
+    const originalHolder = as("v"); await login(originalHolder, "v", VARUN);
+    const nextHolder = as("a");
+    const member = { id: "BC-AIKO-003", email: "aiko@example.com", name: "Aiko" };
+    const bookId = "pass-1";
+    const id = "old-report";
+    await env.withSecurityRulesDisabled(async (c) => {
+      const db = c.firestore();
+      await setDoc(doc(db, D, "member_directory", member.id), {
+        memberId: member.id, name: member.name, emailHash: h(member.email), createdAt: 1
+      });
+      await setDoc(doc(db, D, "my_reports", id), { bookId, memberId: PRIYA.id });
+      await setDoc(doc(db, D, "reports", id), {
+        bookId, state: "open", messages: [{ from: "member", text: "Original report", at: 1 }]
+      });
+      await setDoc(doc(db, D, "checkin_notes", id), { bookId, note: "Original note", at: Timestamp.fromMillis(1) });
+    });
+    await login(nextHolder, "a", member);
+    await assertFails(getDoc(doc(originalHolder, D, "reports", id)));
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), D, "book_contacts", bookId), {
+      ownerMemberId: member.id, ownerEmail: member.email, holderSince: Timestamp.now()
+    }));
+    await assertFails(getDoc(doc(nextHolder, D, "reports", id)));
+    await assertFails(getDoc(doc(nextHolder, D, "checkin_notes", id)));
+    await assertFails(updateDoc(doc(nextHolder, D, "reports", id), {
+      state: "resolved", resolvedBy: "owner", resolvedAt: serverTimestamp(), updatedAt: serverTimestamp()
+    }));
+    await assertSucceeds(getDoc(doc(reporter, D, "reports", id)));
+    await assertSucceeds(updateDoc(doc(reporter, D, "reports", id), {
+      state: "resolved", resolvedBy: "member", resolvedAt: serverTimestamp(), updatedAt: serverTimestamp()
+    }));
+    await assertSucceeds(getDoc(doc(admin(), D, "reports", id)));
+    await assertSucceeds(getDoc(doc(admin(), D, "checkin_notes", id)));
   });
 });
 
@@ -435,7 +478,7 @@ describe("book history (events)", () => {
     const v = as("v"); await login(v, "v", VARUN);
     await assertFails(setDoc(ev(v, "lend-1", "e1"), { type: "requested", at: serverTimestamp() }));
     let b = writeBatch(v);
-    b.update(doc(v, D, "books", "lend-1"), { status: "Requested", lastEvent: "requested", lastEventAt: serverTimestamp() });
+    addRequest(b, v, "e1");
     b.set(ev(v, "lend-1", "e1"), { type: "requested", at: serverTimestamp() });
     await assertSucceeds(b.commit());
     // wrong type for the change
@@ -534,7 +577,7 @@ describe("book history (events)", () => {
   });
   it("a second request for a book that was just requested is refused", async () => {
     const v = as("v"); await login(v, "v", VARUN);
-    await assertSucceeds(updateDoc(doc(v, D, "books", "lend-1"), { status: "Requested", lastEvent: "requested", lastEventAt: serverTimestamp() }));
+    await assertSucceeds(addRequest(writeBatch(v), v, "r1").commit());
     const p = as("p"); await login(p, "p", PRIYA);
     await assertFails(updateDoc(doc(p, D, "books", "lend-1"), { status: "Requested", lastEvent: "requested", lastEventAt: serverTimestamp() }));
   });

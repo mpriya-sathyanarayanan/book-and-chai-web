@@ -189,9 +189,7 @@ export async function submitBookRequest(event) {
     const batch = writeBatch(db);
     if (wasAvailable) {
       batch.update(doc(db, "artifacts", appId, "public", "data", "books", String(book.id)), { status: "Requested", lastEvent: "requested", lastEventAt: serverTimestamp() });
-      if (book.tier === "pass-along") {
-        batch.set(doc(db, "artifacts", appId, "public", "data", "book_request_links", String(book.id)), { requestId: reqId });
-      }
+      batch.set(doc(db, "artifacts", appId, "public", "data", "book_request_links", String(book.id)), { requestId: reqId });
       addBookEvent(batch, book.id, "requested");
     } else {
       // Joining a waitlist doesn't change the book: its history step goes

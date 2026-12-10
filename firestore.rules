@@ -142,8 +142,9 @@ service cloud.firestore {
     // Lend books: only the owner (from the private book_contacts record) may
     // change the status, except that any member may request an Available book.
     function lendMoveAllowed(bookId) {
-      return request.resource.data.status == resource.data.status
-        || (resource.data.status == 'Available' && request.resource.data.status == 'Requested')
+      return resource.data.status == 'Available' && request.resource.data.status == 'Requested'
+        ? isNewBookRequest(bookId, getAfter(bookRequestLinkPath(bookId)).data.requestId)
+        : request.resource.data.status == resource.data.status
         // The member who asked for it cancels their request (My requests).
         || (resource.data.status == 'Requested' && request.resource.data.status == 'Available'
             && cancelledNow(bookId))
@@ -339,13 +340,12 @@ service cloud.firestore {
         && !existsAfter(bookPath(bookId)));
     }
 
-    // Join a Pass Along status change to its request without exposing the ID.
+    // Join a book's Requested status to its request without exposing the ID.
     match /artifacts/book-and-chai-japan/public/data/book_request_links/{bookId} {
       allow create, update: if hasSession()
         && request.resource.data.keys().hasOnly(['requestId'])
         && request.resource.data.requestId is string
         && isNewBookRequest(bookId, request.resource.data.requestId)
-        && get(bookPath(bookId)).data.tier == 'pass-along'
         && get(bookPath(bookId)).data.status == 'Available'
         && getAfter(bookPath(bookId)).data.status == 'Requested';
       allow delete: if isAdmin();
@@ -487,7 +487,9 @@ service cloud.firestore {
         // leaves its email for the owner; a waitlist entry doesn't.
         && ((request.resource.data.type == 'Waitlist'
               && getAfter(waitlistMarkPath(request.resource.data.bookId, sessionMember())).data.requestId == reqId)
-            || (getAfter(bookPath(request.resource.data.bookId)).data.status == 'Requested'
+            || (request.resource.data.type == 'Request'
+                && getAfter(bookRequestLinkPath(request.resource.data.bookId)).data.requestId == reqId
+                && getAfter(bookPath(request.resource.data.bookId)).data.status == 'Requested'
                 && getAfter(bookPath(request.resource.data.bookId)).data.lastEventAt == request.time
                 && existsAfter(requestContactPath(reqId))));
       allow read: if isAdmin() || (hasSession()
@@ -618,10 +620,8 @@ service cloud.firestore {
       allow delete: if isAdmin() || (hasSession() && resource.data.memberId == sessionMember());
     }
 
-    // ---------- status reports, as the owner sees them ----------
-    // One per Report status (same ID as its confirmation, same batch): the
-    // book and the reporter's note, never who sent it. The book's current
-    // owner reads them on My page, one book at a time.
+    // ---------- archived status notes ----------
+    // These records do not identify their original recipient.
     match /artifacts/book-and-chai-japan/public/data/checkin_notes/{confId} {
       allow create: if isAdmin() || (hasSession()
         && request.resource.data.keys().hasOnly(['bookId', 'note', 'at'])
@@ -631,8 +631,7 @@ service cloud.firestore {
         && getAfter(confirmationPath(confId)).data.memberId == sessionMember()
         && getAfter(confirmationPath(confId)).data.actionType == 'checkin_flag'
         && getAfter(confirmationPath(confId)).data.bookId == request.resource.data.bookId);
-      allow read: if isAdmin() || (hasSession()
-        && bookOwnerId(resource.data.bookId) == sessionMember());
+      allow read: if isAdmin();
       allow update, delete: if isAdmin();
     }
 
@@ -697,22 +696,14 @@ service cloud.firestore {
       allow read, delete: if isAdmin();
     }
 
-    // Status message conversation: the member who sent it, the book's owner
-    // and the organizer. No Member ID in it, so the owner never learns who
-    // the member is. Created with the member's my_reports/{id} (same ID, same
-    // batch). While open, the member and the owner may each add one message
-    // of their own at a time (appended, never edited), mark it fixed, and the
-    // owner may stamp it seen. The organizer may do anything.
+    // Archived status conversations retain their reporter through my_reports.
+    // The organizer can still follow up. Ownership of the book gives no access.
     match /artifacts/book-and-chai-japan/public/data/reports/{id} {
       function myReportPath() {
         return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/my_reports/$(id);
       }
       function isReporter() {
         return exists(myReportPath()) && get(myReportPath()).data.memberId == sessionMember();
-      }
-      function reportRole() {
-        return bookOwnerId(resource.data.bookId) == sessionMember() ? 'owner'
-          : isReporter() ? 'member' : '';
       }
       function validMsg(m, role) {
         return m is map && m.keys().hasOnly(['from', 'text', 'at'])
@@ -733,11 +724,6 @@ service cloud.firestore {
               && request.resource.data.resolvedAt == request.time
               && request.resource.data.resolvedBy == role);
       }
-      function seenOk(role) {
-        return !('seenByOwnerAt' in request.resource.data.diff(resource.data).affectedKeys())
-          || (role == 'owner' && request.resource.data.seenByOwnerAt == request.time);
-      }
-
       allow create: if hasSession()
         && request.resource.data.keys().hasOnly(['bookId', 'bookTitle', 'state', 'messages', 'createdAt', 'updatedAt'])
         && request.resource.data.state == 'open'
@@ -750,17 +736,15 @@ service cloud.firestore {
         && !exists(myReportPath())
         && getAfter(myReportPath()).data.memberId == sessionMember()
         && getAfter(myReportPath()).data.bookId == request.resource.data.bookId;
-      allow read: if isAdmin() || (hasSession()
-        && (bookOwnerId(resource.data.bookId) == sessionMember() || isReporter()));
-      allow update: if isAdmin() || (hasSession()
+      allow get: if isAdmin() || (hasSession() && isReporter());
+      allow list: if isAdmin();
+      allow update: if isAdmin() || (hasSession() && isReporter()
         && resource.data.state == 'open'
-        && reportRole() != ''
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['messages', 'updatedAt', 'state', 'resolvedAt', 'resolvedBy', 'seenByOwnerAt'])
+             .hasOnly(['messages', 'updatedAt', 'state', 'resolvedAt', 'resolvedBy'])
         && request.resource.data.updatedAt == request.time
-        && messagesOk(reportRole())
-        && stateOk(reportRole())
-        && seenOk(reportRole()));
+        && messagesOk('member')
+        && stateOk('member'));
       allow delete: if isAdmin();
     }
 
