@@ -7,7 +7,7 @@ import { db } from "./firebase";
 import { addBookEvent, cachedEvents, ensureEvents, eventCache, myRoundProgress, progressStepsHtml } from "./history";
 import { handoffLabel, t } from "./i18n";
 import { currentMember, memberData } from "./member";
-import { latestRequestFor, loginExpired, myActionBtn, myBorrowing, myPageSlice, renderMyPage, statusLabel } from "./mypage";
+import { latestRequestFor, loginExpired, myActionBtn, myBookHead, myBorrowing, myPageSlice, renderMyPage } from "./mypage";
 import { reqTime } from "./notifications";
 import { canMessageOwner, conversationButtonHtml, myChatIdFor, returnSaid, sendChatMessage } from "./chat";
 import { bookById, otherAvailableCopy, renderBooks } from "./shelf";
@@ -236,31 +236,24 @@ function myCancelHtml(x) {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>${escapeHtml(t(`my_req_${kind}_btn`))}</button></div>`;
 }
 
-function requestBookDetails(tier, book, showStatus) {
-  return [
-    tier && t(tier === "pass-along" ? "filter_pass" : "filter_lend"),
-    book?.author && `${t("card_by")} ${book.author}`,
-    showStatus && statusLabel(book.status)
-  ].filter(Boolean).join(" · ");
-}
-
-function requestCardHtml({ r, book }, { summary, metadata, progress, notice = "", conversation = "", actions = "", management = "" }) {
+function requestCardHtml({ r, book }, { requestDetails, showStatus, progress, notice = "", conversation = "", actions = "", management = "" }) {
   const requestId = String(r.id);
   const expanded = appState.expandedRequestIds.has(requestId) || appState.confirmCancelId === requestId;
   const handoff = [handoffLabel(r.handoff), r.station].filter(Boolean).join(" · ");
   return `
     <details class="my-card my-request-card" data-my-req="${escapeHtml(String(r.bookId))}" data-request-id="${escapeHtml(requestId)}"${expanded ? " open" : ""}>
-      <summary class="my-request-summary"><span class="min-w-0">
-        <span class="book-title block">${escapeHtml(book?.title || r.bookTitle || "")}</span>
-        ${summary}
-      </span></summary>
-      ${metadata ? `<p class="text-xs text-sepia mt-2">${escapeHtml(metadata)}</p>` : ""}
+      <summary class="my-request-summary">
+        ${myBookHead({ title: r.bookTitle, tier: r.tier, ...book }, { showWaitlist: false, showStatus })}
+      </summary>
       ${notice ? `<p class="text-xs text-forest mt-1.5 leading-relaxed">${escapeHtml(notice)}</p>` : ""}
       ${progress ? `<div class="mt-3">${progress}</div>` : ""}
-      ${handoff || conversation ? `<div class="my-req-info flex-wrap mt-3">
-        ${handoff ? `<p class="text-xs text-sepia">${escapeHtml(handoff)}</p>` : ""}
+      <div class="my-req-info flex-wrap mt-3">
+        <div class="min-w-0">
+          ${requestDetails}
+          ${handoff ? `<p class="text-[11px] text-sepia mt-0.5">${escapeHtml(handoff)}</p>` : ""}
+        </div>
         ${conversation}
-      </div>` : ""}
+      </div>
       ${actions ? `<div class="book-actions mt-3">${actions}</div>` : ""}
       ${management}
     </details>`;
@@ -283,23 +276,20 @@ export function renderMyRequestsPanel() {
           const name = r.requesterName || r.memberName || t("member_fallback");
           const chat = memberData.chats.get(requestId);
           const active = book && book.status !== "Available" && String(latestRequestFor(id)?.id) === requestId;
-          const metadata = requestBookDetails(book?.tier, book, active);
           const requestedAt = r.type && reqTime(r);
           const progress = book && r.type === "Request" && requestedAt
             ? active ? progressStepsHtml(book) : myRoundProgress(book, requestedAt).html
             : "";
-          const summary = `<span class="block text-[11px] text-sepia mt-1">${escapeHtml(fillTemplate(t("my_req_incoming"), { name }))}${requestedAt ? ` · <span title="${escapeHtml(exactTime(requestedAt))}">${escapeHtml(timeAgo(requestedAt))}</span>` : ""}</span>
+          const requestDetails = `<span class="block text-[11px] text-ink">${escapeHtml(fillTemplate(t("my_req_incoming"), { name }))}${requestedAt ? ` · <span title="${escapeHtml(exactTime(requestedAt))}">${escapeHtml(timeAgo(requestedAt))}</span>` : ""}</span>
             ${requestedAt ? `<span class="my-req-state block text-xs text-ink mt-1">${escapeHtml(t(r.type === "Waitlist" ? "chat_state_waitlist" : "step_requested"))}</span>` : ""}`;
           return requestCardHtml(x, {
-            summary, metadata, progress,
+            requestDetails, showStatus: Boolean(active), progress,
             conversation: chat || !r.cancelledAt ? conversationButtonHtml("owner", requestId, chat) : ""
           });
         }
         // On a waitlist (not yet available again): just "you're waiting",
         // without the book's status or progress (another member's round).
         const waitingOnly = state === "waiting" && book?.status !== "Available";
-        const tier = r.tier || book?.tier;
-        const metadata = requestBookDetails(tier, book, book && latest && !waitingOnly);
         let actions = "";
         const again = requestAgainKind(x);
         if (state === "waiting" && book?.status === "Available") actions = myActionBtn("request-now", id, "my_btn_request_now", true);
@@ -318,8 +308,8 @@ export function renderMyRequestsPanel() {
         const showProgress = book && !again && !waitingOnly && !(state === "ended" && r.type === "Waitlist");
         const chat = memberData.chats.get(requestId);
         return requestCardHtml(x, {
-          summary: myRequestLine(x),
-          metadata,
+          requestDetails: myRequestLine(x),
+          showStatus: Boolean(book && latest && !waitingOnly),
           notice: other ? t("req_other_copy") : "",
           progress: showProgress ? (state === "ended" ? myRoundProgress(book, reqTime(r)).html : progressStepsHtml(book)) : "",
           conversation: chat || (latest && book && canMessageOwner(book)) ? conversationButtonHtml("request", id, chat, requestId) : "",

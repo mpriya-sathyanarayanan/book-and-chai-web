@@ -325,7 +325,7 @@ describe("My page", () => {
     tab("requests");
     const savedRequest = document.querySelector<HTMLDetailsElement>('#my-panel [data-request-id="r2"]');
     expect(savedRequest?.open).toBe(false);
-    expect(savedRequest?.querySelector("summary")?.textContent).toContain("Handed over to you");
+    expect(savedRequest?.querySelector(".my-req-info")?.textContent).toContain("Handed over to you");
     savedRequest!.open = true;
     await settle();
     tab("books");
@@ -1229,8 +1229,10 @@ describe("My requests", () => {
     await logIn(VARUN);
     tab("requests");
     expect(text("my-req-count")).toBe("1");
-    expect(card("lend-1")?.textContent).toContain("You requested it from Priya");
-    expect(card("lend-1")?.textContent).toContain("Waiting for Priya to arrange the handoff.");
+    expect(card("lend-1")?.querySelector("summary .stamp-lend")).not.toBeNull();
+    expect(card("lend-1")?.querySelector("summary")?.textContent).toContain("The Psychology of Money");
+    expect(card("lend-1")?.querySelector(".my-req-info")?.textContent).toContain("You requested it from Priya");
+    expect(card("lend-1")?.querySelector(".my-req-info")?.textContent).toContain("Waiting for Priya to arrange the handoff.");
     expect(card("lend-1")?.querySelectorAll(".progress-steps li.is-current")[0]?.textContent).toContain("Requested");
   });
 
@@ -1242,7 +1244,7 @@ describe("My requests", () => {
     expect(text("my-req-count")).toBe("2");
     const old = () => document.querySelector<HTMLDetailsElement>('details[data-request-id="old-request"]');
     expect(old()?.open).toBe(false);
-    expect(old()?.querySelector("summary")?.textContent).toContain("This request has ended");
+    expect(old()?.querySelector(".my-req-info")?.textContent).toContain("This request has ended");
     click(old()?.querySelector('[data-my-action="req-cancel"]') ?? null);
     click(old()?.querySelector('[data-my-action="req-cancel-yes"]') ?? null);
     await settle();

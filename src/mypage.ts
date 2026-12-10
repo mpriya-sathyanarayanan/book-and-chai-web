@@ -202,18 +202,22 @@ export function statusLabel(status) {
   return status === "Available" ? t("status_available_label") : status === "Requested" ? t("status_requested_label") : t("status_borrowed_label");
 }
 
-function myBookHead(book) {
-  const stamp = book.tier === "pass-along"
+export function myBookHead(book, { showWaitlist = true, showStatus = true } = {}) {
+  const stamp = !book.tier ? "" : book.tier === "pass-along"
     ? `<span class="stamp-pass">${escapeHtml(t("filter_pass"))}</span>`
     : `<span class="stamp-lend">${escapeHtml(t("filter_lend"))}</span>`;
+  const details = [
+    book.author && `${t("card_by")} ${book.author}`,
+    showStatus && book.status && statusLabel(book.status)
+  ].filter(Boolean).join(" · ");
   return `
     <span class="flex flex-1 items-start justify-between gap-3 min-w-0">
       <span class="min-w-0">
         ${stamp}
         <span class="book-title block mt-1.5">${escapeHtml(book.title)}</span>
-        <span class="block text-xs text-sepia mt-0.5">${escapeHtml(t("card_by"))} ${escapeHtml(book.author)} · ${escapeHtml(statusLabel(book.status))}</span>
+        ${details ? `<span class="block text-xs text-sepia mt-0.5">${escapeHtml(details)}</span>` : ""}
       </span>
-      ${waitlistChip(book)}
+      ${showWaitlist ? waitlistChip(book) : ""}
     </span>`;
 }
 
