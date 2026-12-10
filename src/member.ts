@@ -128,6 +128,7 @@ export function setCurrentMember(member) {
   if (changed) {
     appState.openChatId = ""; // another member's chat never stays open
     appState.expandedRequestIds.clear();
+    appState.collapsedBookIds.clear();
     stopMemberListeners();
     if (member) startMemberListeners();
   }

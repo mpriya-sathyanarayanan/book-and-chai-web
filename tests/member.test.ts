@@ -198,6 +198,15 @@ describe("My page", () => {
     expect(panel()).toContain("Requested by Varun");
     expect(document.querySelector('#my-panel .progress-steps li.is-current')?.textContent).toContain("Requested");
 
+    const bookCard = () => document.querySelector<HTMLDetailsElement>('details[data-my-book="lend-1"]')!;
+    expect(bookCard().open).toBe(true);
+    bookCard().open = false;
+    await settle();
+    tab("notifications");
+    tab("books");
+    expect(bookCard().open).toBe(false);
+    bookCard().open = true;
+
     fake.writes = [];
     click(document.querySelector('[data-my-action="handed-over"][data-book-id="lend-1"]'));
     await settle();

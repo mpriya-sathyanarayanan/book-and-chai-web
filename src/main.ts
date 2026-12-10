@@ -127,9 +127,15 @@ window.addEventListener("DOMContentLoaded", () => {
   });
   document.getElementById("my-page")?.addEventListener("toggle", (e) => {
     const card = e.target;
-    if (!(card instanceof HTMLDetailsElement) || !card.isConnected || !card.dataset.requestId) return;
-    if (card.open) appState.expandedRequestIds.add(card.dataset.requestId);
-    else appState.expandedRequestIds.delete(card.dataset.requestId);
+    if (!(card instanceof HTMLDetailsElement) || !card.isConnected) return;
+    const { requestId, myBook } = card.dataset;
+    if (requestId) {
+      if (card.open) appState.expandedRequestIds.add(requestId);
+      else appState.expandedRequestIds.delete(requestId);
+    } else if (myBook) {
+      if (card.open) appState.collapsedBookIds.delete(myBook);
+      else appState.collapsedBookIds.add(myBook);
+    }
   }, true);
   renderMemberNav();
   showYouTubeLink();

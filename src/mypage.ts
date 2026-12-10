@@ -103,7 +103,10 @@ function showMyTab(tab, focusBookId = "", requestId = "") {
   myFocusRequestId = String(requestId || "");
   if (id && tab === "books") {
     const idx = myBooksSorted().findIndex((b) => String(b.id) === id);
-    if (idx >= 0) myPages.books = Math.floor(idx / MY_PAGE_SIZE) + 1;
+    if (idx >= 0) {
+      myPages.books = Math.floor(idx / MY_PAGE_SIZE) + 1;
+      appState.collapsedBookIds.delete(id);
+    }
   } else if ((id || myFocusRequestId) && tab === "requests") {
     const requests = myRequestCardsSorted();
     const idx = requests.findIndex(({ r }) => myFocusRequestId ? String(r.id) === myFocusRequestId : String(r.bookId) === id);
@@ -199,21 +202,19 @@ export function statusLabel(status) {
   return status === "Available" ? t("status_available_label") : status === "Requested" ? t("status_requested_label") : t("status_borrowed_label");
 }
 
-// withStatus: false on a waitlist card (where the book is now is someone
-// else's business; the member only needs to know they're waiting).
-export function myBookHead(book, withWaitlist = true, withStatus = true) {
+function myBookHead(book) {
   const stamp = book.tier === "pass-along"
     ? `<span class="stamp-pass">${escapeHtml(t("filter_pass"))}</span>`
     : `<span class="stamp-lend">${escapeHtml(t("filter_lend"))}</span>`;
   return `
-    <div class="flex items-start justify-between gap-3">
-      <div class="min-w-0">
+    <span class="flex flex-1 items-start justify-between gap-3 min-w-0">
+      <span class="min-w-0">
         ${stamp}
-        <h4 class="book-title mt-1.5">${escapeHtml(book.title)}</h4>
-        <p class="text-xs text-sepia mt-0.5">${escapeHtml(t("card_by"))} ${escapeHtml(book.author)}${withStatus ? ` · ${escapeHtml(statusLabel(book.status))}` : ""}</p>
-      </div>
-      ${withWaitlist ? waitlistChip(book) : ""}
-    </div>`;
+        <span class="book-title block mt-1.5">${escapeHtml(book.title)}</span>
+        <span class="block text-xs text-sepia mt-0.5">${escapeHtml(t("card_by"))} ${escapeHtml(book.author)} · ${escapeHtml(statusLabel(book.status))}</span>
+      </span>
+      ${waitlistChip(book)}
+    </span>`;
 }
 
 // Members waiting for one of my books: each member's latest entry for the
@@ -332,13 +333,13 @@ ${requesterEmail(req) ? ` · <a class="text-link" href="mailto:${escapeHtml(requ
         actions = myActionBtn("pass-on", id, "my_btn_pass_on", true);
       }
       return `
-        <article class="my-card" data-my-book="${escapeHtml(id)}">
-          ${myBookHead(book)}
+        <details class="my-card" data-my-book="${escapeHtml(id)}"${appState.collapsedBookIds.has(id) ? "" : " open"}>
+          <summary class="my-request-summary">${myBookHead(book)}</summary>
           <div class="mt-3">${progressStepsHtml(book)}</div>
           ${reqInfo}
           ${actions ? `<div class="book-actions mt-3">${actions}</div>` : ""}
           ${myDeleteHtml(book)}
-        </article>`;
+        </details>`;
     })
     .join("") + pager;
 }
