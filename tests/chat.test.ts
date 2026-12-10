@@ -43,7 +43,9 @@ describe("Chat with the owner", () => {
     expect(document.querySelector('[data-book-action="chat"][data-book-id="lend-1"]')).toBeNull();
     await requestAsVarun();
     await settle();
-    expect(document.querySelector('[data-book-action="chat"][data-book-id="lend-1"].conversation-btn svg')).not.toBeNull();
+    const button = document.querySelector('[data-book-action="chat"][data-book-id="lend-1"].conversation-btn');
+    expect(button?.querySelector("svg")).not.toBeNull();
+    expect(button?.textContent).toContain("Start a conversation");
   });
 
   it("the member's first message starts the chat; the owner sees it as new, reads it and replies", async () => {

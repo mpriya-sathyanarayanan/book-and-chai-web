@@ -29,7 +29,7 @@ import { openRequestModal } from "./requests";
 import { bookById, pagerHtml, renderBooks } from "./shelf";
 import { appState } from "./state";
 import { MY_PAGE_PATH, showSiteRoute } from "./siteRoutes";
-import { afterMessagesRender, conversationButtonHtml, isUnread, myChatIdFor, openConversation, renderMessagesPanel, unreadChatCount } from "./chat";
+import { afterMessagesRender, conversationButtonHtml, myChatIdFor, openConversation, renderMessagesPanel, unreadChatCount } from "./chat";
 import { applyStatusChange } from "./status";
 import { openModal, showToast } from "./ui";
 import {
@@ -362,11 +362,10 @@ function requestNotificationActions(n) {
     </div>`;
 }
 
-// "Message Priya": the conversation about this request (empty until someone writes).
+// The conversation about this request (empty until someone writes).
 function messageBtnHtml(req) {
   const chat = memberData.chats.get(String(req.id));
-  const label = fillTemplate(t("my_message_btn"), { name: req.requesterName || t("member_fallback") });
-  return conversationButtonHtml("owner", req.id, label, isUnread(chat));
+  return conversationButtonHtml("owner", req.id, chat);
 }
 
 // "Did you hand it over?" (after messaging the requester) and status checks a member asked

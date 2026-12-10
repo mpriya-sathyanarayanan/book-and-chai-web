@@ -113,7 +113,9 @@ export function openChatAbout(bookId) {
   openConversation(myChatIdFor(bookId));
 }
 
-export function conversationButtonHtml(source, id, label, unread = false) {
+export function conversationButtonHtml(source, id, chat) {
+  const unread = isUnread(chat);
+  const label = t(unread ? "chat_open_new" : chat ? "chat_open" : "chat_start");
   const action = {
     shelf: 'data-book-action="chat"',
     request: 'data-my-action="chat"',
@@ -126,9 +128,7 @@ export function conversationButtonHtml(source, id, label, unread = false) {
 }
 
 export function messageOwnerButtonHtml(source, bookId) {
-  const chat = myChatFor(bookId);
-  const unread = isUnread(chat);
-  return conversationButtonHtml(source, bookId, t(unread ? "chat_open_new" : chat ? "chat_open" : "chat_message_owner"), unread);
+  return conversationButtonHtml(source, bookId, myChatFor(bookId));
 }
 
 // ---------- sending ----------

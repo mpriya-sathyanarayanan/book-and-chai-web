@@ -840,7 +840,7 @@ describe("Waitlist count and actionable notifications", () => {
     await logIn(PRIYA);
     tab("notifications");
     const msgBtn = btn("owner-chat");
-    expect(msgBtn?.textContent).toContain("Message Varun");
+    expect(msgBtn?.textContent).toContain("Start a conversation");
     expect(msgBtn?.classList.contains("conversation-btn")).toBe(true);
     expect(document.querySelector('#my-panel a[href^="mailto:"]')).toBeNull();
     // The requester's email isn't on any public record.
