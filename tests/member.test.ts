@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fake, fill, isHidden, loadSite, PRIYA, putRequest, settle, submit, text, VARUN, writesTo } from "./site";
 import { pathOf, putDoc } from "./fakes";
 
@@ -305,6 +305,38 @@ describe("My page", () => {
     await settle();
     expect(writesTo("books")[0].data).toMatchObject({ status: "Available" });
     expect(writesTo("events")[0].data).toMatchObject({ type: "passed_along" });
+  });
+
+  it("retries a temporary Pass Along claim failure and claims the same copy on a later handoff", async () => {
+    const bookPath = pathOf("books", "pass-1");
+    const contactsPath = pathOf("book_contacts", "pass-1");
+    const handoff = (requestId: string, when: number) => {
+      putRequest(requestId, {
+        bookId: "pass-1", bookTitle: "Ikigai", tier: "pass-along", requesterMemberId: PRIYA.id,
+        requesterName: PRIYA.name, requesterContact: PRIYA.email, type: "Request", requestedAt: when - 1000
+      });
+      putDoc(contactsPath, { ownerMemberId: VARUN.id, ownerEmail: VARUN.email, handoverRequestId: requestId });
+      putDoc(bookPath, { ...fake.store.get(bookPath), owner: VARUN.name, status: "Borrowed", lastEvent: "borrowed", lastEventAt: when });
+    };
+
+    const when = Date.now() - 10000;
+    handoff("first-handoff", when);
+    let attempts = 0;
+    fake.failWrite = (_op, path) => {
+      if (path !== contactsPath || ++attempts !== 1) return null;
+      return Object.assign(new Error("temporarily unavailable"), { code: "unavailable" });
+    };
+    await logIn(PRIYA);
+    await vi.waitFor(() => {
+      expect(fake.store.get(contactsPath)).toMatchObject({ ownerMemberId: PRIYA.id });
+    }, { timeout: 2800 });
+    expect(attempts).toBe(2);
+
+    putDoc(bookPath, { ...fake.store.get(bookPath), status: "Available", lastEvent: "available", lastEventAt: when + 2000 });
+    handoff("second-handoff", when + 4000);
+    await settle();
+    expect(attempts).toBe(3);
+    expect(fake.store.get(contactsPath)).toMatchObject({ ownerMemberId: PRIYA.id });
   });
 
   it("Pass Along: Mark as handed over records the request and the book leaves the giver's My books", async () => {
@@ -943,6 +975,11 @@ describe("Waitlist: the book is available again", () => {
     expect(writesTo("books")).toHaveLength(0);
     expect(fake.store.get(pathOf("books", "pass-1"))?.lastEvent).toBe("borrowed");
 
+    // The older handover has no recorded recipient, so Firestore refuses the
+    // automatic claim. Joining the waitlist must not hide the reader's action.
+    fake.failWrite = (_op, path) => path === pathOf("book_contacts", "pass-1")
+      ? Object.assign(new Error("No recorded recipient"), { code: "permission-denied" })
+      : null;
     await logIn(PRIYA);
     tab("notifications");
     expect(notifItems().join(" | ")).toContain("“Ikigai” was marked as handed over");

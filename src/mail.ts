@@ -27,19 +27,26 @@ export async function callMailHelper(action, data) {
   if (!(await emailOn(HELPER_SWITCH[action] || action))) return null;
   try {
     const idToken = await auth.currentUser.getIdToken();
-    // text/plain keeps it a "simple" request, which Apps Script accepts.
-    const res = await withTimeout(
-      fetch(MAIL_HELPER_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ action, idToken, ...data }),
-        // Forms show "done" before the helper answers; keepalive lets the call
-        // finish even if the member closes the tab right away.
-        keepalive: true
-      }),
-      30000
-    );
-    return await res.json();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        // text/plain keeps it a "simple" request, which Apps Script accepts.
+        const res = await withTimeout(
+          fetch(MAIL_HELPER_URL, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ action, idToken, ...data }),
+            // Keep sending even when the member closes the tab after saving.
+            keepalive: true
+          }),
+          30000
+        );
+        const result = await res.json();
+        if (result?.error !== "server" || attempt === 1) return result;
+      } catch (err) {
+        if (attempt === 1) throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
   } catch (err) {
     console.error("Mail helper error:", err?.code, err?.message, err);
     return null;

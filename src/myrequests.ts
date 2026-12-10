@@ -77,34 +77,68 @@ export function onWaitlistFor(book) {
   return true;
 }
 
-// A Pass Along book handed over to me: become its holder, so it moves from
-// Requests to My books (and its waitlist alerts come to me). The rules only
-// let the member whose request it was handed to do this; older handovers
-// (without the record) are refused, and the book is claimed when I pass it on.
-const claimTried = new Set();
-export async function claimHandedToMe() {
-  if (!currentMember || !db) return;
-  for (const r of myBorrowing()) {
-    const book = bookById(r.bookId);
-    const id = String(r.bookId);
-    if (!book || book.tier !== "pass-along" || book.status !== "Borrowed" || r.type === "Waitlist") continue;
-    if (memberData.bookIds.has(id) || claimTried.has(id) || myRequestState(r, book) !== "with_me") continue;
-    claimTried.add(id);
+// A handoff belongs to a request, even when the same copy comes back later.
+// Track claims per signed-in member so repeated snapshots don't start duplicate writes.
+const claimAttempts = new WeakMap();
+const retryableClaimErrors = new Set(["aborted", "deadline-exceeded", "internal", "resource-exhausted", "unavailable"]);
+
+function canClaimHandoff(r, book) {
+  return book?.tier === "pass-along" && book.status === "Borrowed" && r.type !== "Waitlist"
+    && !memberData.bookIds.has(String(book.id)) && myRequestState(r, book) === "with_me";
+}
+
+async function claimHandoff(member, r, attempted) {
+  const id = String(r.bookId);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const book = bookById(id);
+    if (currentMember !== member || isOffline() || !canClaimHandoff(r, book)
+        || !myBorrowing().some((latest) => latest.id === r.id)) {
+      attempted.delete(r.id);
+      return;
+    }
     try {
       const batch = writeBatch(db);
       batch.set(doc(db, "artifacts", appId, "public", "data", "book_contacts", id), {
-        ownerMemberId: currentMember.id,
-        ownerEmail: currentMember.email,
+        ownerMemberId: member.id,
+        ownerEmail: member.email,
         holderSince: serverTimestamp(),
         updatedAt: Date.now()
       });
-      batch.update(doc(db, "artifacts", appId, "public", "data", "books", id), { owner: currentMember.name || book.owner });
-      await withTimeout(batch.commit());
+      batch.update(doc(db, "artifacts", appId, "public", "data", "books", id), { owner: member.name || book.owner });
+      await batch.commit();
+      return;
     } catch (err) {
-      console.warn("Pass Along book not claimed (older handover?):", err?.code || err);
+      // The rules reject handoffs without a recorded recipient. Repeated reads
+      // of that legacy record should not keep attempting to claim it.
+      if (!retryableClaimErrors.has(err?.code)) {
+        console.warn("Pass Along book not claimed:", err?.code || err);
+        return;
+      }
+      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 1000));
     }
   }
+  // Let a later snapshot or reconnect retry after the bounded attempts.
+  attempted.delete(r.id);
 }
+
+export async function claimHandedToMe() {
+  const member = currentMember;
+  if (!member || !db || isOffline()) return;
+  let attempted = claimAttempts.get(member);
+  if (!attempted) {
+    attempted = new Set();
+    claimAttempts.set(member, attempted);
+  }
+  const pending = [];
+  for (const r of myBorrowing()) {
+    if (attempted.has(r.id) || !canClaimHandoff(r, bookById(r.bookId))) continue;
+    attempted.add(r.id);
+    pending.push(claimHandoff(member, r, attempted));
+  }
+  await Promise.all(pending);
+}
+
+window.addEventListener("online", () => claimHandedToMe());
 
 // My own live request for this book, as the shelf card shows it: "live"
 // (waiting for the owner: ✓ Requested), "with_me" (handed over to me:

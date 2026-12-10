@@ -146,6 +146,28 @@ describe("Request / Waitlist form (submitBookRequest)", () => {
     expect(text("toast-container")).toContain("is with the owner");
   });
 
+  it("retries a transient mail-helper failure without saving the request twice", async () => {
+    fill(asVarun("lend-1"));
+    const realFetch = globalThis.fetch;
+    const alerts: string[] = [];
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      if (String(url).includes("mail-helper")) {
+        alerts.push(String(init?.body));
+        if (alerts.length === 1) return { json: async () => ({ ok: false, error: "server" }) };
+      }
+      return realFetch(url, init);
+    }) as typeof fetch;
+    try {
+      await submit("submitBookRequest", FORM);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    expect(alerts).toHaveLength(2);
+    expect(alerts[1]).toBe(alerts[0]);
+    expect(writesTo("requests")).toHaveLength(1);
+    expect(fake.helperEmails).toEqual([{ to: PRIYA.email, kind: "Request", bookId: "lend-1" }]);
+  });
+
   it("puts the requester on the waitlist when the book is already requested", async () => {
     putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Requested" });
     fill(asVarun("lend-1"));
