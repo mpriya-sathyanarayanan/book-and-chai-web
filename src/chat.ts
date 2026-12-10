@@ -12,7 +12,7 @@ import { emailKey } from "./emailKey";
 import { db } from "./firebase";
 import { t } from "./i18n";
 import { requireLogin, renderMemberNav } from "./login";
-import { contactedAtFor, latestRequestFor, renderMyPage, statusLabel } from "./mypage";
+import { contactedAtFor, latestRequestFor, myBorrowing, renderMyPage, statusLabel } from "./mypage";
 import { currentMember, memberData } from "./member";
 import { myRequestOn } from "./myrequests";
 import { bookById, isMyBook } from "./shelf";
@@ -67,21 +67,18 @@ export function unreadChatCount() {
   return [...memberData.chats.values()].filter(isUnread).length;
 }
 
-/** My newest chat about this book (as the member who asked for it), if any. */
-export function myChatFor(bookId) {
-  return [...memberData.chats.values()]
+/** Prefer the latest request even before someone starts its conversation. */
+export function myChatIdFor(bookId) {
+  const latest = myBorrowing().find((r) => String(r.bookId) === String(bookId));
+  if (latest) return String(latest.id);
+  const historical = [...memberData.chats.values()]
     .filter((c) => String(c.bookId) === String(bookId) && myRequest(c.id))
-    .sort((a, b) => lastAtOf(b) - lastAtOf(a))[0] || null;
+    .sort((a, b) => lastAtOf(b) - lastAtOf(a))[0];
+  return historical ? String(historical.id) : "";
 }
 
-/** The chat to open about this book: my existing one, or my latest request's. */
-export function myChatIdFor(bookId) {
-  const chat = myChatFor(bookId);
-  if (chat) return String(chat.id);
-  const latest = memberData.myRequests
-    .filter((r) => String(r.bookId) === String(bookId))
-    .sort((a, b) => reqAt(b) - reqAt(a))[0];
-  return latest ? String(latest.id) : "";
+function myChatFor(bookId) {
+  return memberData.chats.get(myChatIdFor(bookId));
 }
 
 /** I may message this book's owner: I requested it or I'm on its waitlist. */
@@ -220,7 +217,7 @@ function markSeen(chat) {
 const drafts = new Map(); // chat id -> unsent text (kept across re-renders)
 
 function otherName(chat, book) {
-  return chatRole(chat) === "member" ? book?.owner || t("member_fallback") : chat.memberName || t("member_fallback");
+  return chatRole(chat) === "member" ? myRequest(chat.id)?.owner || book?.owner || t("member_fallback") : chat.memberName || t("member_fallback");
 }
 
 // ---------- what happened with the book, inside the chat ----------
@@ -234,34 +231,24 @@ function otherName(chat, book) {
 export function chatEvents(chat) {
   const book = bookById(chat.bookId);
   const who = chat.memberName || t("member_fallback");
-  let reqs = chatRole(chat) === "member"
-    ? memberData.myRequests.filter((r) => String(r.bookId) === String(chat.bookId))
-    : memberData.ownerRequests.filter((r) => String(r.bookId) === String(chat.bookId) && (String(r.id) === String(chat.id) || r.requesterName === chat.memberName));
+  const request = myRequest(chat.id) || ownerRequest(chat.id);
+  let at = request ? reqAt(request) : 0;
   // The owner after a Pass Along moved on (no request list for it any more):
   // the book's last "requested" step before the chat began.
-  if (!reqs.length && book) {
+  if (!request && book) {
     const began = toMillisOrNull(chat.createdAt) ?? chat.messages?.[0]?.at ?? Date.now();
     const asked = cachedEvents(book.id).filter((e) => e.type === "requested" && e.at <= began).sort((a, b) => b.at - a.at)[0];
-    if (asked) reqs = [{ id: chat.id, type: "Request", requestedAt: asked.at }];
+    at = asked?.at || 0;
   }
-  const out = [];
-  for (const r of [...reqs].sort((a, b) => reqAt(a) - reqAt(b))) {
-    const at = reqAt(r);
-    if (!at) continue;
-    if (r.type === "Waitlist") {
-      out.push({ at, key: "waitlist", text: fillTemplate(t("chat_ev_waitlist"), { name: who }) });
-      continue;
-    }
-    if (!book) {
-      out.push({ at, key: "requested", text: fillTemplate(t("chat_ev_requested"), { name: who }) });
-      continue;
-    }
-    const s = roundSteps(book, at);
-    out.push({ at: s.requestedAt, key: "requested", text: fillTemplate(t("chat_ev_requested"), { name: who }) });
-    if (s.handedAt) out.push({ at: s.handedAt, key: s.passAlong ? "passed" : "handed", text: fillTemplate(t(s.passAlong ? "chat_ev_passed" : "chat_ev_handed"), { name: who }) });
-    if (s.finishedAt) out.push({ at: s.finishedAt, key: s.passAlong ? "passed_on" : "returned", text: fillTemplate(t(s.passAlong ? "chat_ev_passed_on" : "chat_ev_returned"), { name: who }) });
-    if (s.endedAt) out.push({ at: s.endedAt, key: "ended", text: t("chat_ev_ended") });
-  }
+  if (!at) return [];
+  if (request?.type === "Waitlist") return [{ at, key: "waitlist", text: fillTemplate(t("chat_ev_waitlist"), { name: who }) }];
+  const requested = fillTemplate(t("chat_ev_requested"), { name: who });
+  if (!book) return [{ at, key: "requested", text: requested }];
+  const s = roundSteps(book, at);
+  const out = [{ at: s.requestedAt, key: "requested", text: requested }];
+  if (s.handedAt) out.push({ at: s.handedAt, key: s.passAlong ? "passed" : "handed", text: fillTemplate(t(s.passAlong ? "chat_ev_passed" : "chat_ev_handed"), { name: who }) });
+  if (s.finishedAt) out.push({ at: s.finishedAt, key: s.passAlong ? "passed_on" : "returned", text: fillTemplate(t(s.passAlong ? "chat_ev_passed_on" : "chat_ev_returned"), { name: who }) });
+  if (s.endedAt) out.push({ at: s.endedAt, key: "ended", text: t("chat_ev_ended") });
   return out;
 }
 
@@ -304,7 +291,7 @@ function bubbleHtml(m, role) {
 function threadHtml(id) {
   const { chat, role, bookId, memberName } = chatContext(id);
   const book = bookById(bookId);
-  const who = role === "member" ? book?.owner || t("member_fallback") : memberName || t("member_fallback");
+  const who = role === "member" ? myRequest(id)?.owner || book?.owner || t("member_fallback") : memberName || t("member_fallback");
   const messages = chat?.messages || [];
   return `<div class="chat-view">
     <button type="button" data-chat-back class="chat-back cursor-pointer">← ${escapeHtml(t("chat_all"))}</button>
