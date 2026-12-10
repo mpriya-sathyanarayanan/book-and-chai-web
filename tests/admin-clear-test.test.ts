@@ -65,7 +65,7 @@ describe("Admin page: Clear test database", () => {
       for (const id of ["BC-TEST-003", "BC-TEST-004", "BC-TEST-005"]) {
         const member = fake.store.get(`${DATA}/members/${id}`) as { email: string; isTest: boolean };
         expect(member.isTest).toBe(true);
-        expect(member.email).toMatch(/^circle\+[a-z2-7]{16}@gmail\.com$/);
+        expect(member.email).toMatch(/^circle\+[a-z2-7]{13}@gmail\.com$/);
         aliases.push(member.email);
         const hash = await emailKey(member.email);
         expect(fake.store.get(`${DATA}/member_directory/${id}`)).toMatchObject({ memberId: id, emailHash: hash });

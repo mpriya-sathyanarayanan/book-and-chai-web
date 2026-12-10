@@ -96,7 +96,7 @@ testUsersButton.addEventListener("click", async () => {
   try {
     const alphabet = "abcdefghijklmnopqrstuvwxyz234567";
     const aliases = await Promise.all(Array.from({ length: count }, async () => {
-      const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => alphabet[byte & 31]).join("");
+      const token = Array.from(crypto.getRandomValues(new Uint8Array(13)), (byte) => alphabet[byte & 31]).join("");
       const email = `${gmail[1]}+${token}@${gmail[2]}`;
       return { email, hash: await emailKey(email) };
     }));
