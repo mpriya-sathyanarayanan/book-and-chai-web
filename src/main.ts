@@ -72,7 +72,8 @@ window.addEventListener("click", (e) => {
     e.preventDefault();
     if (location.pathname !== BOOKSHELF_PATH) history.pushState(null, "", BOOKSHELF_PATH);
     syncMyPageRoute();
-    document.getElementById("catalog-title")?.focus();
+    if (e.detail === 0) document.getElementById("catalog-title")?.focus();
+    else window.scrollTo(0, 0);
   }
   ALL_MODAL_IDS.forEach((id) => {
     const modal = document.getElementById(id);
