@@ -1,9 +1,74 @@
 // @ts-nocheck  -- moved from src/admin.ts; add types gradually
-// Admin page: test books, and clearing the test database (Test only).
-import { collection, doc, getDocs, writeBatch, serverTimestamp } from "firebase/firestore";
+// Admin page: test users, test books, and clearing the test database (Test only).
+import { collection, doc, getDocs, runTransaction, writeBatch, serverTimestamp } from "firebase/firestore";
 import { EMAIL_SWITCHES_DOC } from "../emailSwitchList";
+import { emailKey } from "../emailKey";
 import { findDuplicate } from "../bookMatch";
-import { db, APP_ID, DB_ENV, store, showToast, esc } from "./context";
+import { db, APP_ID, DB_ENV, store, showToast, esc, ref } from "./context";
+
+const testUserIds = ["BC-TEST-001", "BC-TEST-002"];
+let testUsersBusy = false;
+const testUsersButton = document.getElementById("testusers-add");
+
+export function renderTestUsersPanel() {
+  const members = testUserIds.map((id) => store.members.find((m) => m.id === id && m.isTest === true)).filter(Boolean);
+  document.getElementById("testusers-count").textContent = members.length;
+  document.getElementById("testusers-list").innerHTML = members.map((m) =>
+    `<li><strong>${esc(m.name)}</strong> · ${esc(m.memberId)} · ${esc(m.email)}</li>`
+  ).join("");
+  testUsersButton.disabled = testUsersBusy || members.length === testUserIds.length;
+}
+
+testUsersButton.addEventListener("click", async () => {
+  if (testUsersBusy) return;
+  const status = document.getElementById("testusers-status");
+  const inbox = (import.meta.env.VITE_CIRCLE_EMAIL || "").trim().toLowerCase();
+  const gmail = inbox.match(/^([^@+\s]+)(?:\+[^@\s]+)?@(gmail\.com|googlemail\.com)$/);
+  if (!gmail) {
+    status.textContent = "Configure the Book & Chai Gmail address before creating test users.";
+    return;
+  }
+  testUsersBusy = true;
+  renderTestUsersPanel();
+  status.textContent = "Creating test users…";
+  try {
+    const candidates = await Promise.all(testUserIds.map(async (memberId, index) => {
+      const token = Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      const email = `${gmail[1]}+${token}@${gmail[2]}`;
+      return {
+        member: { memberId, name: `[TEST] Test Reader ${index + 1}`, email, isTest: true, createdAt: Date.now() },
+        record: ref("members", memberId),
+        directory: ref("member_directory", memberId),
+        reservation: ref("member_emails", await emailKey(email))
+      };
+    }));
+    await runTransaction(db, async (transaction) => {
+      const missing = [];
+      for (const candidate of candidates) {
+        const { member, record, directory, reservation } = candidate;
+        const [existing, active, reserved] = await Promise.all([
+          transaction.get(record), transaction.get(directory), transaction.get(reservation)
+        ]);
+        if (existing.data()?.isTest === true && active.exists()) continue;
+        if (existing.exists() || active.exists() || reserved.exists()) {
+          throw new Error(`${member.memberId} or its email is already reserved. No users were added.`);
+        }
+        missing.push(candidate);
+      }
+      for (const { member, record, directory, reservation } of missing) {
+        transaction.set(record, member);
+        transaction.set(directory, { memberId: member.memberId, name: member.name, emailHash: reservation.id, createdAt: member.createdAt });
+        transaction.set(reservation, { createdAt: member.createdAt });
+      }
+    });
+    status.textContent = "Test users are ready. No emails were sent.";
+  } catch (err) {
+    status.textContent = err.message || "Could not create test users.";
+  } finally {
+    testUsersBusy = false;
+    renderTestUsersPanel();
+  }
+});
 
 // ---------- Test books ----------
 // Fill the shelf with clearly marked books (ID "test-…", title "[TEST] …",
