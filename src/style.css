@@ -634,8 +634,8 @@ body.is-member .guest-only, body:not(.is-member) .member-only { display: none !i
 .my-waitlist.has-wait { color: var(--bc-gold-ink); background: var(--bc-gold-tint); border-color: rgba(224, 165, 38, .45); }
 .conversation-btn { display: inline-flex; align-items: center; gap: .4rem; text-align: start; }
 .conversation-btn svg { flex: none; width: .95rem; height: .95rem; }
-.my-card .conversation-btn { min-height: 1.75rem; padding: .2rem .55rem; font-size: .75rem; }
-.my-card .conversation-btn svg { width: .8rem; height: .8rem; }
+#my-panel .conversation-btn { min-height: 1.75rem; padding: .2rem .55rem; font-size: .75rem; }
+#my-panel .conversation-btn svg { width: .8rem; height: .8rem; }
 .my-request-card .conversation-btn { margin-inline-start: auto; }
 .my-ask { background: var(--bc-gold-tint); border: 1px solid rgba(224, 165, 38, .4); border-radius: 12px; padding: .65rem .75rem; }
 .progress-steps .step-contacted { color: var(--bc-gold-ink); font-weight: 600; }
