@@ -3,7 +3,7 @@
 import { store } from "./context";
 import { INACTIVE_DAYS, isInactive, deletedBooks, deletedMembers, hasNoActiveOwner, openFollowUps } from "./records";
 import { renderFollowUpPanel } from "./reports";
-import { renderTestBooksPanel } from "./testTools";
+import { renderTestBooksPanel, renderTestUsersPanel } from "./testTools";
 
 export function updateKPIs() {
   const set = (id, v) => (document.getElementById(id).textContent = v);
@@ -41,4 +41,5 @@ export function updateKPIs() {
 
   renderFollowUpPanel();
   renderTestBooksPanel();
+  renderTestUsersPanel();
 }

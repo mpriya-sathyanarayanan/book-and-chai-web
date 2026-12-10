@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { fake, settle } from "./site";
+import { emailKey } from "../src/emailKey";
 
 // Admin page on Test: "Clear test database" empties it in one step, keeping
 // only the Email switches. (The rules allow it only on the test project.)
@@ -51,6 +52,30 @@ describe("Admin page: Clear test database", () => {
       .map(([, v]) => (v as { ownerMemberId: string }).ownerMemberId)
       .sort();
     expect(owners).toEqual(["BC-PRIY-001", "BC-VARU-002"]);
+  });
+
+  it("creates two reusable test users with separate inbox aliases and complete login records", async () => {
+    vi.stubEnv("VITE_CIRCLE_EMAIL", "circle@gmail.com");
+    try {
+      const create = document.getElementById("testusers-add") as HTMLButtonElement;
+      create.click();
+      await vi.waitFor(() => expect(document.getElementById("testusers-count")?.textContent).toBe("2"));
+      const aliases = [];
+      for (const id of ["BC-TEST-001", "BC-TEST-002"]) {
+        const member = fake.store.get(`${DATA}/members/${id}`) as { email: string; isTest: boolean };
+        expect(member.isTest).toBe(true);
+        expect(member.email).toMatch(/^circle\+[0-9a-f]{24}@gmail\.com$/);
+        aliases.push(member.email);
+        const hash = await emailKey(member.email);
+        expect(fake.store.get(`${DATA}/member_directory/${id}`)).toMatchObject({ memberId: id, emailHash: hash });
+        expect(fake.store.has(`${DATA}/member_emails/${hash}`)).toBe(true);
+        expect(document.querySelector(`[data-test-member="${id}"]`)).not.toBeNull();
+      }
+      expect(new Set(aliases).size).toBe(2);
+      expect(create.disabled).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("shows on Test, and deletes everything but the Email switches after typing CLEAR", async () => {
