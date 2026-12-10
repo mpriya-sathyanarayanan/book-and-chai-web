@@ -5,7 +5,7 @@ import { vi } from "vitest";
 export type Write = { op: "set" | "update"; path: string; data: Record<string, unknown> };
 
 type Filter = { field: string; op: string; value: unknown };
-type Listener = { path: string; filters: Filter[]; cb: (snap: unknown) => void };
+type Listener = { path: string; filters: Filter[]; cb: (snap: unknown) => void; includeMetadataChanges: boolean };
 
 export const fake = {
   store: new Map<string, Record<string, unknown>>(),
@@ -213,8 +213,14 @@ export const firestoreModule = {
   deleteField: () => ({ __deleteField: true }),
   serverTimestamp: () => ({ __serverTimestamp: true }),
   arrayUnion: (...items: unknown[]) => ({ __arrayUnion: items }),
-  onSnapshot: (ref: Ref, cb: (snap: unknown) => void) => {
-    const l = { path: ref.path, filters: ref.filters || [], cb };
+  onSnapshot: (ref: Ref, optionsOrCallback: { includeMetadataChanges: boolean } | ((snap: unknown) => void), callback?: (snap: unknown) => void) => {
+    const cb = typeof optionsOrCallback === "function" ? optionsOrCallback : callback!;
+    const l = {
+      path: ref.path,
+      filters: ref.filters || [],
+      cb,
+      includeMetadataChanges: typeof optionsOrCallback !== "function" && optionsOrCallback.includeMetadataChanges
+    };
     fake.listeners.push(l);
     cb(snapshotOf(ref.path, l.filters));
     return () => {

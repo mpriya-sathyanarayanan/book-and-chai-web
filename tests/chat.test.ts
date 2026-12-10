@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { fake, fill, loadSite, PRIYA, settle, submit, VARUN, writesTo } from "./site";
+import { fake, fill, loadSite, PRIYA, putRequest, settle, submit, VARUN, writesTo } from "./site";
 import { pathOf, putDoc } from "./fakes";
 
 // My page → Messages: a member who requested a book (or joined its waitlist)
@@ -37,6 +37,31 @@ const chatRow = () => document.querySelector("[data-chat-open]");
 
 describe("Chat with the owner", () => {
   beforeEach(loadSite);
+
+  it("starts listening for the first conversation when the request is acknowledged, without a reload", async () => {
+    await logIn(VARUN);
+    const id = "new-request";
+    const record = { bookId: "lend-1", bookTitle: "The Psychology of Money", requesterMemberId: VARUN.id, type: "Request", createdAt: Date.now() };
+    const requests = fake.listeners.find((listener) => listener.path === pathOf("requests", "").slice(0, -1))!;
+    const thread = pathOf("chats", id);
+    expect(requests.includeMetadataChanges).toBe(true);
+    requests.cb({ forEach: (fn: (doc: unknown) => void) => fn({ id, data: () => record, metadata: { hasPendingWrites: true } }) });
+    expect(fake.listeners.some((listener) => listener.path === thread)).toBe(false);
+
+    putRequest(id, record);
+    expect(fake.listeners.some((listener) => listener.path === thread)).toBe(true);
+    (window as any).openMyPage("messages");
+    const at = Date.now();
+    putDoc(thread, {
+      bookId: "lend-1", bookTitle: record.bookTitle, memberName: VARUN.name, lastFrom: "owner", lastAt: at,
+      messages: [{ from: "owner", text: "Can you meet on Saturday?", at }]
+    });
+    await settle();
+    expect(chatRow()?.textContent).toContain("Can you meet on Saturday?");
+    click(chatRow());
+    await send("Yes, Saturday works.");
+    expect(chat().messages.map((message) => message.from)).toEqual(["owner", "member"]);
+  });
 
   it("Message owner shows only after the member requested the book", async () => {
     await logIn(VARUN);

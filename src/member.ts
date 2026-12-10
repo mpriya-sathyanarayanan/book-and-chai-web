@@ -140,14 +140,15 @@ export function setCurrentMember(member) {
 function startMemberListeners() {
   if (!db || !currentMember) return;
   const me = currentMember.id;
-  const listen = (q, apply, label) => {
+  const listen = (q, apply, label, includeMetadataChanges = false) => {
     memberUnsubs.push(
       onSnapshot(
         q,
+        { includeMetadataChanges },
         (snap) => {
           const rows = [];
           snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
-          apply(rows);
+          apply(rows, snap);
           memberData.loaded = true;
           renderMemberNav();
           renderMyPage();
@@ -160,16 +161,20 @@ function startMemberListeners() {
     contactRows = rows;
     refreshOwnedBooks();
   }, "books");
-  listen(query(dataCol("requests"), where("requesterMemberId", "==", me)), (rows) => {
+  listen(query(dataCol("requests"), where("requesterMemberId", "==", me)), (rows, snap) => {
     memberData.myRequests = rows;
-    syncMyChatListeners();
+    const committedIds = new Set();
+    snap.forEach((d) => {
+      if (!d.metadata?.hasPendingWrites) committedIds.add(d.id);
+    });
+    syncMyChatListeners(committedIds);
     claimHandedToMe();
     // The shelf shows "On waitlist" for books I'm waiting for; their history
     // tells whether that round has ended.
     const waiting = rows.filter((r) => !r.cancelledAt).map((r) => bookById(r.bookId)).filter(Boolean);
     ensureEvents(waiting, renderBooks);
     renderBooks();
-  }, "my requests");
+  }, "my requests", true);
   // (ownerKey is a hash of the owner's Member ID, so requesters never see it.)
   emailKey(me).then((myKey) => {
     if (currentMember?.id !== me) return; // logged out meanwhile
@@ -186,7 +191,7 @@ function startMemberListeners() {
 
 // The chat about each of my requests (chats/{requestId}), if there is one.
 // A chat holds no Member ID, so it's found by the request it belongs to.
-function syncMyChatListeners() {
+function syncMyChatListeners(committedIds) {
   const ids = new Set(memberData.myRequests.map((r) => String(r.id)));
   for (const [id, unsub] of myChatUnsubs) {
     if (ids.has(id)) continue;
@@ -195,7 +200,9 @@ function syncMyChatListeners() {
     myChatDocs.delete(id);
   }
   for (const id of ids) {
-    if (myChatUnsubs.has(id)) continue;
+    // A locally pending request appears before Firestore can authorize its
+    // conversation listener. Wait for the server acknowledgement to attach it.
+    if (myChatUnsubs.has(id) || !committedIds.has(id)) continue;
     myChatUnsubs.set(
       id,
       onSnapshot(
