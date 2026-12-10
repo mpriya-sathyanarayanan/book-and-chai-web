@@ -65,7 +65,7 @@ describe("Admin page: Clear test database", () => {
       for (const id of ["BC-TEST-003", "BC-TEST-004", "BC-TEST-005"]) {
         const member = fake.store.get(`${DATA}/members/${id}`) as { email: string; isTest: boolean };
         expect(member.isTest).toBe(true);
-        expect(member.email).toMatch(/^circle\+[a-z2-7]{13}@gmail\.com$/);
+        expect(member.email).toBe(`circle+reader${Number(id.split("-").at(-1))}@gmail.com`);
         aliases.push(member.email);
         const hash = await emailKey(member.email);
         expect(fake.store.get(`${DATA}/member_directory/${id}`)).toMatchObject({ memberId: id, emailHash: hash });
@@ -73,8 +73,7 @@ describe("Admin page: Clear test database", () => {
         expect(document.querySelector(`[data-test-member="${id}"]`)).not.toBeNull();
       }
       expect(new Set(aliases).size).toBe(3);
-      expect(document.querySelectorAll("#testusers-list [data-test-user-email]")).toHaveLength(3);
-      expect(document.querySelectorAll("#table-body [data-test-user-email]")).toHaveLength(3);
+      for (const alias of aliases) expect(document.getElementById("table-body")?.textContent).toContain(alias);
       expect(fake.store.get(`${DATA}/members/BC-TEST-003`)).toMatchObject({ phone: "0000000000", city: "Japan" });
     } finally {
       vi.unstubAllEnvs();

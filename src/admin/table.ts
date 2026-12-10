@@ -107,11 +107,7 @@ export function renderTable() {
       <tr class="hover:bg-[#f6f7fa]/70">
         <td class="py-3 px-4 font-semibold text-[#1e2a4a] whitespace-nowrap">${esc(m.memberId || m.id)}</td>
         <td class="py-3 px-4 font-medium">${esc(m.name)}</td>
-        <td class="py-3 px-4">
-          ${m.isTest === true && m.email
-            ? `<button type="button" data-test-user-email="${esc(m.id)}" aria-label="Copy email for ${esc(m.name)}" class="whitespace-nowrap text-[#1e2a4a] hover:underline cursor-pointer">Copy test email</button>`
-            : esc(m.email)}
-        </td>
+        <td class="py-3 px-4 [overflow-wrap:anywhere]">${esc(m.email)}</td>
         <td class="py-3 px-4 whitespace-nowrap">${esc(m.phone || (m.isTest === true ? "0000000000" : ""))}</td>
         <td class="py-3 px-4">${esc(m.city || (m.isTest === true ? "Japan" : ""))}</td>
         <td class="py-3 px-4 max-w-xs">
