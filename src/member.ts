@@ -115,7 +115,7 @@ export async function loadMemberSession() {
       return;
     }
     const dir = await getDoc(doc(db, "artifacts", appId, "public", "data", "member_directory", s.memberId));
-    setCurrentMember({ id: s.memberId, email: s.email || "", name: dir.exists() ? dir.data().name || "" : "" });
+    setCurrentMember(dir.exists() ? { id: s.memberId, email: s.email || "", name: dir.data().name || "" } : null);
   } catch (err) {
     console.error("Member session load error:", err?.code, err?.message, err);
     setCurrentMember(null);

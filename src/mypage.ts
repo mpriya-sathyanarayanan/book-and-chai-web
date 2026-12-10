@@ -47,6 +47,9 @@ import {
 const MY_TABS = ["notifications", "books", "requests", "messages"];
 
 export function syncMyPageRoute() {
+  if (isMyPageOpen() && appState.memberChecked && !currentMember) {
+    history.replaceState(null, "", "/");
+  }
   showSiteRoute();
   if (isMyPageOpen()) {
     if (currentMember && appState.memberChecked) openMyPage();
@@ -436,13 +439,13 @@ function renderNotificationsPanel() {
 export function renderMyPage() {
   if (!isMyPageOpen()) return;
   document.getElementById("my-page-loading")?.classList.toggle("hidden", appState.memberChecked || Boolean(currentMember));
-  document.getElementById("my-page-sign-in")?.classList.toggle("hidden", !appState.memberChecked || Boolean(currentMember));
   document.getElementById("my-page-identity")?.classList.toggle("hidden", !currentMember);
   document.getElementById("my-page-content")?.classList.toggle("hidden", !currentMember);
   if (!currentMember) {
     document.getElementById("my-name").textContent = "";
     document.getElementById("my-id").textContent = "";
     document.getElementById("my-panel").replaceChildren();
+    if (appState.memberChecked) syncMyPageRoute();
     return;
   }
   document.getElementById("my-name").textContent = currentMember.name || currentMember.id;

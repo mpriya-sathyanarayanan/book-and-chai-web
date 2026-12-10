@@ -30,15 +30,17 @@ function seedRequest(over: Record<string, unknown> = {}) {
 describe("Member login", () => {
   beforeEach(loadSite);
 
-  it("opens a direct My page link, keeps its tab through login, and hides member content after logout", async () => {
+  it("redirects guests home and keeps a direct My page tab when a saved session is restored", async () => {
     history.pushState(null, "", "/my-page?tab=requests");
     window.dispatchEvent(new PopStateEvent("popstate"));
-    expect(isHidden("home-page")).toBe(true);
-    expect(isHidden("my-page-content")).toBe(true);
-    expect(isHidden("my-page-identity")).toBe(true);
-    expect(isHidden("my-page-sign-in")).toBe(false);
+    expect(location.pathname).toBe("/");
+    expect(isHidden("home-page")).toBe(false);
+    expect(isHidden("my-page")).toBe(true);
 
-    await logIn(PRIYA);
+    putDoc(SESSION, { memberId: PRIYA.id, email: PRIYA.email, verifiedAt: Date.now() });
+    history.pushState(null, "", "/my-page?tab=requests");
+    document.dispatchEvent(new Event("DOMContentLoaded", { bubbles: true }));
+    await settle();
 
     expect(location.pathname).toBe("/my-page");
     expect(location.search).toBe("?tab=requests");
