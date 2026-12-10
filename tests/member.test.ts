@@ -123,14 +123,31 @@ describe("Member login", () => {
     expect(text("member-nav-label")).toBe("Log in");
   });
 
-  it("fills the member's details into the forms", async () => {
+  it("locks the signed-in identity in member forms and links to Contact us from My page", async () => {
     await logIn(VARUN);
+    const checkIdentity = (ids: string[]) => {
+      const fields = ids.map((id) => document.getElementById(id) as HTMLInputElement);
+      expect(fields.map((field) => field.value)).toEqual([VARUN.id, VARUN.email, VARUN.name]);
+      expect(fields.every((field) => field.readOnly)).toBe(true);
+    };
+    click(document.querySelector("#my-page-identity button"));
+    expect(isHidden("contact-modal")).toBe(false);
+    checkIdentity(["contact-member-id", "contact-email", "contact-name"]);
+    (window as any).closeModal("contact-modal");
     (window as any).closeMyPage();
     await (window as any).openRequestModal("lend-1");
-
-    expect((document.getElementById("req-member-id") as HTMLInputElement).value).toBe(VARUN.id);
-    expect((document.getElementById("req-contact") as HTMLInputElement).value).toBe(VARUN.email);
-    expect((document.getElementById("req-member-name") as HTMLInputElement).value).toBe(VARUN.name);
+    checkIdentity(["req-member-id", "req-contact", "req-member-name"]);
+    (window as any).closeModal("request-modal");
+    (window as any).openModal("add-book-modal");
+    checkIdentity(["new-member-id", "new-owner-email", "new-owner"]);
+    (window as any).closeModal("add-book-modal");
+    await (window as any).logoutMember();
+    (window as any).openModal("contact-modal");
+    for (const id of ["contact-name", "contact-email"]) {
+      const field = document.getElementById(id) as HTMLInputElement;
+      expect(field.readOnly).toBe(false);
+      expect(field.value).toBe("");
+    }
   });
 });
 

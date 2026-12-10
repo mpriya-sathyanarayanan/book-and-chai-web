@@ -7,7 +7,7 @@ import { appId } from "./config";
 import { currentUser, db } from "./firebase";
 import { addBookEvent } from "./history";
 import { t } from "./i18n";
-import { ownsBook, verifyExistingMember } from "./member";
+import { currentMember, ownsBook, verifyExistingMember } from "./member";
 import { showSharePanel } from "./share";
 import { COVER_PALETTES } from "./shelf";
 import { appState } from "./state";
@@ -16,8 +16,8 @@ import { fillTemplate, isOffline, saveErrorText, withTimeout } from "./util";
 
 export async function submitNewBook(event) {
   event.preventDefault();
-  const memberId = document.getElementById("new-member-id").value.trim().toUpperCase();
-  const ownerEmail = document.getElementById("new-owner-email").value.trim().toLowerCase();
+  const memberId = currentMember?.id ?? document.getElementById("new-member-id").value.trim().toUpperCase();
+  const ownerEmail = currentMember?.email ?? document.getElementById("new-owner-email").value.trim().toLowerCase();
 
   if (isOffline()) {
     showInlineError("add-id-error", "add-id-error-text", t("err_offline"), false);
@@ -49,7 +49,7 @@ export async function submitNewBook(event) {
   }
   const tier = document.getElementById("new-tier").value;
   const city = document.getElementById("new-city").value.trim();
-  const owner = document.getElementById("new-owner").value.trim();
+  const owner = memberCheck.member.name || memberId;
   const note =
     document.getElementById("new-note").value.trim() ||
     "Clean copy — happy to share with fellow readers in the circle.";

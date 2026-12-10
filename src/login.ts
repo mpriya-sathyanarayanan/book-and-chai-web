@@ -230,16 +230,19 @@ export function renderMemberNav() {
   document.getElementById("contact-nav-btn")?.setAttribute("aria-label", t("nav_contact_us"));
 }
 
-// Fill the member's ID, email and name into a form they open.
+// Use the signed-in member's identity. Guests can still enter contact details.
 export function prefillMemberFields(modalId) {
-  if (!currentMember) return;
+  const member = currentMember;
+  const name = member?.name || member?.id;
   const fields = {
-    "request-modal": { "req-member-id": currentMember.id, "req-contact": currentMember.email, "req-member-name": currentMember.name },
-    "add-book-modal": { "new-member-id": currentMember.id, "new-owner-email": currentMember.email, "new-owner": currentMember.name },
-    "contact-modal": { "contact-member-id": currentMember.id, "contact-name": currentMember.name, "contact-email": currentMember.email }
+    "request-modal": { "req-member-id": member?.id, "req-contact": member?.email, "req-member-name": name },
+    "add-book-modal": { "new-member-id": member?.id, "new-owner-email": member?.email, "new-owner": name },
+    "contact-modal": { "contact-member-id": member?.id, "contact-name": name, "contact-email": member?.email }
   }[modalId];
   for (const [id, value] of Object.entries(fields || {})) {
     const el = document.getElementById(id);
-    if (el && !el.value && value) el.value = value;
+    if (!el) continue;
+    if (member || el.readOnly) el.value = value || "";
+    el.readOnly = Boolean(member) || id === "contact-member-id";
   }
 }
