@@ -72,16 +72,20 @@ export function mailExtras({ subject, rows, footer }) {
 // the generic EmailJS template: To = the circle email, Reply-To = whoever the
 // circle should answer. Check the matching email switch before calling.
 // Returns true when EmailJS accepted it.
-export async function sendCircleEmail({ subject, intro, rows, footer = "", replyTo = "" }) {
+export function sendCircleEmail(message) {
+  return sendTemplateEmail({ ...message, toEmail: CIRCLE_EMAIL, toName: "Book & Chai" });
+}
+
+export async function sendTemplateEmail({ toEmail, toName, subject, intro, rows, footer = "", replyTo = CIRCLE_EMAIL }) {
   const templateId = EMAILJS_REQUEST_TEMPLATE_ID || EMAILJS_TEMPLATE_ID;
-  if (!(emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && templateId && CIRCLE_EMAIL)) return false;
+  if (!(emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && templateId && toEmail)) return false;
   try {
     await emailjs.send(
       EMAILJS_SERVICE_ID,
       templateId,
       {
-        to_name: "Book & Chai",
-        to_email: CIRCLE_EMAIL,
+        to_name: toName,
+        to_email: toEmail,
         email_intro: intro,
         ...mailExtras({ subject, rows, footer }),
         reply_to: replyTo || CIRCLE_EMAIL
@@ -90,7 +94,7 @@ export async function sendCircleEmail({ subject, intro, rows, footer = "", reply
     );
     return true;
   } catch (err) {
-    console.error("EmailJS circle email error:", err);
+    console.error("EmailJS send error:", err);
     return false;
   }
 }
