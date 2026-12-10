@@ -505,7 +505,7 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
 }
 .faq-item[open] summary::after { transform: rotate(45deg); }
 .faq-item p { padding: 0 2.5rem 1.35rem .25rem; }
-.faq-contact { margin-top: 2rem; padding: 1.4rem; border-radius: var(--bc-radius); background: var(--bc-soft); border: 1px solid var(--bc-line); }
+.faq-contact { padding: 1.4rem; border-radius: var(--bc-radius); background: var(--bc-soft); border: 1px solid var(--bc-line); }
 
 /* Share button on book cards */
 .book-actions { gap: .5rem; }
