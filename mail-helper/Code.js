@@ -172,11 +172,31 @@ function sendMail(mail) {
   MailApp.sendEmail(mail);
 }
 
+// Reserve delivery keys atomically before sending. Release only this call's
+// reservations when MailApp rejects the send, so a retry can try again.
+function sendOnce(keys, mail) {
+  var reserved = [];
+  var delivered = false;
+  try {
+    for (var i = 0; i < keys.length; i++) {
+      if (!claim(keys[i])) return false;
+      reserved.push(keys[i]);
+    }
+    if (MailApp.getRemainingDailyQuota() < 1) throw new Error("Mail daily quota exhausted");
+    sendMail(mail);
+    delivered = true;
+    return true;
+  } finally {
+    if (!delivered) reserved.forEach(releaseClaim);
+  }
+}
+
 // ---------- the two emails ----------
 function sendRequestAlert(member, requestId) {
   if (!/^[A-Za-z0-9_-]{1,80}$/.test(requestId)) return { ok: false, error: "bad_request" };
   var r = getDoc("requests/" + requestId);
   if (!r || r.requesterMemberId !== member.id) return { ok: false, error: "not_found" };
+  if (r.cancelledAt) return { ok: false, error: "cancelled" };
   if (!isFresh(r.requestedAt)) return { ok: false, error: "too_late" };
   var bookId = String(r.bookId || "");
   var contacts = getDoc("book_contacts/" + bookId);
@@ -184,11 +204,9 @@ function sendRequestAlert(member, requestId) {
   var holder = bookHolder(bookId, book, contacts);
   if (!holder || !book || !isEmail(holder.email)) return { ok: false, error: "no_owner" };
   if (holder.memberId === member.id) return { ok: true, sent: 0 };
-  // Once per request, and at most one waitlist alert per member, book and day.
-  if (!claim("request_" + requestId)) return { ok: true, sent: 0, duplicate: true };
-  if (r.type === "Waitlist" && !claim("waitlist_" + bookId + "_" + member.id + "_" + dayKey())) {
-    return { ok: true, sent: 0, duplicate: true };
-  }
+  // A waitlist alert also counts toward the member's daily limit for this book.
+  var keys = ["request_" + requestId];
+  if (r.type === "Waitlist") keys.push("waitlist_" + bookId + "_" + member.id + "_" + dayKey());
   var name = String(r.requesterName || "A member");
   var title = String(book.title || r.bookTitle || "your book");
   var isRequest = r.type !== "Waitlist";
@@ -208,7 +226,7 @@ function sendRequestAlert(member, requestId) {
   // Only a live request shares the requester's address with the owner (by
   // replying). Waitlist alerts don't.
   if (isRequest && isEmail(r.requesterContact)) mail.replyTo = String(r.requesterContact);
-  sendMail(mail);
+  if (!sendOnce(keys, mail)) return { ok: true, sent: 0, duplicate: true };
   return { ok: true, sent: 1 };
 }
 
@@ -218,8 +236,9 @@ function sendAvailableAgainAdmin(bookId) {
   if (!book || book.status !== "Available" || book.lastEvent !== "available" || !isFresh(book.lastEventAt)) {
     return { ok: false, error: "not_available_again" };
   }
-  if (!claim("available_" + bookId + "_" + Date.parse(book.lastEventAt))) return { ok: true, sent: 0, duplicate: true };
-  return { ok: true, sent: emailWaitlist(bookId, book, []) };
+  var delivery = "available_" + bookId + "_" + Date.parse(book.lastEventAt);
+  if (getDoc("mail_log/" + delivery)) return { ok: true, sent: 0, duplicate: true };
+  return { ok: true, sent: emailWaitlist(bookId, book, [], delivery) };
 }
 
 function sendAvailableAgain(member, bookId) {
@@ -230,9 +249,10 @@ function sendAvailableAgain(member, bookId) {
   if (!book || book.status !== "Available" || book.lastEvent !== "available" || !isFresh(book.lastEventAt)) {
     return { ok: false, error: "not_available_again" };
   }
-  if (!claim("available_" + bookId + "_" + Date.parse(book.lastEventAt))) return { ok: true, sent: 0, duplicate: true };
+  var delivery = "available_" + bookId + "_" + Date.parse(book.lastEventAt);
+  if (getDoc("mail_log/" + delivery)) return { ok: true, sent: 0, duplicate: true };
 
-  return { ok: true, sent: emailWaitlist(bookId, book, [member.id]) };
+  return { ok: true, sent: emailWaitlist(bookId, book, [member.id], delivery) };
 }
 
 // The member who asked for a book cancelled their live request (My
@@ -249,13 +269,14 @@ function sendCancelled(member, bookId) {
       || Date.parse(c.cancelledAt) !== Date.parse(book.lastEventAt)) {
     return { ok: false, error: "not_cancelled_now" };
   }
-  if (!claim("cancelled_" + bookId + "_" + Date.parse(c.cancelledAt))) return { ok: true, sent: 0, duplicate: true };
+  var delivery = "cancelled_" + bookId + "_" + Date.parse(c.cancelledAt);
+  if (getDoc("mail_log/" + delivery)) return { ok: true, sent: 0, duplicate: true };
   var sent = 0;
   var contacts = getDoc("book_contacts/" + bookId);
   var title = String(book.title || "your book");
   var name = String(c.requesterName || r.requesterName || "A member");
   if (contacts && isEmail(contacts.ownerEmail) && contacts.ownerMemberId !== member.id) {
-    sendMail({
+    if (sendOnce([delivery + "_owner"], {
       to: String(contacts.ownerEmail),
       subject: 'Book & Chai: Request cancelled: "' + title + '"',
       name: "Book & Chai",
@@ -264,16 +285,15 @@ function sendCancelled(member, bookId) {
         [["Book", title], ["Cancelled by", name], ["Status now", "Available"]],
         "Nothing to do: members on the waitlist are told it's available again. " + SITE_URL
       )
-    });
-    sent++;
+    })) sent++;
   }
-  return { ok: true, sent: sent + emailWaitlist(bookId, book, [member.id, contacts && contacts.ownerMemberId]) };
+  return { ok: true, sent: sent + emailWaitlist(bookId, book, [member.id, contacts && contacts.ownerMemberId], delivery) };
 }
 
 // "Available again" to everyone whose latest entry for the book is a
 // waitlist entry they haven't left. A later request of theirs (the reader
 // who just returned it, too) takes them off. Returns how many were emailed.
-function emailWaitlist(bookId, book, skip) {
+function emailWaitlist(bookId, book, skip, delivery) {
   var latest = {};
   queryEqual("requests", "bookId", bookId).forEach(function (r) {
     var who = String(r.requesterMemberId || "");
@@ -285,8 +305,8 @@ function emailWaitlist(bookId, book, skip) {
   Object.keys(latest).forEach(function (who) {
     var r = latest[who];
     if (skip.indexOf(who) >= 0 || r.type !== "Waitlist" || r.cancelledAt || !isEmail(r.requesterContact)) return;
-    if (MailApp.getRemainingDailyQuota() < 1) return;
-    sendMail({
+    var recipient = sha256(String(r.requesterContact).trim().toLowerCase());
+    if (sendOnce([delivery + "_waitlist_" + recipient], {
       to: String(r.requesterContact),
       subject: 'Book & Chai: "' + title + '" is available again',
       name: "Book & Chai",
@@ -295,8 +315,7 @@ function emailWaitlist(bookId, book, skip) {
         [["Book", title], ["Shared by", book.owner], ["Your handoff choice", [r.handoff, r.station].filter(Boolean).join(" · ")]],
         'First come, first served: Log in at ' + SITE_URL + ' and tap "Request now" on My page.'
       )
-    });
-    sent++;
+    })) sent++;
   });
   return sent;
 }
@@ -379,8 +398,7 @@ function chatDigestForProject() {
   var sentCount = 0;
   Object.keys(byEmail).forEach(function (email) {
     var items = byEmail[email];
-    if (!claim("chatdigest_" + dayKey() + "_" + sha256(email))) return; // one a day each
-    sendMail({
+    if (!sendOnce(["chatdigest_" + dayKey() + "_" + sha256(email)], {
       to: email,
       subject: "Book & Chai: you have new messages",
       name: "Book & Chai",
@@ -389,7 +407,7 @@ function chatDigestForProject() {
         items.map(function (it) { return ["\u201C" + it.title + "\u201D", "from " + it.from]; }),
         "Open Conversations on your My page to read and reply: " + SITE_URL
       )
-    });
+    })) return; // one digest a day per recipient
     items.forEach(function (it) { claim(it.note); });
     sentCount++;
   });
@@ -563,7 +581,7 @@ function getDoc(path) {
   return fromDoc(JSON.parse(res.getContentText()));
 }
 
-// Create mail_log/{id}; false if it already exists (that email was sent).
+// Reserve mail_log/{id}; false if another send has already reserved it.
 // Members can't read or write mail_log: the rules have no entry for it.
 function claim(id) {
   var res = UrlFetchApp.fetch(FS + "/" + DATA + "/mail_log?documentId=" + encodeURIComponent(id), {
@@ -576,6 +594,21 @@ function claim(id) {
   if (res.getResponseCode() === 409) return false;
   if (res.getResponseCode() !== 200) throw new Error("Firestore mail_log: " + res.getResponseCode() + " " + res.getContentText());
   return true;
+}
+
+function releaseClaim(id) {
+  try {
+    var res = UrlFetchApp.fetch(FS + "/" + DATA + "/mail_log/" + encodeURIComponent(id), {
+      method: "delete",
+      headers: adminHeaders(),
+      muteHttpExceptions: true
+    });
+    if (res.getResponseCode() !== 200 && res.getResponseCode() !== 404) {
+      throw new Error("Firestore mail_log release: " + res.getResponseCode());
+    }
+  } catch (err) {
+    console.error("Mail delivery reservation could not be released: " + err);
+  }
 }
 
 function queryEqual(collectionId, field, value) {

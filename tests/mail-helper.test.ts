@@ -20,6 +20,7 @@ let store: Map<string, Doc>; // production database
 let testStore: Map<string, Doc>; // test project's database
 let sent: Record<string, string>[];
 let calls: { url: string; auth: string }[];
+let failNextMailTo: string | null;
 
 const iso = (msAgo = 0) => new Date(Date.now() - msAgo).toISOString();
 const ts = (msAgo = 0) => ({ __ts: iso(msAgo) });
@@ -81,6 +82,7 @@ const UrlFetchApp = {
       db.set(`${colPath}/${id}`, { sentAt: iso() });
       return response(200, {});
     }
+    if (opts.method === "delete") return response(db.delete(rest) ? 200 : 404, {});
     const d = db.get(rest);
     return d ? response(200, toDoc(rest, d)) : response(404, {});
   }
@@ -125,7 +127,16 @@ function context() {
     UrlFetchApp,
     DriveApp,
     PropertiesService,
-    MailApp: { sendEmail: (m: Record<string, string>) => sent.push(m), getRemainingDailyQuota: () => 100 },
+    MailApp: {
+      sendEmail: (mail: Record<string, string>) => {
+        if (mail.to === failNextMailTo) {
+          failNextMailTo = null;
+          throw new Error("Temporary mail failure");
+        }
+        sent.push(mail);
+      },
+      getRemainingDailyQuota: () => 100
+    },
     ScriptApp: { getOAuthToken: () => "admin-oauth" },
     Utilities: {
       base64DecodeWebSafe: (s: string) => [...Buffer.from(s.replace(/=+$/, ""), "base64url")],
@@ -150,21 +161,7 @@ function runJob(name: string) {
 }
 
 function run(body: Doc) {
-  const ctx = vm.createContext({
-    UrlFetchApp,
-    MailApp: { sendEmail: (m: Record<string, string>) => sent.push(m), getRemainingDailyQuota: () => 100 },
-    ScriptApp: { getOAuthToken: () => "admin-oauth" },
-    Utilities: {
-      base64DecodeWebSafe: (s: string) => [...Buffer.from(s.replace(/=+$/, ""), "base64url")],
-      newBlob: (bytes: number[]) => ({ getDataAsString: () => Buffer.from(bytes).toString("utf8") }),
-      formatDate: (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "")
-    },
-    ContentService: {
-      MimeType: { JSON: "json" },
-      createTextOutput: (s: string) => ({ setMimeType: () => JSON.parse(s) })
-    },
-    console
-  });
+  const ctx = context();
   vm.runInContext(code, ctx);
   return (ctx.doPost as (e: unknown) => Doc)({ postData: { contents: JSON.stringify(body) } });
 }
@@ -180,6 +177,7 @@ beforeEach(() => {
   testStore = new Map();
   sent = [];
   calls = [];
+  failNextMailTo = null;
   put("books/lend-1", { id: "lend-1", title: "The Psychology of Money", owner: "Priya", status: "Requested", lastEvent: "requested", lastEventAt: ts() });
   put("book_contacts/lend-1", { ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email });
   put("requests/r1", { bookId: "lend-1", bookTitle: "The Psychology of Money", type: "Request", requesterMemberId: VARUN.id, requesterName: "Varun", requesterContact: VARUN.email, handoff: "Station", station: "Shibuya", requestedAt: ts(), createdAt: Date.now() });
@@ -234,6 +232,23 @@ describe("mail helper: request alerts", () => {
     expect(JSON.stringify(sent[0])).not.toContain(AIKO.email);
   });
 
+  it("retries a failed send and preserves the daily limit after delivery", () => {
+    login("u-aiko", AIKO);
+    for (const id of ["w1", "w2"]) {
+      put("requests/" + id, { bookId: "lend-1", type: "Waitlist", requesterMemberId: AIKO.id,
+        requesterName: "Aiko", requesterContact: AIKO.email, requestedAt: ts() });
+    }
+    const request = { action: "request", idToken: token("u-aiko"), requestId: "w1" };
+    failNextMailTo = PRIYA.email;
+    expect(run(request)).toEqual({ ok: false, error: "server" });
+    expect(sent).toHaveLength(0);
+    expect(store.has(DATA + "/mail_log/request_w1")).toBe(false);
+    expect(run(request)).toEqual({ ok: true, sent: 1 });
+    expect(run(request)).toMatchObject({ sent: 0, duplicate: true });
+    expect(run({ ...request, requestId: "w2" })).toMatchObject({ sent: 0, duplicate: true });
+    expect(sent).toHaveLength(1);
+  });
+
   it("escapes what members typed", () => {
     put("requests/r1", { ...store.get(`${DATA}/requests/r1`), requesterName: "<b>Varun</b>" });
     run({ action: "request", idToken: token("u-varun"), requestId: "r1" });
@@ -259,6 +274,15 @@ describe("mail helper: available again", () => {
     for (const m of sent) expect(JSON.stringify(m)).not.toMatch(/BC-[A-Z]{4}-\d{3}/);
     expect(run({ action: "available", idToken: token("u-priya"), bookId: "lend-1" })).toMatchObject({ sent: 0 });
     expect(sent).toHaveLength(2);
+  });
+
+  it("retries the remaining waitlist delivery without resending earlier emails", () => {
+    const request = { action: "available", idToken: token("u-priya"), bookId: "lend-1" };
+    failNextMailTo = "kenji@example.com";
+    expect(run(request)).toEqual({ ok: false, error: "server" });
+    expect(sent.map((mail) => mail.to)).toEqual([AIKO.email]);
+    expect(run(request)).toEqual({ ok: true, sent: 1 });
+    expect(sent.map((mail) => mail.to)).toEqual([AIKO.email, "kenji@example.com"]);
   });
 
   it("only for the book's owner, and only right after it became Available", () => {
