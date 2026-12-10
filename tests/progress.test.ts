@@ -82,7 +82,7 @@ describe("bookProgress", () => {
     expect(state(p)).toEqual(["now", "-", "-", "-"]);
   });
 
-  it("shows when the owner emailed the requester under Requested, for this round only", () => {
+  it("shows when the owner messaged the requester under Requested, for this round only", () => {
     const ev = [{ type: "requested", at: 2 }, { type: "contacted", at: 3 }, { type: "confirmed", at: 4 }];
     const p = bookProgress({ tier: "lend", status: "Requested", createdAt: 1 }, ev);
     expect(state(p)).toEqual(["done", "now", "-", "-"]);

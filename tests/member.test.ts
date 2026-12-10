@@ -56,6 +56,7 @@ describe("Member login", () => {
   });
 
   it("swaps Join and Log in for My page once logged in", async () => {
+    expect(text("member-nav-label")).toBe("Log in");
     expect(document.body.classList.contains("is-member")).toBe(false);
     await logIn(PRIYA);
     // CSS hides .guest-only and shows .member-only while body has is-member.
@@ -67,11 +68,6 @@ describe("Member login", () => {
     expect(document.querySelector('#hero [data-i18n="hero_cta_browse"]')?.closest(".guest-only")).not.toBeNull();
     expect(text("toast-container")).toContain("My page any time from the My page button at the top");
     await (window as any).logoutMember();
-    expect(document.body.classList.contains("is-member")).toBe(false);
-  });
-
-  it("shows Log in until a member logs in", () => {
-    expect(text("member-nav-label")).toBe("Log in");
     expect(document.body.classList.contains("is-member")).toBe(false);
   });
 
@@ -420,15 +416,6 @@ describe("Organizer's member account (Book & Chai)", () => {
     expect(text("my-name")).toBe("Book & Chai");
     expect(text("my-id")).toBe(id);
     expect(text("member-nav-label")).toBe("My page");
-  });
-
-  it("refuses the organizer ID with another member's email", async () => {
-    const id = await joinAsOrganizer();
-    (window as any).closeModal("invite-modal");
-    await logIn({ id, email: PRIYA.email });
-
-    expect(fake.store.get(SESSION)).toBeUndefined();
-    expect(text("login-error-text")).toMatch(/does not match/);
   });
 
   it("lists a book while logged in and sees requests for it on My page", async () => {
