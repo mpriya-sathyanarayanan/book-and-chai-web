@@ -118,6 +118,18 @@
       </div>
     </details>
 
+    <details id="testusers-panel" class="bc-card p-5">
+      <summary class="text-sm font-semibold text-[#121a2e] cursor-pointer">Test users <span id="testusers-count" class="tab-count">0</span></summary>
+      <p class="text-[11px] text-[#5f6577] mt-1.5">Add up to 50 test users at a time in this environment. Log in with a Member ID and its email alias. All aliases share the Book &amp; Chai inbox.</p>
+      <ul id="testusers-list" class="mt-2 space-y-1 text-xs break-words"></ul>
+      <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
+        <label for="testusers-n">Number of users to add</label>
+        <input id="testusers-n" type="number" min="1" max="50" step="1" value="2" required class="w-20 px-2 py-1.5 border border-[#e4e6ee] rounded-sm" />
+        <button id="testusers-add" type="button" class="bc-btn-primary px-3.5 py-2 text-xs font-medium cursor-pointer">Add test users</button>
+      </div>
+      <p id="testusers-status" class="text-[11px] text-[#5f6577] mt-2" role="status"></p>
+    </details>
+
     <!-- Test books: fill the shelf to check how it looks, then remove them in one step -->
     <details id="testbooks-panel" class="bc-card p-5">
       <summary class="text-sm font-semibold text-[#121a2e] cursor-pointer">Test books <span id="testbooks-count" class="tab-count">0</span></summary>
@@ -134,18 +146,6 @@
         <button id="testbooks-remove" type="button" class="bc-btn-outline px-3.5 py-2 text-xs font-medium cursor-pointer">Remove all test books</button>
       </div>
       <p id="testbooks-status" class="text-[11px] text-[#5f6577] mt-2" role="status"></p>
-    </details>
-
-    <details id="testusers-panel" class="bc-card p-5">
-      <summary class="text-sm font-semibold text-[#121a2e] cursor-pointer">Test users <span id="testusers-count" class="tab-count">0</span></summary>
-      <p class="text-[11px] text-[#5f6577] mt-1.5">Add up to 50 test users at a time in this environment. Log in with a Member ID and its email alias. All aliases share the Book &amp; Chai inbox.</p>
-      <ul id="testusers-list" class="mt-2 space-y-1 text-xs break-words"></ul>
-      <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
-        <label for="testusers-n">Number of users to add</label>
-        <input id="testusers-n" type="number" min="1" max="50" step="1" value="2" required class="w-20 px-2 py-1.5 border border-[#e4e6ee] rounded-sm" />
-        <button id="testusers-add" type="button" class="bc-btn-primary px-3.5 py-2 text-xs font-medium cursor-pointer">Add test users</button>
-      </div>
-      <p id="testusers-status" class="text-[11px] text-[#5f6577] mt-2" role="status"></p>
     </details>
 
     <!-- Tabs -->
