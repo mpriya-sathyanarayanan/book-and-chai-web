@@ -43,7 +43,7 @@ Gmail that sends the emails needing another member's address (request alerts to 
 `tests/mail-helper.test.ts`.
 
 `npm run test:rules` checks `firestore.rules` against the local Firestore emulator
-(needs Java; not run in CI).
+(needs Java). CI runs them too, on every pull request (`.github/workflows/test.yml`).
 
 - **Pull requests:** `.github/workflows/test.yml` runs the tests (and the build) on every PR to `main`, so a failure shows on the PR before merging.
 - **Deploys:** `.github/workflows/deploy.yml` runs the tests before building. If any test fails, the build fails, the deploy is skipped, and the live site stays on the last good version.
@@ -57,7 +57,8 @@ Gmail that sends the emails needing another member's address (request alerts to 
 
 - Production builds from `.env` (or the GitHub **Variables**); test builds with `--mode staging`, which adds `.env.staging` (the test project's settings, emails off).
 - `npm run deploy:test` / `npm run deploy:prod` run the tests, build, and deploy the site and `firestore.rules` to that project (Firebase CLI logged in as the circle's admin account).
-- Push to `main`: `.github/workflows/deploy.yml` tests and builds, deploys production if the repo secret `FIREBASE_SERVICE_ACCOUNT_BOOK_AND_CHAI` is set (made by `firebase init hosting:github`), and publishes `redirect/` to GitHub Pages, so the old address `mpriya-sathyanarayanan.github.io/book-and-chai-web/` sends people to the same page on book-and-chai.web.app.
+- Push to `main`: `.github/workflows/deploy.yml` tests and builds, deploys production if the repo secret `FIREBASE_SERVICE_ACCOUNT_BOOK_AND_CHAI` is set (made by `firebase init hosting:github`). Production deploys run one at a time, in merge order.
+- `.github/workflows/pages.yml` publishes `redirect/` to GitHub Pages, so the old address `mpriya-sathyanarayanan.github.io/book-and-chai-web/` sends people to the same page on book-and-chai.web.app. It runs only when `redirect/` (or the workflow) changes, or by hand from the Actions tab, and retries the Pages deploy once if GitHub can't find the upload yet.
 - The test build is hidden from search engines (`noindex`), its titles start with `[TEST]`, and the member site shows a TEST SITE bar linking to production (`vite.config.ts`). The admin page is `noindex` on both sites.
 - `npm run deploy:rules` publishes `firestore.rules` to both projects (test first, then production), so the two databases never run different rules. Use it after any rules change; `deploy:test` / `deploy:prod` also publish the rules to their own project.
 - Try changes on the test site first. Never add test books or test members to production.

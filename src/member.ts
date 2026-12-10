@@ -3,7 +3,7 @@
 // live listeners that keep My page up to date.
 
 import { emailKey } from "./emailKey";
-import { collection, doc, getDoc, onSnapshot, query, serverTimestamp, setDoc, where } from "firebase/firestore";
+import { collection, doc, getDoc, onSnapshot, query, serverTimestamp, setDoc, where, writeBatch } from "firebase/firestore";
 import { appId } from "./config";
 import { currentUser, dataCol, db } from "./firebase";
 import { endLiveEvents, ensureEvents, eventCache, setLiveEvents } from "./history";
@@ -86,7 +86,7 @@ const SESSION_DAYS = 30;
 const SESSION_MAX_MS = SESSION_DAYS * 24 * 60 * 60 * 1000;
 export let currentMember = null; // { id, email, name }
 let memberUnsubs = [];
-export const memberData = { holderSince: new Map(), bookIds: new Set(), ownerRequests: [], myRequests: [], chats: new Map(), requesterEmails: new Map(), favorites: new Map(), loaded: false };
+export const memberData = { holderSince: new Map(), bookIds: new Set(), ownerRequests: [], pastOwnerRequests: [], myRequests: [], chats: new Map(), requesterEmails: new Map(), favorites: new Map(), loaded: false };
 // Live lists of requests for each of my books (owner_requests: names and
 // handoff only), one per book, as the rules allow.
 let ownerRequestUnsubs = new Map(); // bookId -> unsubscribe
@@ -184,6 +184,11 @@ function startMemberListeners() {
       stampedChatRows = rows;
       refreshChats();
     }, "chats about my books");
+    // Requests that were made to me (stamped with my key): they stay on My
+    // page after a Pass Along book moves on to its next reader.
+    listen(query(dataCol("owner_requests"), where("ownerKey", "==", myKey)), (rows) => {
+      memberData.pastOwnerRequests = rows;
+    }, "requests made to me");
   });
   listen(query(dataCol("favorites"), where("memberId", "==", me)), (rows) => {
     memberData.favorites = new Map(rows.map((r) => [String(r.bookId), toMillis(r.createdAt) || Date.now()]));
@@ -284,6 +289,36 @@ export function syncHistoryListeners() {
   }
 }
 
+// Was this request made to me? I hold the book, and for a Pass Along book
+// it came after the book reached me (earlier ones went to an earlier holder).
+export function heldForRequest(r) {
+  const bookId = String(r.bookId);
+  if (!memberData.bookIds.has(bookId)) return false;
+  if (bookById(bookId)?.tier !== "pass-along") return true;
+  const since = memberData.holderSince.get(bookId);
+  return since != null && (toMillisOrNull(r.requestedAt) ?? -1) >= since;
+}
+
+// Stamp the requests made to me with my key (a hash of my Member ID), so
+// they stay mine after the book changes hands. Once per request per visit.
+const stampAttempts = new Set();
+function stampOwnerRequests(rows) {
+  const memberId = currentMember?.id;
+  if (!memberId) return;
+  const ids = rows.filter((r) => !r.ownerKey && !stampAttempts.has(String(r.id)) && heldForRequest(r)).map((r) => String(r.id));
+  if (!ids.length) return;
+  ids.forEach((id) => stampAttempts.add(id));
+  // One write for all of them, so the list redraws once.
+  emailKey(memberId)
+    .then((ownerKey) => {
+      if (currentMember?.id !== memberId) return;
+      const batch = writeBatch(db);
+      for (const id of ids) batch.update(doc(db, "artifacts", appId, "public", "data", "owner_requests", id), { ownerKey });
+      return batch.commit();
+    })
+    .catch((err) => console.error("Request owner stamp error:", err?.code));
+}
+
 // Requests for my books: one live list per book I own or hold. Check-ins
 // on my books come from each book's public history.
 function syncOwnerRequestListeners() {
@@ -353,6 +388,7 @@ function syncOwnerRequestListeners() {
         snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
         ownerRequestsByBook.set(bookId, rows);
         memberData.ownerRequests = [...ownerRequestsByBook.values()].flat();
+        stampOwnerRequests(rows);
         syncChats(rows);
         loadRequesterEmails();
         renderMemberNav();
@@ -433,6 +469,8 @@ function stopMemberListeners() {
   memberData.holderSince = new Map();
   contactRows = [];
   memberData.ownerRequests = [];
+  memberData.pastOwnerRequests = [];
+  stampAttempts.clear();
   memberData.myRequests = [];
   memberData.requesterEmails = new Map();
   memberData.favorites = new Map();

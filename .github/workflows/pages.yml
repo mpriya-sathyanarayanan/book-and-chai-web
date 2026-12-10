@@ -1,0 +1,49 @@
+name: Pages redirect
+
+# The old address (mpriya-sathyanarayanan.github.io/book-and-chai-web/) only
+# redirects to book-and-chai.web.app. It's published from redirect/, so it
+# runs only when that folder changes (or by hand), not on every merge.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "redirect/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  # Upload and deploy are separate jobs (GitHub's recommended layout): the
+  # artifact is fully stored before deploy-pages looks it up.
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: redirect
+
+  deploy:
+    needs: upload
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      # GitHub sometimes can't find a just-uploaded artifact yet: wait and try once more.
+      - if: steps.deployment.outcome == 'failure'
+        run: sleep 30
+      - id: retry
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v4

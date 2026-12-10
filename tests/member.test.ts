@@ -1442,3 +1442,47 @@ describe("Pass Along: a new holder's notifications", () => {
     expect(panel()).not.toContain("Aiko");
   });
 });
+
+describe("Pass Along: requests the previous holder was sent", () => {
+  beforeEach(loadSite);
+
+  it("stay on their My request tab after the book moves to the reader", async () => {
+    // Priya asks Varun (holder since t=1) for his Pass Along book.
+    putRequest("to-varun", {
+      bookId: "pass-1", bookTitle: "Ikigai", requesterMemberId: PRIYA.id, requesterName: "Priya",
+      requesterContact: PRIYA.email, type: "Request", handoff: "Local Station Handoff (Free)", station: "Shibuya",
+      createdAt: 2000, requestedAt: 2000
+    });
+    await logIn(VARUN);
+    await settle();
+    // Varun's page stamps the request as made to him (a hash, never his ID).
+    const { emailKey } = await import("../src/emailKey");
+    const stamped = fake.store.get(pathOf("owner_requests", "to-varun"));
+    expect(stamped).toMatchObject({ ownerKey: await emailKey(VARUN.id) });
+    expect(JSON.stringify(stamped)).not.toContain(VARUN.id);
+
+    // He passes it along: Priya holds it now.
+    putDoc(pathOf("book_contacts", "pass-1"), { ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email, holderSince: 3000, updatedAt: 3000 });
+    putDoc(pathOf("books", "pass-1"), { ...fake.store.get(pathOf("books", "pass-1")), status: "Borrowed", lastEvent: "borrowed", lastEventAt: 3000, owner: PRIYA.name });
+    await logIn(PRIYA);
+    await logIn(VARUN);
+    (window as any).openMyPage("requests");
+    await settle();
+    expect(panel()).toContain("Incoming request from Priya");
+    // The request isn't his to answer any more: no new conversation from here.
+    const card = document.querySelector('#my-panel [data-request-id="to-varun"]');
+    expect(card).not.toBeNull();
+    expect(card?.querySelector('[data-my-action="chat"]')).toBeNull();
+  });
+
+  it("a new holder doesn't stamp requests that were made to an earlier holder", async () => {
+    putDoc(pathOf("book_contacts", "pass-1"), { ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email, holderSince: 3000, updatedAt: 3000 });
+    putRequest("to-varun", {
+      bookId: "pass-1", bookTitle: "Ikigai", requesterMemberId: "BC-AIKO-003", requesterName: "Aiko",
+      requesterContact: "aiko@example.com", type: "Request", createdAt: 2000, requestedAt: 2000
+    });
+    await logIn(PRIYA);
+    await settle();
+    expect(fake.store.get(pathOf("owner_requests", "to-varun"))).not.toHaveProperty("ownerKey");
+  });
+});

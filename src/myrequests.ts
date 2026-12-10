@@ -7,7 +7,7 @@ import { db } from "./firebase";
 import { addBookEvent, cachedEvents, ensureEvents, eventCache, historyLoaded, myRoundProgress, progressStepsHtml } from "./history";
 import { callMailHelper } from "./mail";
 import { handoffLabel, t } from "./i18n";
-import { currentMember, memberData } from "./member";
+import { currentMember, heldForRequest, memberData } from "./member";
 import { latestRequestFor, loginExpired, myActionBtn, myBookHead, myBorrowing, myPageSlice, renderMyPage } from "./mypage";
 import { reqTime } from "./notifications";
 import { canMessageOwner, conversationButtonHtml, myChatIdFor, returnSaid, sendChatMessage } from "./chat";
@@ -185,6 +185,10 @@ export function myRequestCardsSorted() {
   for (const r of memberData.ownerRequests) {
     if (!ownIds.has(String(r.id))) incoming.set(String(r.id), r);
   }
+  // Requests made to me for a Pass Along book that has moved on since.
+  for (const r of memberData.pastOwnerRequests) {
+    if (!ownIds.has(String(r.id)) && !incoming.has(String(r.id))) incoming.set(String(r.id), r);
+  }
   for (const chat of memberData.chats.values()) {
     const id = String(chat.id);
     if (!ownIds.has(id) && !incoming.has(id)) incoming.set(id, chat);
@@ -289,7 +293,9 @@ export function renderMyRequestsPanel() {
         if (x.incoming) {
           const name = r.requesterName || r.memberName || t("member_fallback");
           const chat = memberData.chats.get(requestId);
-          const active = book && book.status !== "Available" && String(latestRequestFor(id)?.id) === requestId;
+          // Live only while I still hold the book and it was asked of me.
+          const mine = heldForRequest(r);
+          const active = mine && book && book.status !== "Available" && String(latestRequestFor(id)?.id) === requestId;
           const requestedAt = r.type && reqTime(r);
           const round = book && r.type === "Request" && requestedAt && !active ? myRoundProgress(book, requestedAt) : null;
           const progress = book && r.type === "Request" && requestedAt
@@ -311,7 +317,8 @@ export function renderMyRequestsPanel() {
           return requestCardHtml(x, {
             requestDetails, showStatus: Boolean(active), progress,
             ended: r.type === "Request" && (!active || passedOn) ? (finished ? "done" : true) : false,
-            conversation: chat || !r.cancelledAt ? conversationButtonHtml("owner", requestId, chat) : ""
+            // A conversation can only start while the request is mine.
+            conversation: chat || (mine && !r.cancelledAt) ? conversationButtonHtml("owner", requestId, chat) : ""
           });
         }
         // On a waitlist (not yet available again): just "you're waiting",

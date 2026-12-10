@@ -27,7 +27,9 @@ export const CHAT_MAX = 1000; // characters per message
 const chatRef = (id) => doc(db, "artifacts", appId, "public", "data", "chats", String(id));
 const reqAt = (r) => toMillisOrNull(r.requestedAt) ?? toMillisOrNull(r.createdAt) ?? (Number(r.createdAt) || 0);
 const myRequest = (id) => memberData.myRequests.find((r) => String(r.id) === String(id)) || null;
-const ownerRequest = (id) => memberData.ownerRequests.find((r) => String(r.id) === String(id)) || null;
+// Requests for books I hold, then ones made to me before a Pass Along moved on.
+const ownerRequest = (id) => memberData.ownerRequests.find((r) => String(r.id) === String(id))
+  || memberData.pastOwnerRequests.find((r) => String(r.id) === String(id)) || null;
 
 /** "member" (it's about my request) or "owner" (a request for my book). */
 export function chatRole(chat) {
