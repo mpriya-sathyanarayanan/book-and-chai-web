@@ -9,7 +9,7 @@ import { t } from "./i18n";
 import { currentMember, memberData } from "./member";
 import { loginExpired, myActionBtn, myBookHead, myBorrowing, myPageSlice, renderMyPage } from "./mypage";
 import { reqTime } from "./notifications";
-import { canMessageOwner, isUnread, myChatFor, myChatIdFor, returnSaid, sendChatMessage } from "./chat";
+import { canMessageOwner, messageOwnerButtonHtml, myChatIdFor, returnSaid, sendChatMessage } from "./chat";
 import { bookById, otherAvailableCopy, renderBooks } from "./shelf";
 import { appState } from "./state";
 import { showToast } from "./ui";
@@ -254,7 +254,7 @@ export function renderMyRequestsPanel() {
           ${other ? `<p class="text-xs text-forest mt-1.5 leading-relaxed">${escapeHtml(t("req_other_copy"))}</p>` : ""}
           ${book && !again && !waitingOnly ? `<div class="mt-3">${state === "ended" ? myRoundProgress(book, reqTime(r)).html : progressStepsHtml(book)}</div>` : ""}
           ${actions ? `<div class="book-actions mt-3">${actions}</div>` : ""}
-          ${book && canMessageOwner(book) ? `<div class="mt-2">${chatLinkHtml(id)}</div>` : ""}
+          ${book && canMessageOwner(book) ? `<div class="mt-2">${messageOwnerButtonHtml("request", id)}</div>` : ""}
           ${myCancelHtml(x)}
         </article>`;
       })
@@ -270,13 +270,6 @@ export async function tellOwnerReturned(bookId) {
   if (await sendChatMessage(myChatIdFor(bookId), t("ret_msg"), "returned")) {
     showToast(t("my_status_updated"), fillTemplate(t("ret_sent"), { owner: book.owner || t("rep_owner") }));
   }
-}
-
-// "Message owner" (or "Messages (new)") under a book I asked for.
-function chatLinkHtml(bookId) {
-  const chat = myChatFor(bookId);
-  const label = chat ? (isUnread(chat) ? t("chat_open_new") : t("chat_open")) : t("chat_message_owner");
-  return `<button type="button" data-my-action="chat" data-book-id="${escapeHtml(bookId)}" class="book-btn-link cursor-pointer">${escapeHtml(label)} →</button>`;
 }
 
 // Cancel my live request (book back to Available, the owner is told), leave

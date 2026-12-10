@@ -18,6 +18,7 @@ import { myRequestOn } from "./myrequests";
 import { bookById, isMyBook } from "./shelf";
 import { addBookEvent, cachedEvents, ensureEvents, eventCache, roundSteps } from "./history";
 import { appState } from "./state";
+import { MY_PAGE_PATH } from "./siteRoutes";
 import { showToast } from "./ui";
 import { escapeHtml, exactTime, fillTemplate, isOffline, saveErrorText, timeAgo, toMillis, toMillisOrNull, withTimeout } from "./util";
 
@@ -109,9 +110,25 @@ export function openChatAbout(bookId) {
     showToast(t("chat_title"), t("chat_only_after_request"));
     return;
   }
-  window.openMyPage("messages");
-  appState.openChatId = myChatIdFor(bookId);
-  renderMyPage();
+  openConversation(myChatIdFor(bookId));
+}
+
+export function conversationButtonHtml(source, id, label, unread = false) {
+  const action = {
+    shelf: 'data-book-action="chat"',
+    request: 'data-my-action="chat"',
+    owner: 'data-my-action="owner-chat"'
+  }[source];
+  return `<button type="button" ${action} data-book-id="${escapeHtml(String(id))}" class="book-btn-secondary conversation-btn cursor-pointer">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    <span>${escapeHtml(label)}</span>${unread ? `<span class="chat-dot" aria-label="${escapeHtml(t("chat_new"))}"></span>` : ""}
+  </button>`;
+}
+
+export function messageOwnerButtonHtml(source, bookId) {
+  const chat = myChatFor(bookId);
+  const unread = isUnread(chat);
+  return conversationButtonHtml(source, bookId, t(unread ? "chat_open_new" : chat ? "chat_open" : "chat_message_owner"), unread);
 }
 
 // ---------- sending ----------
@@ -182,9 +199,12 @@ function noteContacted(bookId, requestId) {
     .catch((err) => console.error("Contacted step error:", err?.code, err?.message, err));
 }
 
-/** Notifications / My books: the owner opens the chat about this request. */
-export function openOwnerChat(requestId) {
+/** Open the same conversation thread from any member-facing entry point. */
+export function openConversation(requestId) {
+  if (!currentMember || !requestId) return;
+  if (location.pathname !== MY_PAGE_PATH || appState.myTab !== "messages") window.openMyPage("messages");
   appState.openChatId = String(requestId);
+  renderMyPage();
 }
 
 /** Opened: the other member's messages are read now. */
@@ -352,8 +372,7 @@ export function initChat(rerender) {
   modal.addEventListener("click", (e) => {
     const open = e.target.closest("[data-chat-open]");
     if (open) {
-      appState.openChatId = open.dataset.chatOpen;
-      rerender();
+      openConversation(open.dataset.chatOpen);
       return;
     }
     if (e.target.closest("[data-chat-back]")) {

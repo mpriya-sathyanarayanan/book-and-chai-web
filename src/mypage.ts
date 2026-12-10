@@ -29,7 +29,7 @@ import { openRequestModal } from "./requests";
 import { bookById, pagerHtml, renderBooks } from "./shelf";
 import { appState } from "./state";
 import { MY_PAGE_PATH, showSiteRoute } from "./siteRoutes";
-import { afterMessagesRender, isUnread, myChatIdFor, openOwnerChat, renderMessagesPanel, unreadChatCount } from "./chat";
+import { afterMessagesRender, conversationButtonHtml, isUnread, myChatIdFor, openConversation, renderMessagesPanel, unreadChatCount } from "./chat";
 import { applyStatusChange } from "./status";
 import { openModal, showToast } from "./ui";
 import {
@@ -307,7 +307,7 @@ function renderMyBooksPanel() {
 ${requesterEmail(req) ? ` · <a class="text-link" href="mailto:${escapeHtml(requesterEmail(req))}">${escapeHtml(requesterEmail(req))}</a>` : ""}</p>
               <p class="text-[11px] text-sepia mt-0.5">${escapeHtml(handoffLabel(req.handoff) || "")}${req.station ? ` · ${escapeHtml(req.station)}` : ""}</p>
             </div>
-            ${mineReq ? "" : messageBtnHtml(req, false, true)}
+            ${mineReq ? "" : messageBtnHtml(req)}
           </div>`
         : "";
       let actions = "";
@@ -354,7 +354,7 @@ function requestNotificationActions(n) {
   const contactedAt = contactedAtFor(book.id, req);
   if (contactedAt) {
     return `<p class="text-[11px] text-ink mt-2">✓ ${escapeHtml(fillTemplate(t("my_contacted_done"), { name: req.requesterName || t("member_fallback"), when: timeAgo(contactedAt) }))}</p>
-      <div class="flex flex-wrap items-center gap-3 mt-1.5">${messageBtnHtml(req, false)}${openBook}</div>`;
+      <div class="flex flex-wrap items-center gap-3 mt-1.5">${messageBtnHtml(req)}${openBook}</div>`;
   }
   return `<div class="flex flex-wrap items-center gap-3 mt-2">
       ${messageBtnHtml(req)}
@@ -363,11 +363,10 @@ function requestNotificationActions(n) {
 }
 
 // "Message Priya": the conversation about this request (empty until someone writes).
-function messageBtnHtml(req, primary = true, compact = false) {
+function messageBtnHtml(req) {
   const chat = memberData.chats.get(String(req.id));
   const label = fillTemplate(t("my_message_btn"), { name: req.requesterName || t("member_fallback") });
-  return `<button type="button" data-my-action="owner-chat" data-book-id="${escapeHtml(String(req.id))}" class="${primary ? "book-btn-primary" : "book-btn-secondary"} my-email-btn${compact ? " my-msg-compact" : ""} cursor-pointer">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>${escapeHtml(label)}${chat && isUnread(chat) ? ` <span class="chat-dot" aria-label="${escapeHtml(t("chat_new"))}"></span>` : ""}</button>`;
+  return conversationButtonHtml("owner", req.id, label, isUnread(chat));
 }
 
 // "Did you hand it over?" (after messaging the requester) and status checks a member asked
@@ -518,16 +517,12 @@ export async function onMyPageAction(action, bookId) {
   }
   // Message Priya (a request for my book): that request's conversation.
   if (action === "owner-chat") {
-    showMyTab("messages");
-    openOwnerChat(bookId); // bookId holds the request id here
-    renderMyPage();
+    openConversation(bookId); // bookId holds the request id here
     return;
   }
   // Message owner / Conversation on a Requests card: that chat, in Conversations.
   if (action === "chat") {
-    showMyTab("messages");
-    appState.openChatId = myChatIdFor(bookId);
-    renderMyPage();
+    openConversation(myChatIdFor(bookId));
     return;
   }
   if (action === "my-req") {

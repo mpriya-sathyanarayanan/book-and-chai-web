@@ -43,7 +43,7 @@ describe("Chat with the owner", () => {
     expect(document.querySelector('[data-book-action="chat"][data-book-id="lend-1"]')).toBeNull();
     await requestAsVarun();
     await settle();
-    expect(document.querySelector('[data-book-action="chat"][data-book-id="lend-1"]')).not.toBeNull();
+    expect(document.querySelector('[data-book-action="chat"][data-book-id="lend-1"].conversation-btn svg')).not.toBeNull();
   });
 
   it("the member's first message starts the chat; the owner sees it as new, reads it and replies", async () => {
@@ -203,7 +203,9 @@ describe("Chats stay, and open from Requests in Conversations", () => {
     await settle();
     (window as any).openMyPage("requests");
     await settle();
-    click(document.querySelector('#my-panel [data-my-action="chat"][data-book-id="lend-1"]'));
+    const button = document.querySelector('#my-panel [data-my-action="chat"][data-book-id="lend-1"].conversation-btn');
+    expect(button?.querySelector("svg")).not.toBeNull();
+    click(button);
     await settle();
     expect(document.querySelector("[data-my-tab].is-active")?.getAttribute("data-my-tab")).toBe("messages");
     expect(document.querySelector("#my-panel .chat-thread")).not.toBeNull();

@@ -841,6 +841,7 @@ describe("Waitlist count and actionable notifications", () => {
     tab("notifications");
     const msgBtn = btn("owner-chat");
     expect(msgBtn?.textContent).toContain("Message Varun");
+    expect(msgBtn?.classList.contains("conversation-btn")).toBe(true);
     expect(document.querySelector('#my-panel a[href^="mailto:"]')).toBeNull();
     // The requester's email isn't on any public record.
     expect(JSON.stringify(fake.store.get(pathOf("books", "lend-1")))).not.toContain(VARUN.email);
