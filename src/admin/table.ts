@@ -93,7 +93,8 @@ export function renderTable() {
       <tr>
         <th class="py-3 px-4">Member ID</th>
         <th class="py-3 px-4">Name</th>
-        <th class="py-3 px-4">Email & Phone</th>
+        <th class="py-3 px-4">Email</th>
+        <th class="py-3 px-4">Phone</th>
         <th class="py-3 px-4">City</th>
         <th class="py-3 px-4">Vouch / Book Idea</th>
         <th class="py-3 px-4">Welcome Email</th>
@@ -107,10 +108,12 @@ export function renderTable() {
         <td class="py-3 px-4 font-semibold text-[#1e2a4a] whitespace-nowrap">${esc(m.memberId || m.id)}</td>
         <td class="py-3 px-4 font-medium">${esc(m.name)}</td>
         <td class="py-3 px-4">
-          <div>${esc(m.email)}</div>
-          <div class="text-[11px] text-[#5f6577]">${esc(m.phone || "")}</div>
+          ${m.isTest === true && m.email
+            ? `<button type="button" data-test-user-email="${esc(m.id)}" aria-label="Copy email for ${esc(m.name)}" class="whitespace-nowrap text-[#1e2a4a] hover:underline cursor-pointer">Copy test email</button>`
+            : esc(m.email)}
         </td>
-        <td class="py-3 px-4">${esc(m.city)}</td>
+        <td class="py-3 px-4 whitespace-nowrap">${esc(m.phone || (m.isTest === true ? "0000000000" : ""))}</td>
+        <td class="py-3 px-4">${esc(m.city || (m.isTest === true ? "Japan" : ""))}</td>
         <td class="py-3 px-4 max-w-xs">
           <div>${esc(m.vouch)}</div>
           ${m.bookIdea ? `<div class="text-[11px] text-[#5f6577] mt-0.5">Books: ${esc(m.bookIdea)}</div>` : ""}
