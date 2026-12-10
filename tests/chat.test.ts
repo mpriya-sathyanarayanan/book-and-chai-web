@@ -55,7 +55,7 @@ describe("Chat with the owner", () => {
     const reqId = writesTo("requests")[0].path.split("/").pop();
     click(document.querySelector('[data-book-action="chat"][data-book-id="lend-1"]'));
     await settle();
-    expect(document.querySelector(".chat-thread")?.textContent).toContain("Only you and the owner can see this chat");
+    expect(document.querySelector(".chat-thread")?.textContent).toContain("Only you and the owner can see this conversation");
     await send("Hi! Can we meet at Shibuya on Saturday?");
     expect(chat()).toMatchObject({
       bookId: "lend-1", memberName: VARUN.name, lastFrom: "member",

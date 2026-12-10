@@ -115,7 +115,7 @@ export function openChatAbout(bookId) {
 
 export function conversationButtonHtml(source, id, chat) {
   const unread = isUnread(chat);
-  const label = t(unread ? "chat_open_new" : chat ? "chat_open" : "chat_start");
+  const label = t(chat ? "chat_open" : "chat_start");
   const action = {
     shelf: 'data-book-action="chat"',
     request: 'data-my-action="chat"',

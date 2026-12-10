@@ -866,10 +866,10 @@ describe("Waitlist count and actionable notifications", () => {
     expect(eventsOf("lend-1")).toContain("contacted");
 
     tab("notifications");
-    expect(panel()).toContain("You messaged Varun");
+    expect(panel()).toContain("You wrote to Varun in Conversations");
     expect(panel()).toContain("Did you hand over “The Psychology of Money” to Varun?");
     tab("books");
-    expect(panel()).toContain("Messaged");
+    expect(panel()).toContain("Owner wrote");
 
     // Answer the follow-up: Handed over updates the book and its history.
     tab("notifications");
