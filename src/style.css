@@ -645,6 +645,19 @@ body.is-member .guest-only, body:not(.is-member) .member-only { display: none !i
 .join-popup-close { position: absolute; top: .6rem; right: .6rem; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 999px; color: rgba(255, 255, 255, .7); }
 .join-popup-close:hover { color: #fff; background: rgba(255, 255, 255, .1); }
 .join-popup-close svg { width: 1rem; height: 1rem; }
+@media (max-width: 639px) {
+  .join-popup {
+    right: .75rem;
+    bottom: calc(.75rem + env(safe-area-inset-bottom, 0px));
+    width: min(19rem, calc(100% - 1.5rem));
+    padding: .75rem;
+    border-radius: 14px;
+  }
+  .join-popup-title { font-size: .95rem; }
+  .join-popup-desc { display: none; }
+  .join-popup-actions { margin-top: .55rem; }
+  .join-popup-close { top: .3rem; right: .3rem; }
+}
 @keyframes join-popup-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .join-popup { animation: none; } }
 
