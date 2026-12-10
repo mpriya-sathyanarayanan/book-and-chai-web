@@ -401,13 +401,13 @@ function notificationActions(n) {
   if (n.kind === "request") return requestNotificationActions(n);
   if (n.kind === "handover_check") return statusNotificationActions(n);
   if (!n.kind.startsWith("my_") || !n.book) return "";
+  const progress = `<button type="button" data-my-action="my-req" data-book-id="${escapeHtml(n.bookId)}" data-request-id="${escapeHtml(String(n.requestId || ""))}" class="book-btn-secondary my-progress-btn cursor-pointer">${escapeHtml(t("progress_btn"))} →</button>`;
   if (n.kind === "my_waitlist_available" && n.book.status === "Available") {
     return `<div class="flex flex-wrap items-center gap-3 mt-2">
         ${myActionBtn("request-now", n.bookId, "my_btn_request_now", true)}
-        <button type="button" data-my-action="my-req" data-book-id="${escapeHtml(n.bookId)}" class="book-btn-secondary my-progress-btn cursor-pointer">${escapeHtml(t("progress_btn"))} →</button>
+        ${progress}
       </div>`;
   }
-  const id = escapeHtml(n.bookId);
   const latestForBook = myNotifications().find((x) => x.bookId === n.bookId && x.kind.startsWith("my_"));
   const passOn =
     latestForBook?.kind === n.kind && latestForBook?.at === n.at && n.kind === "my_handed_over" && n.book.tier === "pass-along" && n.book.status === "Borrowed"
@@ -415,7 +415,7 @@ function notificationActions(n) {
       : "";
   return `<div class="flex flex-wrap items-center gap-3 mt-2">
       ${passOn}
-      <button type="button" data-my-action="my-req" data-book-id="${id}" class="book-btn-secondary my-progress-btn cursor-pointer">${escapeHtml(t("progress_btn"))} →</button>
+      ${progress}
     </div>`;
 }
 

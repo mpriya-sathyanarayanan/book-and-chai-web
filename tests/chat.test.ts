@@ -63,6 +63,40 @@ describe("Chat with the owner", () => {
     expect(chat().messages.map((message) => message.from)).toEqual(["owner", "member"]);
   });
 
+  it("opens the new request and conversation after Request again, keeping the earlier thread in history", async () => {
+    const book = fake.store.get(pathOf("books", "lend-1"))!;
+    const firstAt = Date.now() - 3600000;
+    putDoc(pathOf("books", "lend-1"), { ...book, lastEvent: "available", lastEventAt: firstAt + 2000 });
+    putRequest("previous", {
+      bookId: "lend-1", bookTitle: book.title, owner: PRIYA.name, requesterMemberId: VARUN.id,
+      requesterName: VARUN.name, type: "Request", requestedAt: firstAt
+    });
+    putDoc(pathOf("chats", "previous"), {
+      bookId: "lend-1", bookTitle: book.title, memberName: VARUN.name,
+      lastAt: firstAt + 1000, messages: [{ from: "member", text: "Previous handoff", at: firstAt + 1000 }]
+    });
+    await logIn(VARUN);
+    (window as any).openMyPage("requests");
+    click(document.querySelector('[data-my-action="request-now"][data-book-id="lend-1"]'));
+    await settle();
+    await requestAsVarun();
+    const latestId = writesTo("requests").at(-1)!.path.split("/").pop();
+    expect(latestId).not.toBe("previous");
+
+    (window as any).openMyPage("notifications");
+    const progress = document.querySelector(`[data-my-action="my-req"][data-request-id="${latestId}"]`);
+    click(progress);
+    expect(document.querySelector(`details[data-request-id="${latestId}"][open]`)?.textContent).toContain("just now");
+    expect(document.querySelector('details[data-request-id="previous"]')?.textContent).toContain("Ended");
+
+    click(document.getElementById("bookshelf-nav-btn"));
+    click(document.querySelector('[data-book-action="chat"][data-book-id="lend-1"]'));
+    expect(document.querySelector(".chat-thread")?.getAttribute("data-chat-id")).toBe(latestId);
+    expect(document.querySelector(".chat-thread")?.textContent).not.toContain("Previous handoff");
+    expect(document.querySelectorAll(".chat-event-requested")).toHaveLength(1);
+    expect(document.querySelector('.chat-thread [data-my-action="my-req"]')?.getAttribute("data-request-id")).toBe(latestId);
+  });
+
   it("Message owner shows only after the member requested the book", async () => {
     await logIn(VARUN);
     expect(document.querySelector('[data-book-action="chat"][data-book-id="lend-1"]')).toBeNull();

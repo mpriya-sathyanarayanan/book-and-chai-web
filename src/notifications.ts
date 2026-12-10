@@ -55,7 +55,7 @@ export function myNotifications() {
     const bookId = String(r.bookId);
     if (memberData.bookIds.has(bookId)) continue;
     const at = reqTime(r);
-    items.push({ kind: r.type === "Waitlist" ? "my_waitlist" : "my_request", at, own: true, bookId, title: r.bookTitle, book: bookById(bookId) });
+    items.push({ kind: r.type === "Waitlist" ? "my_waitlist" : "my_request", at, own: true, bookId, requestId: r.id, title: r.bookTitle, book: bookById(bookId) });
     const book = bookById(bookId);
     const changedAt = book?.lastEventAt ? toMillisOrNull(book.lastEventAt) : null;
     if (r.type === "Waitlist") {
@@ -64,13 +64,13 @@ export function myNotifications() {
       // ahead of me isn't news for me.
       if (book && changedAt && changedAt > at) {
         if (book.status === "Available" && book.lastEvent === "available") {
-          items.push({ kind: "my_waitlist_available", at: changedAt, bookId, title: book.title, book });
+          items.push({ kind: "my_waitlist_available", at: changedAt, bookId, requestId: r.id, title: book.title, book });
         } else if (book.status === "Requested" && book.lastEvent === "requested") {
-          items.push({ kind: "my_waitlist_missed", at: changedAt, bookId, title: book.title, book });
+          items.push({ kind: "my_waitlist_missed", at: changedAt, bookId, requestId: r.id, title: book.title, book });
         }
       }
     } else if (book && changedAt && changedAt > at && (book.lastEvent === "borrowed" || book.lastEvent === "available")) {
-      items.push({ kind: book.lastEvent === "borrowed" ? "my_handed_over" : "my_available", at: changedAt, bookId, title: book.title, book });
+      items.push({ kind: book.lastEvent === "borrowed" ? "my_handed_over" : "my_available", at: changedAt, bookId, requestId: r.id, title: book.title, book });
     }
   }
   return items.sort((a, b) => b.at - a.at);
