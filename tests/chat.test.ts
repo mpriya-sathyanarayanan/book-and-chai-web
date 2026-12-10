@@ -257,10 +257,14 @@ describe("Chats stay, and open from Requests in Conversations", () => {
     const row = chatRow();
     expect(row).not.toBeNull();
     expect(row?.querySelector(".chat-state")?.textContent).toBe("Passed along");
-    // The book has left Varun's My books: no "Open in My books" in the chat.
+    // The conversation still opens the incoming request after the book moves.
     click(row);
     await settle();
     expect(document.querySelector(".chat-thread")).not.toBeNull();
     expect(document.querySelector('.chat-thread [data-my-action="open-my-book"]')).toBeNull();
+    const requestLink = document.querySelector('.chat-thread [data-my-action="my-req"]');
+    expect(requestLink?.getAttribute("data-request-id")).toBe(requestId);
+    click(requestLink);
+    expect(document.querySelector(`details[data-request-id="${requestId}"][open]`)?.textContent).toContain("Incoming request from Priya");
   });
 });

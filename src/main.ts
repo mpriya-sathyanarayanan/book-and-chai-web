@@ -115,7 +115,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const tabBtn = e.target.closest("[data-my-tab]");
     if (tabBtn) setMyTab(tabBtn.dataset.myTab);
     const actionBtn = e.target.closest("[data-my-action]");
-    if (actionBtn) onMyPageAction(actionBtn.dataset.myAction, actionBtn.dataset.bookId);
+    if (actionBtn) onMyPageAction(actionBtn.dataset.myAction, actionBtn.dataset.bookId, actionBtn.dataset.requestId);
     // Page numbers under My books, My requests and Favourites.
     const pageBtn = e.target.closest("[data-page-list]");
     if (pageBtn && !pageBtn.disabled && pageBtn.dataset.pageList in myPages) {
@@ -124,6 +124,12 @@ window.addEventListener("DOMContentLoaded", () => {
       document.querySelector("#my-page .my-tabs")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
     }
   });
+  document.getElementById("my-page")?.addEventListener("toggle", (e) => {
+    const card = e.target;
+    if (!(card instanceof HTMLDetailsElement) || !card.isConnected || !card.dataset.requestId) return;
+    if (card.open) appState.expandedRequestIds.add(card.dataset.requestId);
+    else appState.expandedRequestIds.delete(card.dataset.requestId);
+  }, true);
   renderMemberNav();
   showYouTubeLink();
   const yearEl = document.getElementById("footer-year");

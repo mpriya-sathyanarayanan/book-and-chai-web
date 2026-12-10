@@ -309,17 +309,26 @@ describe("My page", () => {
     expect(fake.store.get(pathOf("book_contacts", "pass-1"))).not.toHaveProperty("handoverRequestId");
     expect(fake.store.get(pathOf("books", "pass-1"))?.owner).toBe(PRIYA.name);
 
-    // It's in her My books (not Requests), with "pass it on".
+    // The book is in My books and its original request stays in My request.
     tab("books");
     expect(document.querySelector('#my-panel [data-my-book="pass-1"]')).not.toBeNull();
     tab("requests");
-    expect(document.querySelector('#my-panel [data-my-req="pass-1"]')).toBeNull();
+    const savedRequest = document.querySelector<HTMLDetailsElement>('#my-panel [data-request-id="r2"]');
+    expect(savedRequest?.open).toBe(false);
+    expect(savedRequest?.querySelector("summary")?.textContent).toContain("Handed over to you");
+    savedRequest!.open = true;
+    await settle();
+    tab("books");
+    tab("requests");
+    expect(document.querySelector<HTMLDetailsElement>('#my-panel [data-request-id="r2"]')?.open).toBe(true);
     tab("books");
     fake.writes = [];
     click(document.querySelector('[data-my-action="pass-on"][data-book-id="pass-1"]'));
     await settle();
     expect(writesTo("books")[0].data).toMatchObject({ status: "Available" });
     expect(writesTo("events")[0].data).toMatchObject({ type: "passed_along" });
+    tab("requests");
+    expect(document.querySelector('details[data-request-id="r2"] summary')?.textContent).toContain("Ikigai");
   });
 
   it("retries a temporary Pass Along claim failure and claims the same copy on a later handoff", async () => {
@@ -1213,6 +1222,23 @@ describe("My requests", () => {
     expect(card("lend-1")?.textContent).toContain("You requested it from Priya");
     expect(card("lend-1")?.textContent).toContain("Waiting for Priya to arrange the handoff.");
     expect(card("lend-1")?.querySelectorAll(".progress-steps li.is-current")[0]?.textContent).toContain("Requested");
+  });
+
+  it("keeps earlier requests for the same book and removes only the selected request", async () => {
+    seedRequest();
+    putRequest("old-request", { ...fake.store.get(pathOf("requests", "r1")), createdAt: Date.now() - 3600000 });
+    await logIn(VARUN);
+    tab("requests");
+    expect(text("my-req-count")).toBe("2");
+    const old = () => document.querySelector<HTMLDetailsElement>('details[data-request-id="old-request"]');
+    expect(old()?.open).toBe(false);
+    expect(old()?.querySelector("summary")?.textContent).toContain("This request has ended");
+    click(old()?.querySelector('[data-my-action="req-cancel"]') ?? null);
+    click(old()?.querySelector('[data-my-action="req-cancel-yes"]') ?? null);
+    await settle();
+    expect(old()).toBeNull();
+    expect(document.querySelector('details[data-request-id="r1"]')).not.toBeNull();
+    expect(fake.store.get(pathOf("books", "lend-1"))?.status).toBe("Requested");
   });
 
   it("cancels a live request after confirming: book back to Available, no email (the owner sees it on My page)", async () => {

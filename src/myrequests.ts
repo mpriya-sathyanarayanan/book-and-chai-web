@@ -7,9 +7,9 @@ import { db } from "./firebase";
 import { addBookEvent, cachedEvents, ensureEvents, eventCache, myRoundProgress, progressStepsHtml } from "./history";
 import { t } from "./i18n";
 import { currentMember, memberData } from "./member";
-import { loginExpired, myActionBtn, myBookHead, myBorrowing, myPageSlice, renderMyPage } from "./mypage";
+import { loginExpired, myActionBtn, myBorrowing, myPageSlice, renderMyPage, statusLabel } from "./mypage";
 import { reqTime } from "./notifications";
-import { canMessageOwner, messageOwnerButtonHtml, myChatIdFor, returnSaid, sendChatMessage } from "./chat";
+import { canMessageOwner, conversationButtonHtml, myChatIdFor, returnSaid, sendChatMessage } from "./chat";
 import { bookById, otherAvailableCopy, renderBooks } from "./shelf";
 import { appState } from "./state";
 import { showToast } from "./ui";
@@ -25,7 +25,7 @@ import {
 } from "./util";
 
 // ---------- My requests ----------
-// Books I asked for or am waiting for (my latest entry per book), with the
+// Books I asked for or am waiting for, including earlier rounds, with the
 // book's progress and a button to cancel. Cancelling a request that is still
 // waiting for the owner puts the book back to Available; leaving a waitlist
 // or removing a request that has ended only changes my own entry.
@@ -156,32 +156,52 @@ export function myRequestOn(book) {
 }
 
 const MY_REQ_ORDER = { live: 0, with_me: 1, waiting: 2, ended: 3, gone: 4 };
-export function myRequestsSorted() {
+function myRequestsSorted() {
   if (!currentMember) return [];
-  return myBorrowing()
-    .filter((r) => !memberData.bookIds.has(String(r.bookId)))
+  const latestIds = new Set(myBorrowing().map((r) => r.id));
+  return memberData.myRequests
+    .filter((r) => !r.cancelledAt || memberData.chats.has(String(r.id)))
     .map((r) => {
       const book = bookById(r.bookId);
-      return { r, book, state: myRequestState(r, book) };
+      const latest = latestIds.has(r.id);
+      const state = !book ? "gone" : latest ? myRequestState(r, book) : "ended";
+      return { r, book, state, latest };
     })
     .sort((x, y) => MY_REQ_ORDER[x.state] - MY_REQ_ORDER[y.state] || reqTime(y.r) - reqTime(x.r));
+}
+
+export function myRequestCardsSorted() {
+  const own = myRequestsSorted();
+  if (!currentMember) return own;
+  const ownIds = new Set(memberData.myRequests.map((r) => String(r.id)));
+  const incoming = new Map();
+  for (const r of memberData.ownerRequests) {
+    if (!ownIds.has(String(r.id))) incoming.set(String(r.id), r);
+  }
+  for (const chat of memberData.chats.values()) {
+    const id = String(chat.id);
+    if (!ownIds.has(id) && !incoming.has(id)) incoming.set(id, chat);
+  }
+  return own.concat([...incoming.values()]
+    .sort((a, b) => reqTime(b) - reqTime(a))
+    .map((r) => ({ r, book: bookById(r.bookId), incoming: true })));
 }
 
 function myRequestLine(x) {
   const { r, book, state } = x;
   const when = `<span title="${escapeHtml(exactTime(reqTime(r)))}">${escapeHtml(timeAgo(reqTime(r)))}</span>`;
-  const owner = book?.owner || r.owner || t("member_fallback");
+  const owner = r.owner || book?.owner || t("member_fallback");
   const asked = fillTemplate(t(r.type === "Waitlist" ? "my_req_waitlisted" : "my_req_requested"), { owner: escapeHtml(owner) });
   // Once my request has ended: how MY round went, not what the book does now.
-  const round = state === "ended" && book ? myRoundProgress(book, reqTime(r)) : null;
+  const round = state === "ended" && book && r.type !== "Waitlist" ? myRoundProgress(book, reqTime(r)) : null;
   const again = requestAgainKind(x);
   const stateText =
     round?.outcome === "returned" ? fillTemplate(t("my_req_state_returned"), { when: timeAgo(round.at) })
     : round?.outcome === "passed" ? fillTemplate(t("my_req_state_passed_to_you"), { when: timeAgo(round.at) })
     : again ? t(`my_req_state_ended_${again}`)
     : state === "waiting" && book?.status === "Available" ? t("my_req_state_waiting_available") : t(`my_req_state_${state}`);
-  return `<p class="text-[11px] text-sepia mt-2">${asked} · ${when}</p>
-    <p class="my-req-state is-${state} text-xs text-ink mt-1">${escapeHtml(fillTemplate(stateText, { owner }))}</p>`;
+  return `<span class="block text-[11px] text-sepia mt-1">${asked} · ${when}</span>
+    <span class="my-req-state is-${state} block text-xs text-ink mt-1">${escapeHtml(fillTemplate(stateText, { owner }))}</span>`;
 }
 
 // My request fell through (the owner or the organizer put the book back, or
@@ -189,7 +209,7 @@ function myRequestLine(x) {
 // the waitlist). "" for anything else, e.g. a round that went to the end.
 function requestAgainKind(x) {
   const { r, book, state } = x;
-  if (state !== "ended" || !book || r.type === "Waitlist") return "";
+  if (state !== "ended" || !x.latest || !book || r.type === "Waitlist" || memberData.bookIds.has(String(book.id))) return "";
   if (myRoundProgress(book, reqTime(r)).outcome !== "ended") return "";
   if (onWaitlistFor(book)) return "";
   return book.status === "Available" ? "available" : "taken";
@@ -197,25 +217,27 @@ function requestAgainKind(x) {
 
 function myCancelHtml(x) {
   const { r, state } = x;
+  if (r.cancelledAt) return "";
   const id = String(r.bookId);
+  const requestId = escapeHtml(String(r.id));
   if (state === "with_me") return `<p class="my-delete-row text-[11px] text-sepia">${escapeHtml(t("my_req_cant_cancel"))}</p>`;
   const kind = state === "live" ? "cancel" : state === "waiting" ? "leave" : "remove";
-  if (appState.confirmCancelId === id) {
+  if (appState.confirmCancelId === String(r.id)) {
     const title = x.book?.title || r.bookTitle || "";
     return `<div class="my-delete-row my-delete-confirm" role="alert">
         <p class="text-xs text-ink">${escapeHtml(fillTemplate(t(`my_req_${kind}_confirm`), { title, owner: x.book?.owner || r.owner || t("member_fallback") }))}</p>
         <div class="flex flex-wrap gap-2 mt-2">
-          <button type="button" data-my-action="req-cancel-yes" data-book-id="${escapeHtml(id)}" class="my-btn-danger cursor-pointer">${escapeHtml(t(`my_req_${kind}_yes`))}</button>
+          <button type="button" data-my-action="req-cancel-yes" data-book-id="${escapeHtml(id)}" data-request-id="${requestId}" class="my-btn-danger cursor-pointer">${escapeHtml(t(`my_req_${kind}_yes`))}</button>
           <button type="button" data-my-action="req-cancel-no" data-book-id="${escapeHtml(id)}" class="book-btn-secondary cursor-pointer">${escapeHtml(t("my_req_keep"))}</button>
         </div>
       </div>`;
   }
-  return `<div class="my-delete-row"><button type="button" data-my-action="req-cancel" data-book-id="${escapeHtml(id)}" class="my-btn-delete cursor-pointer">
+  return `<div class="my-delete-row"><button type="button" data-my-action="req-cancel" data-book-id="${escapeHtml(id)}" data-request-id="${requestId}" class="my-btn-delete cursor-pointer">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>${escapeHtml(t(`my_req_${kind}_btn`))}</button></div>`;
 }
 
 export function renderMyRequestsPanel() {
-  const all = myRequestsSorted();
+  const all = myRequestCardsSorted();
   const { list, pager } = myPageSlice("reqs", all);
   ensureEvents(list.map((x) => x.book).filter(Boolean), renderMyPage);
   if (!all.length) {
@@ -224,14 +246,32 @@ export function renderMyRequestsPanel() {
   return (
     list
       .map((x) => {
-        const { r, book, state } = x;
+        const { r, book, state, latest } = x;
         const id = String(r.bookId);
+        const requestId = String(r.id);
+        const expanded = appState.expandedRequestIds.has(requestId) || appState.confirmCancelId === requestId;
+        const title = escapeHtml(book?.title || r.bookTitle || "");
+        const cardStart = `<details class="my-card my-request-card" data-my-req="${escapeHtml(id)}" data-request-id="${escapeHtml(requestId)}"${expanded ? " open" : ""}>`;
+        if (x.incoming) {
+          const name = r.requesterName || r.memberName || t("member_fallback");
+          const chat = memberData.chats.get(requestId);
+          return `${cardStart}
+            <summary class="my-request-summary"><span class="min-w-0">
+              <span class="book-title block">${title}</span>
+              <span class="block text-xs text-sepia mt-1">${escapeHtml(fillTemplate(t("my_req_incoming"), { name }))}</span>
+            </span></summary>
+            ${chat || !r.cancelledAt ? `<div class="mt-3">${conversationButtonHtml("owner", requestId, chat)}</div>` : ""}
+          </details>`;
+        }
         // On a waitlist (not yet available again): just "you're waiting",
         // without the book's status or progress (another member's round).
         const waitingOnly = state === "waiting" && book?.status !== "Available";
-        const head = book
-          ? myBookHead(book, false, !waitingOnly)
-          : `<h4 class="book-title">${escapeHtml(r.bookTitle || "")}</h4>`;
+        const tier = r.tier || book?.tier;
+        const metadata = [
+          tier && t(tier === "pass-along" ? "filter_pass" : "filter_lend"),
+          book?.author && `${t("card_by")} ${book.author}`,
+          book && latest && !waitingOnly && statusLabel(book.status)
+        ].filter(Boolean).join(" · ");
         let actions = "";
         const again = requestAgainKind(x);
         if (state === "waiting" && book?.status === "Available") actions = myActionBtn("request-now", id, "my_btn_request_now", true);
@@ -248,15 +288,21 @@ export function renderMyRequestsPanel() {
             : myActionBtn("return-it", id, "my_btn_return_it", true);
         }
         return `
-        <article class="my-card" data-my-req="${escapeHtml(id)}">
-          ${head}
-          ${myRequestLine(x)}
+        ${cardStart}
+          <summary class="my-request-summary">
+            <span class="min-w-0">
+              <span class="book-title block">${title}</span>
+              ${myRequestLine(x)}
+            </span>
+          </summary>
+          ${metadata ? `<p class="text-xs text-sepia mt-2">${escapeHtml(metadata)}</p>` : ""}
           ${other ? `<p class="text-xs text-forest mt-1.5 leading-relaxed">${escapeHtml(t("req_other_copy"))}</p>` : ""}
-          ${book && !again && !waitingOnly ? `<div class="mt-3">${state === "ended" ? myRoundProgress(book, reqTime(r)).html : progressStepsHtml(book)}</div>` : ""}
+          ${book && !again && !waitingOnly && !(state === "ended" && r.type === "Waitlist") ? `<div class="mt-3">${state === "ended" ? myRoundProgress(book, reqTime(r)).html : progressStepsHtml(book)}</div>` : ""}
           ${actions ? `<div class="book-actions mt-3">${actions}</div>` : ""}
-          ${book && canMessageOwner(book) ? `<div class="mt-2">${messageOwnerButtonHtml("request", id)}</div>` : ""}
+          ${memberData.chats.has(requestId) || (latest && book && canMessageOwner(book))
+            ? `<div class="mt-2">${conversationButtonHtml("request", id, memberData.chats.get(requestId), requestId)}</div>` : ""}
           ${myCancelHtml(x)}
-        </article>`;
+        </details>`;
       })
       .join("") + pager
   );
@@ -274,14 +320,16 @@ export async function tellOwnerReturned(bookId) {
 
 // Cancel my live request (book back to Available, the owner is told), leave
 // a waitlist, or take an ended request off my list.
-export async function cancelMyRequest(bookId) {
-  const x = myRequestsSorted().find((y) => String(y.r.bookId) === String(bookId));
+export async function cancelMyRequest(requestId) {
+  const x = myRequestsSorted().find((y) => String(y.r.id) === String(requestId));
   if (!x || !currentMember) return;
   if (isOffline()) {
     showToast(t("my_req_err_title"), t("err_offline"));
     return;
   }
   const { r, book, state } = x;
+  if (r.cancelledAt || state === "with_me") return;
+  const bookId = String(r.bookId);
   const kind = state === "live" ? "cancel" : state === "waiting" ? "leave" : "remove";
   const reqRef = doc(db, "artifacts", appId, "public", "data", "requests", String(r.id));
   document.querySelectorAll("[data-my-action]").forEach((b) => (b.disabled = true));

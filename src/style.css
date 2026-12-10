@@ -538,6 +538,11 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
 .my-card { background: #fff; border: 1px solid var(--bc-line); border-radius: 12px; padding: 1rem 1.1rem; margin-bottom: .75rem; }
 .my-card.is-focus { border-color: var(--bc-gold); box-shadow: 0 0 0 3px rgba(224, 165, 38, .25); transition: box-shadow .3s, border-color .3s; }
 .my-req-state.is-live, .my-req-state.is-with_me { font-weight: 600; }
+.my-request-card { grid-column: 1 / -1; }
+.my-request-summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; list-style: none; cursor: pointer; }
+.my-request-summary::-webkit-details-marker { display: none; }
+.my-request-summary::after { content: ""; flex: none; width: .5rem; height: .5rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.my-request-card[open] > .my-request-summary::after { transform: rotate(225deg); }
 .my-card .book-actions { margin-top: .75rem; padding-top: .75rem; justify-content: flex-start; }
 .my-empty { padding: 1.5rem 0; text-align: center; font-size: .85rem; color: var(--bc-muted); }
 .my-notifs { display: flex; flex-direction: column; gap: .5rem; }
