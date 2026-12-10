@@ -10,19 +10,14 @@ let testUsersBusy = false;
 const testUsersButton = document.getElementById("testusers-add");
 const removeTestUsersButton = document.getElementById("testusers-remove");
 const testUsersCount = document.getElementById("testusers-n");
-const testUsersList = document.getElementById("testusers-list");
 const testUsersStatus = document.getElementById("testusers-status");
 const isTestUser = (member) => member?.isTest === true;
 
 export function renderTestUsersPanel() {
-  const members = store.members.filter(isTestUser).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
-  document.getElementById("testusers-count").textContent = members.length;
-  testUsersList.innerHTML = members.map((m) =>
-    `<li class="flex flex-wrap items-center gap-x-2 gap-y-1"><strong>${esc(m.name)}</strong><span>${esc(m.memberId)}</span>
-      <button type="button" class="bc-btn-outline px-2 py-1 cursor-pointer" data-test-user-email="${esc(m.id)}" aria-label="Copy email for ${esc(m.name)}">Copy email</button></li>`
-  ).join("");
+  const count = store.members.filter(isTestUser).length;
+  document.getElementById("testusers-count").textContent = count;
   testUsersButton.disabled = testUsersBusy;
-  removeTestUsersButton.disabled = testUsersBusy || members.length === 0;
+  removeTestUsersButton.disabled = testUsersBusy || count === 0;
 }
 
 document.addEventListener("click", async (event) => {
