@@ -282,7 +282,7 @@ export function renderMyRequestsPanel() {
           const chat = memberData.chats.get(requestId);
           const active = book && book.status !== "Available" && String(latestRequestFor(id)?.id) === requestId;
           const requestedAt = r.type && reqTime(r);
-          const progress = book && r.type === "Request" && requestedAt && !r.cancelledAt
+          const progress = book && r.type === "Request" && requestedAt
             ? active ? progressStepsHtml(book) : myRoundProgress(book, requestedAt).html
             : "";
           const requestDetails = `<span class="block text-[11px] text-ink">${escapeHtml(fillTemplate(t("my_req_incoming"), { name }))}${requestedAt ? ` · <span title="${escapeHtml(exactTime(requestedAt))}">${escapeHtml(timeAgo(requestedAt))}</span>` : ""}</span>
@@ -313,13 +313,13 @@ export function renderMyRequestsPanel() {
             ? `<button type="button" disabled class="book-btn-secondary is-waiting">${escapeHtml(t("my_btn_return_reported"))}</button>`
             : myActionBtn("return-it", id, "my_btn_return_it", true);
         }
-        const historical = state === "ended";
-        const showProgress = book && !again && !waitingOnly && state !== "cancelled" && !(historical && r.type === "Waitlist");
+        const historical = state === "ended" || state === "cancelled";
+        const showProgress = book && !waitingOnly && !(historical && r.type === "Waitlist");
         const chat = memberData.chats.get(requestId);
         return requestCardHtml(x, {
           requestDetails: myRequestLine(x),
           showStatus: Boolean(book && latest && !waitingOnly),
-          ended: historical || state === "gone" || (state === "with_me" && book?.tier === "pass-along"),
+          ended: state === "ended" || state === "gone" || (state === "with_me" && book?.tier === "pass-along"),
           notice: other ? t("req_other_copy") : "",
           progress: showProgress ? (historical ? myRoundProgress(book, reqTime(r)).html : progressStepsHtml(book)) : "",
           conversation: chat || (latest && book && canMessageOwner(book)) ? conversationButtonHtml("request", id, chat, requestId) : "",
