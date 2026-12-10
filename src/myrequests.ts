@@ -5,9 +5,9 @@ import { doc, serverTimestamp, writeBatch } from "firebase/firestore";
 import { appId } from "./config";
 import { db } from "./firebase";
 import { addBookEvent, cachedEvents, ensureEvents, eventCache, myRoundProgress, progressStepsHtml } from "./history";
-import { t } from "./i18n";
+import { handoffLabel, t } from "./i18n";
 import { currentMember, memberData } from "./member";
-import { loginExpired, myActionBtn, myBorrowing, myPageSlice, renderMyPage, statusLabel } from "./mypage";
+import { latestRequestFor, loginExpired, myActionBtn, myBorrowing, myPageSlice, renderMyPage, statusLabel } from "./mypage";
 import { reqTime } from "./notifications";
 import { canMessageOwner, conversationButtonHtml, myChatIdFor, returnSaid, sendChatMessage } from "./chat";
 import { bookById, otherAvailableCopy, renderBooks } from "./shelf";
@@ -236,6 +236,14 @@ function myCancelHtml(x) {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>${escapeHtml(t(`my_req_${kind}_btn`))}</button></div>`;
 }
 
+function requestBookDetails(tier, book, showStatus) {
+  return [
+    tier && t(tier === "pass-along" ? "filter_pass" : "filter_lend"),
+    book?.author && `${t("card_by")} ${book.author}`,
+    showStatus && statusLabel(book.status)
+  ].filter(Boolean).join(" · ");
+}
+
 export function renderMyRequestsPanel() {
   const all = myRequestCardsSorted();
   const { list, pager } = myPageSlice("reqs", all);
@@ -255,11 +263,22 @@ export function renderMyRequestsPanel() {
         if (x.incoming) {
           const name = r.requesterName || r.memberName || t("member_fallback");
           const chat = memberData.chats.get(requestId);
+          const active = book && book.status !== "Available" && String(latestRequestFor(id)?.id) === requestId;
+          const metadata = requestBookDetails(book?.tier, book, active);
+          const handoff = [handoffLabel(r.handoff), r.station].filter(Boolean).join(" · ");
+          const requestedAt = r.type && reqTime(r);
+          const progress = book && r.type === "Request" && requestedAt
+            ? active ? progressStepsHtml(book) : myRoundProgress(book, requestedAt).html
+            : "";
           return `${cardStart}
             <summary class="my-request-summary"><span class="min-w-0">
               <span class="book-title block">${title}</span>
               <span class="block text-xs text-sepia mt-1">${escapeHtml(fillTemplate(t("my_req_incoming"), { name }))}</span>
             </span></summary>
+            ${metadata ? `<p class="text-xs text-sepia mt-2">${escapeHtml(metadata)}</p>` : ""}
+            ${requestedAt ? `<p class="text-xs text-sepia mt-1" title="${escapeHtml(exactTime(requestedAt))}">${escapeHtml(t(r.type === "Waitlist" ? "chat_state_waitlist" : "step_requested"))} · ${escapeHtml(timeAgo(requestedAt))}</p>` : ""}
+            ${handoff ? `<p class="text-xs text-sepia mt-1">${escapeHtml(handoff)}</p>` : ""}
+            ${progress ? `<div class="mt-3">${progress}</div>` : ""}
             ${chat || !r.cancelledAt ? `<div class="mt-3">${conversationButtonHtml("owner", requestId, chat)}</div>` : ""}
           </details>`;
         }
@@ -267,11 +286,7 @@ export function renderMyRequestsPanel() {
         // without the book's status or progress (another member's round).
         const waitingOnly = state === "waiting" && book?.status !== "Available";
         const tier = r.tier || book?.tier;
-        const metadata = [
-          tier && t(tier === "pass-along" ? "filter_pass" : "filter_lend"),
-          book?.author && `${t("card_by")} ${book.author}`,
-          book && latest && !waitingOnly && statusLabel(book.status)
-        ].filter(Boolean).join(" · ");
+        const metadata = requestBookDetails(tier, book, book && latest && !waitingOnly);
         let actions = "";
         const again = requestAgainKind(x);
         if (state === "waiting" && book?.status === "Available") actions = myActionBtn("request-now", id, "my_btn_request_now", true);
