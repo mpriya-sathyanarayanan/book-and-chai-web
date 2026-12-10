@@ -7,12 +7,12 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
+# One production deploy at a time, in merge order: a later merge waits
+# instead of cancelling a deploy that's already running.
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  group: deploy-production
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -75,16 +75,5 @@ jobs:
           projectId: book-and-chai
           channelId: live
 
-  # The old address (GitHub Pages) now only redirects to book-and-chai.web.app.
-  pages:
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: redirect
-      - id: deployment
-        uses: actions/deploy-pages@v4
+  # The old GitHub Pages address (redirect/) is published by pages.yml,
+  # only when redirect/ changes.

@@ -99,7 +99,7 @@ gh run watch "$RID" --exit-status
 gh run view "$RID" --json jobs -q '.jobs[]|.name+" "+.conclusion'
 ```
 
-Jobs `build`, `firebase` and `pages` must all be `success`. If `firebase` succeeded suspiciously fast, the secret `FIREBASE_SERVICE_ACCOUNT_BOOK_AND_CHAI` may be missing (`gh secret list`) and the deploy was skipped: hard stop, tell the user.
+Jobs `build` and `firebase` must both be `success` (the GitHub Pages redirect is a separate workflow, `pages.yml`, that only runs when `redirect/` changes). If `firebase` succeeded suspiciously fast, the secret `FIREBASE_SERVICE_ACCOUNT_BOOK_AND_CHAI` may be missing (`gh secret list`) and the deploy was skipped: hard stop, tell the user.
 
 ## 8. Check production live
 

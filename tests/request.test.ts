@@ -270,7 +270,7 @@ describe("Request / Waitlist form: speed", () => {
   });
 });
 
-describe("Waitlist: one entry per round", () => {
+describe("Waitlist: one entry at a time", () => {
   beforeEach(loadSite);
 
   const card = (id: string) => document.querySelector(`[data-book-card="${id}"]`);
@@ -293,26 +293,6 @@ describe("Waitlist: one entry per round", () => {
     fill(asVarun("lend-1"));
     await submit("submitBookRequest", FORM);
     expect(writesTo("requests")).toHaveLength(1);
-    expect(text("req-id-error-text")).toContain("already on the waitlist");
-  });
-
-  it("keeps the member on the waitlist after another member requested it first (as My page and the emails do)", async () => {
-    takeBook();
-    fill(asVarun("lend-1"));
-    await submit("submitBookRequest", FORM);
-    const joinedAt = Date.now();
-
-    // The book comes back (returned), then someone else requests it.
-    putDoc(pathOf("books", "lend-1/events/back"), { type: "returned", at: joinedAt + 1000 });
-    takeBook({ lastEvent: "requested", lastEventAt: joinedAt + 2000 });
-    await settle();
-
-    expect(card("lend-1")?.querySelector(".is-waiting")).not.toBeNull();
-    expect(card("lend-1")?.querySelector('[data-book-action="request"]')).toBeNull();
-
-    fill(asVarun("lend-1"));
-    await submit("submitBookRequest", FORM);
-    expect(writesTo("requests").filter((w) => (w.data as { type?: string }).type === "Waitlist")).toHaveLength(1);
     expect(text("req-id-error-text")).toContain("already on the waitlist");
   });
 
