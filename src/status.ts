@@ -47,7 +47,7 @@ export async function applyStatusChange({ book, action, member, recipientEmail =
   const updated = { status: book.status, owner: book.owner };
   // Only the owner records the borrower's email (organizer-only record).
   if (action !== "mark-borrowed" || !isOwner) recipientEmail = "";
-  // Pass Along handover: whoever marks the book Available again becomes its holder.
+  // A named Pass Along recipient can claim the book while relisting it.
   let handover = false;
   let eventType = "";
   if (action === "mark-borrowed") {
@@ -145,13 +145,14 @@ export async function applyStatusChange({ book, action, member, recipientEmail =
       if (action === "mark-borrowed" && isOwner && handoverRequestId) {
         batch.update(doc(db, "artifacts", appId, "public", "data", "book_contacts", String(book.id)), {
           handoverRequestId: String(handoverRequestId),
-          updatedAt: nowTs
+          ...(isLendBook ? { updatedAt: nowTs } : {})
         });
       }
       if (handover) {
         batch.set(doc(db, "artifacts", appId, "public", "data", "book_contacts", String(book.id)), {
           ownerMemberId: member.id,
           ownerEmail: member.email,
+          holderSince: serverTimestamp(),
           updatedAt: nowTs
         });
       }

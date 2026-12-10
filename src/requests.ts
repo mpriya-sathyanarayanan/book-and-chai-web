@@ -56,7 +56,22 @@ export async function openRequestModal(bookId) {
   document.getElementById("req-modal-title").textContent = book.title;
   renderRequestBookMeta();
 
+  renderRequestAction(book);
+  const handoffEl = document.getElementById("req-handoff");
+  if (handoffEl) {
+    handoffEl.value =
+      book.city === "Nationwide Mail"
+        ? "Japan Post Mail (Click Post ¥185 - Receiver Pays)"
+        : "Local Station Handoff (Free)";
+  }
+  updateRequestStationField();
+  openModal("request-modal");
+}
+
+function renderRequestAction(book) {
   const isAvailable = book.status === "Available";
+  const form = document.getElementById("req-form");
+  if (form) form.dataset.requestType = isAvailable ? "Request" : "Waitlist";
   const eyebrowEl = document.getElementById("req-modal-eyebrow");
   const btnTextEl = document.getElementById("req-submit-btn-text");
   if (eyebrowEl) {
@@ -66,18 +81,9 @@ export async function openRequestModal(bookId) {
     btnTextEl.textContent = isAvailable ? t("req_btn_request") : t("req_btn_waitlist");
   }
 
-  const handoffEl = document.getElementById("req-handoff");
-  if (handoffEl) {
-    handoffEl.value =
-      book.city === "Nationwide Mail"
-        ? "Japan Post Mail (Click Post ¥185 - Receiver Pays)"
-        : "Local Station Handoff (Free)";
-  }
-  updateRequestStationField();
   // Joining a waitlist while another member's copy (one or more) is on the
   // shelf and available: a message to check the shelf. Joining stays possible.
   document.getElementById("req-other-copy")?.classList.toggle("hidden", isAvailable || !otherAvailableCopy(book));
-  openModal("request-modal");
 }
 
 export function updateRequestStationField() {
@@ -113,6 +119,7 @@ async function bookWasTaken(bookId) {
 export async function submitBookRequest(event) {
   event.preventDefault();
   const bookId = String(document.getElementById("req-book-id").value);
+  const intendedType = document.getElementById("req-form")?.dataset.requestType;
   const requesterMemberId = document.getElementById("req-member-id").value.trim().toUpperCase();
   const memberName = document.getElementById("req-member-name").value.trim();
   const contact = document.getElementById("req-contact").value.trim().toLowerCase();
@@ -136,7 +143,7 @@ export async function submitBookRequest(event) {
   }
   hideInlineError("req-id-error");
 
-  const book = appState.books.find((b) => String(b.id) === bookId);
+  let book = appState.books.find((b) => String(b.id) === bookId);
   if (!book) return;
 
   const owner = await ownsBook(book, { id: requesterMemberId });
@@ -146,7 +153,15 @@ export async function submitBookRequest(event) {
     return;
   }
 
+  book = appState.books.find((b) => String(b.id) === bookId);
+  if (!book || document.getElementById("req-book-id")?.value !== bookId) return;
   const wasAvailable = book.status === "Available";
+  const type = wasAvailable ? "Request" : "Waitlist";
+  if (intendedType && type !== intendedType) {
+    renderRequestAction(book);
+    showInlineError("req-id-error", "req-id-error-text", t(wasAvailable ? "req_err_now_available" : "req_err_now_unavailable"), false);
+    return;
+  }
   // My own request for this book is still live (or it's with me): nothing to add.
   if (!wasAvailable && myRequestOn(book)) {
     showInlineError("req-id-error", "req-id-error-text", t("req_err_already_requested"), false);
@@ -169,12 +184,14 @@ export async function submitBookRequest(event) {
   // Member ID) and, for a Request, the email the owner may use while it's
   // live. The owner's email is never looked up here.
   const reqId = `${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
-  const type = wasAvailable ? "Request" : "Waitlist";
   const fields = { bookId: String(book.id), bookTitle: book.title, type, requesterName: memberName, handoff, station, createdAt: nowTs, requestedAt: serverTimestamp() };
   try {
     const batch = writeBatch(db);
     if (wasAvailable) {
       batch.update(doc(db, "artifacts", appId, "public", "data", "books", String(book.id)), { status: "Requested", lastEvent: "requested", lastEventAt: serverTimestamp() });
+      if (book.tier === "pass-along") {
+        batch.set(doc(db, "artifacts", appId, "public", "data", "book_request_links", String(book.id)), { requestId: reqId });
+      }
       addBookEvent(batch, book.id, "requested");
     } else {
       // Joining a waitlist doesn't change the book: its history step goes

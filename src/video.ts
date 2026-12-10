@@ -16,29 +16,30 @@ const LOCAL_VIDEOS = {
   ja: { src: "video/book-and-chai-intro-ja.mp4", poster: "video/book-and-chai-intro-ja-poster.jpg", captions: "video/book-and-chai-intro-ja.vtt", lang: "ja", label: "日本語" }
 };
 
-function playButton() {
+function playButton(label = t("video_intro")) {
   return `<button type="button" class="video-play cursor-pointer">
     <svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
-    <span>${escapeHtml(t("video_intro"))}</span>
+    <span>${escapeHtml(label)}</span>
   </button>`;
 }
 
-function renderLocalVideo(slot, video) {
+function renderLocalVideo(slot, video, { playLabel, videoLabel = t("video_play") } = {}) {
   const base = import.meta.env.BASE_URL;
   const key = `local:${video.src}`;
   // Keep a playing video when nothing changed.
   if (slot.dataset.videoId === key) return;
   slot.dataset.videoId = key;
   slot.innerHTML = `
-    <video class="video-local" playsinline preload="none" poster="${base}${video.poster}" aria-label="${escapeHtml(t("video_play"))}">
+    <video class="video-local" playsinline preload="none" poster="${base}${video.poster}" aria-label="${escapeHtml(videoLabel)}">
       <source src="${base}${video.src}" type="video/mp4" />
-      <track kind="captions" src="${base}${video.captions}" srclang="${video.lang}" label="${video.label}" />
+      ${video.captions ? `<track kind="captions" src="${base}${video.captions}" srclang="${video.lang}" label="${video.label}" />` : ""}
     </video>
-    ${playButton()}`;
+    ${playButton(playLabel)}`;
   const player = slot.querySelector("video");
   const button = slot.querySelector(".video-play");
   button.addEventListener("click", () => {
     player.controls = true;
+    player.tabIndex = 0;
     player.focus({ preventScroll: true });
     button.remove();
     player.play().catch(() => {
@@ -82,6 +83,19 @@ export function renderVideo() {
     slot.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&hl=${lang}&cc_lang_pref=${lang}" title="Book &amp; Chai" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
     slot.querySelector("iframe").focus({ preventScroll: true });
   });
+}
+
+export function renderTutorial() {
+  const tutorial = document.getElementById("tutorial-modal");
+  const slot = document.getElementById("tutorial-video-slot");
+  if (!tutorial || !slot || tutorial.classList.contains("hidden")) return;
+  window.addEventListener("resize", renderTutorial);
+
+  const layout = window.innerWidth < 768 ? "mobile" : "desktop";
+  slot.dataset.layout = layout;
+  const path = `video/book-and-chai-tutorial-${currentLang}-${layout}`;
+  const label = t("tutorial_link");
+  renderLocalVideo(slot, { src: `${path}.mp4`, poster: `${path}-poster.jpg` }, { playLabel: label, videoLabel: label });
 }
 
 export function showYouTubeLink() {

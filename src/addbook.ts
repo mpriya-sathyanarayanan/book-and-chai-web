@@ -81,6 +81,7 @@ export async function submitNewBook(event) {
     batch.set(doc(db, "artifacts", appId, "public", "data", "book_contacts", bookId), {
       ownerMemberId: memberId,
       ownerEmail,
+      ...(tier === "pass-along" ? { holderSince: serverTimestamp() } : {}),
       updatedAt: Date.now()
     });
     addBookEvent(batch, bookId, "listed");

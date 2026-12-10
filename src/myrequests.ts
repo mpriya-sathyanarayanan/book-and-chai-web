@@ -95,6 +95,7 @@ export async function claimHandedToMe() {
       batch.set(doc(db, "artifacts", appId, "public", "data", "book_contacts", id), {
         ownerMemberId: currentMember.id,
         ownerEmail: currentMember.email,
+        holderSince: serverTimestamp(),
         updatedAt: Date.now()
       });
       batch.update(doc(db, "artifacts", appId, "public", "data", "books", id), { owner: currentMember.name || book.owner });

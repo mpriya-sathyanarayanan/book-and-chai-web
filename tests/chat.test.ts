@@ -218,6 +218,12 @@ describe("Chats stay, and open from Requests in Conversations", () => {
       "req-handoff": "Local Station Handoff (Free)", "req-station": "Shibuya"
     });
     await submit("submitBookRequest", "#req-form");
+    const requestId = writesTo("requests")[0].path.split("/").pop()!;
+    for (const collection of ["requests", "owner_requests"]) {
+      const path = pathOf(collection, requestId);
+      // The fake keeps the serverTimestamp sentinel until the test resolves it.
+      putDoc(path, { ...fake.store.get(path), requestedAt: Date.now() });
+    }
     await settle();
     click(document.querySelector('[data-book-action="chat"][data-book-id="pass-1"]'));
     await settle();

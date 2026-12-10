@@ -78,6 +78,9 @@ service cloud.firestore {
     function requestPath(reqId) {
       return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/requests/$(reqId);
     }
+    function bookRequestLinkPath(bookId) {
+      return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/book_request_links/$(bookId);
+    }
     function ownerRequestPath(reqId) {
       return /databases/$(database)/documents/artifacts/book-and-chai-japan/public/data/owner_requests/$(reqId);
     }
@@ -139,13 +142,41 @@ service cloud.firestore {
     // Lend books: only the owner (from the private book_contacts record) may
     // change the status, except that any member may request an Available book.
     function lendMoveAllowed(bookId) {
-      return resource.data.tier == 'pass-along'
-        || request.resource.data.status == resource.data.status
+      return request.resource.data.status == resource.data.status
         || (resource.data.status == 'Available' && request.resource.data.status == 'Requested')
         // The member who asked for it cancels their request (My requests).
         || (resource.data.status == 'Requested' && request.resource.data.status == 'Available'
             && cancelledNow(bookId))
         || get(contactsPath(bookId)).data.ownerMemberId == sessionMember();
+    }
+
+    function isPassAlongRecipient(bookId) {
+      let contacts = get(contactsPath(bookId)).data;
+      let handover = get(requestPath(contacts.handoverRequestId)).data;
+      return handover.bookId == bookId && handover.type == 'Request'
+        && handover.requesterMemberId == sessionMember();
+    }
+
+    function isNewBookRequest(bookId, requestId) {
+      let r = getAfter(requestPath(requestId)).data;
+      return r.bookId == bookId && r.type == 'Request'
+        && r.requesterMemberId == sessionMember() && r.requestedAt == request.time;
+    }
+
+    function passAlongMoveAllowed(bookId) {
+      let from = resource.data.status;
+      let to = request.resource.data.status;
+      let contacts = get(contactsPath(bookId)).data;
+      return (from == 'Available' && to == 'Requested'
+            && isNewBookRequest(bookId, getAfter(bookRequestLinkPath(bookId)).data.requestId))
+        || (from == 'Requested' && to == 'Available'
+            && (contacts.ownerMemberId == sessionMember() || cancelledNow(bookId)))
+        || (from == 'Requested' && to == 'Borrowed' && contacts.ownerMemberId == sessionMember()
+            && getAfter(contactsPath(bookId)).data.get('handoverRequestId', '') != contacts.get('handoverRequestId', ''))
+        || (from == 'Borrowed' && to == 'Available'
+            && (('handoverRequestId' in contacts && isPassAlongRecipient(bookId)
+                 && getAfter(contactsPath(bookId)).data.ownerMemberId == sessionMember())
+                || (!('handoverRequestId' in contacts) && contacts.ownerMemberId == sessionMember())));
     }
 
     // ---------- member counter ----------
@@ -227,7 +258,7 @@ service cloud.firestore {
         && validStatus(request.resource.data.status)
         && validMove(resource.data.status, request.resource.data.status)
         && stampMatchesMove(request.resource.data, resource.data)
-        && lendMoveAllowed(bookId)
+        && (resource.data.tier == 'pass-along' ? passAlongMoveAllowed(bookId) : lendMoveAllowed(bookId))
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner'])
             || (resource.data.tier == 'pass-along'
                 && request.resource.data.status == 'Available'
@@ -241,8 +272,7 @@ service cloud.firestore {
         && str(request.resource.data.owner, 100)
         && resource.data.tier == 'pass-along'
         && resource.data.status == 'Borrowed'
-        && 'handoverRequestId' in get(contactsPath(bookId)).data
-        && get(requestPath(get(contactsPath(bookId)).data.handoverRequestId)).data.requesterMemberId == sessionMember()
+        && isPassAlongRecipient(bookId)
         && getAfter(contactsPath(bookId)).data.ownerMemberId == sessionMember();
 
       // My page: the owner (or Pass Along holder) may delete their book while
@@ -309,53 +339,52 @@ service cloud.firestore {
         && !existsAfter(bookPath(bookId)));
     }
 
+    // Join a Pass Along status change to its request without exposing the ID.
+    match /artifacts/book-and-chai-japan/public/data/book_request_links/{bookId} {
+      allow create, update: if hasSession()
+        && request.resource.data.keys().hasOnly(['requestId'])
+        && request.resource.data.requestId is string
+        && isNewBookRequest(bookId, request.resource.data.requestId)
+        && get(bookPath(bookId)).data.tier == 'pass-along'
+        && get(bookPath(bookId)).data.status == 'Available'
+        && getAfter(bookPath(bookId)).data.status == 'Requested';
+      allow delete: if isAdmin();
+    }
+
     // ---------- book contacts (private) ----------
-    // The owner's (or Pass Along holder's) email and Member ID for each book.
-    // Only that owner (and the organizer) can read it: other members never
-    // see an owner's email or Member ID. The rules still use it (get() in
-    // rules isn't limited by these read rules) to know who owns a book.
+    // Only the holder and organizer can read these contact details.
     match /artifacts/book-and-chai-japan/public/data/book_contacts/{bookId} {
       allow get, list: if isAdmin()
         || (hasSession() && resource.data.ownerMemberId == sessionMember());
 
       // Only in the same batch that lists the book, and only naming yourself.
       allow create: if isAdmin() || (hasSession()
-        && request.resource.data.keys().hasOnly(['ownerMemberId', 'ownerEmail', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['ownerMemberId', 'ownerEmail', 'updatedAt', 'holderSince'])
         && request.resource.data.ownerMemberId == sessionMember()
         && request.resource.data.ownerEmail == sessionEmail()
         && !exists(bookPath(bookId))
-        && existsAfter(bookPath(bookId)));
+        && existsAfter(bookPath(bookId))
+        && (getAfter(bookPath(bookId)).data.tier != 'pass-along'
+            || request.resource.data.holderSince == request.time));
 
-      // Pass Along: the book moves to its reader. Three ways:
-      //  1. (older books) the member who marks it Available again, in the same
-      //     batch, becomes its holder;
-      //  2. the holder marks it handed over (Requested → Borrowed, same batch)
-      //     and records the live request it went to (handoverRequestId; Lend
-      //     books record it too, so the rules know who borrowed it);
-      //  3. the member who made that request then claims it: they become its
-      //     holder (their page does this when it next loads).
-      // The holder never sees the reader's Member ID; the rules check it.
+      // The holder records the live request at handover. Only its requester
+      // can then claim the Pass Along book, including when relisting it.
       allow update: if isAdmin() || (hasSession() && (
-        (request.resource.data.keys().hasOnly(['ownerMemberId', 'ownerEmail', 'updatedAt'])
-          && request.resource.data.ownerMemberId == sessionMember()
-          && request.resource.data.ownerEmail == sessionEmail()
-          && get(bookPath(bookId)).data.tier == 'pass-along'
-          && get(bookPath(bookId)).data.status != 'Available'
-          && getAfter(bookPath(bookId)).data.status == 'Available')
-        || (resource.data.ownerMemberId == sessionMember()
+        (resource.data.ownerMemberId == sessionMember()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['handoverRequestId', 'updatedAt'])
           && request.resource.data.handoverRequestId is string
+          && (get(bookPath(bookId)).data.tier != 'pass-along'
+              || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['updatedAt']))
           && get(bookPath(bookId)).data.status == 'Requested'
           && getAfter(bookPath(bookId)).data.status == 'Borrowed'
           && get(requestPath(request.resource.data.handoverRequestId)).data.bookId == bookId
           && !('cancelledAt' in get(requestPath(request.resource.data.handoverRequestId)).data)
           && isLiveRequest(get(requestPath(request.resource.data.handoverRequestId)).data))
-        || ('handoverRequestId' in resource.data
-          && request.resource.data.keys().hasOnly(['ownerMemberId', 'ownerEmail', 'updatedAt'])
+        || (isPassAlongRecipient(bookId)
+          && request.resource.data.keys().hasOnly(['ownerMemberId', 'ownerEmail', 'updatedAt', 'holderSince'])
           && request.resource.data.ownerMemberId == sessionMember()
           && request.resource.data.ownerEmail == sessionEmail()
-          && get(requestPath(resource.data.handoverRequestId)).data.requesterMemberId == sessionMember()
-          && get(requestPath(resource.data.handoverRequestId)).data.bookId == bookId
+          && request.resource.data.holderSince == request.time
           && get(bookPath(bookId)).data.tier == 'pass-along'
           && get(bookPath(bookId)).data.status == 'Borrowed')
       ));
@@ -747,16 +776,26 @@ service cloud.firestore {
         return exists(requestPath(chatId))
           && get(requestPath(chatId)).data.requesterMemberId == sessionMember();
       }
-      // The owner: the book's owner now, or the one who stamped the chat
-      // (ownerKey: a hash of their Member ID, so the requester, who can read
-      // the chat, never sees the owner's ID), so a Pass Along book's chats
-      // stay with its owner after the book moves to its reader.
+      // A stamped owner remains the participant after a book changes hands.
+      // Unstamped Pass Along chats belong to the holder at the request time.
       function myKey() {
         return hashing.sha256(sessionMember().lower()).toHexString().lower();
       }
+      function isHolderForRequest() {
+        let r = get(requestPath(chatId)).data;
+        let contacts = get(contactsPath(r.bookId)).data;
+        let since = contacts.get('holderSince', null);
+        let legacySince = contacts.get('updatedAt', null);
+        return contacts.ownerMemberId == sessionMember()
+          && (get(bookPath(r.bookId)).data.tier != 'pass-along'
+              || (r.requestedAt is timestamp
+                  && (since is timestamp ? r.requestedAt >= since
+                      : legacySince is int && r.requestedAt.toMillis() >= legacySince)));
+      }
       function isChatOwner() {
-        return resource.data.get('ownerKey', '') == myKey()
-          || bookOwnerId(resource.data.bookId) == sessionMember();
+        return 'ownerKey' in resource.data
+          ? resource.data.ownerKey == myKey()
+          : isHolderForRequest();
       }
       function chatRole() {
         return isRequester() ? 'member' : isChatOwner() ? 'owner' : '';
@@ -805,10 +844,12 @@ service cloud.firestore {
              && !('ownerKey' in request.resource.data)
              && bookOwnerId(request.resource.data.bookId) != sessionMember()
              && newChatOk('member'))
-            || (bookOwnerId(request.resource.data.bookId) == sessionMember()
+            || (isHolderForRequest()
                 && request.resource.data.ownerKey == myKey()
                 && newChatOk('owner')));
-      allow read: if hasSession() && (isRequester() || isChatOwner());
+      allow get: if hasSession() && (isRequester()
+        || (resource == null ? isHolderForRequest() : isChatOwner()));
+      allow list: if hasSession() && resource.data.ownerKey == myKey();
       allow update: if hasSession() && chatRole() != '' && chatUpdateOk(chatRole());
       // Removing a member or a book (admin page) may clear their chats.
       allow delete: if isAdmin();

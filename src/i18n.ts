@@ -7,7 +7,7 @@ import { renderMemberNav } from "./login";
 import { renderMyPage } from "./mypage";
 import { renderRequestBookMeta } from "./requests";
 import { renderBooks } from "./shelf";
-import { renderVideo } from "./video";
+import { renderVideo, renderTutorial } from "./video";
 
 export let currentLang = localStorage.getItem(STORAGE_LANG_KEY) || "en";
 
@@ -220,6 +220,7 @@ export const I18N = {
     nav_contact_us: "Contact us",
     nav_invite: "Join the Circle →",
     nav_how: "How it works",
+    tutorial_link: "Watch the tutorial",
     nav_faq: "FAQ",
     hero_member_q: "Already a member?",
     video_intro: "Watch the intro · 30 sec",
@@ -329,6 +330,8 @@ export const I18N = {
     action_with_you_tip: "This book was handed over to you. See it on My page.",
     req_err_already_requested: "You've already requested this book. Follow it on My page.",
     req_err_own_book: "You can’t request or join the waitlist for your own book.",
+    req_err_now_available: "This book is now available. Submit a book request to continue.",
+    req_err_now_unavailable: "This book is now unavailable. Join the waitlist to continue.",
     action_on_waitlist_tip: "You're on the waitlist. We'll email you when it's available again.",
     req_err_already_waitlisted: "You're already on the waitlist for this book. We'll email you when it's available again.",
     action_confirm: "Report status",
@@ -734,6 +737,7 @@ export const I18N = {
     nav_contact_us: "お問い合わせ",
     nav_invite: "サークル参加 →",
     nav_how: "使い方",
+    tutorial_link: "使い方動画を見る",
     nav_faq: "よくある質問",
     hero_member_q: "すでにメンバーの方は",
     video_intro: "紹介動画を見る · 30秒",
@@ -843,6 +847,8 @@ export const I18N = {
     action_with_you_tip: "この本はあなたに渡されています。マイページで確認できます。",
     req_err_already_requested: "この本はすでにリクエスト済みです。マイページで確認できます。",
     req_err_own_book: "ご自身の本はリクエストや順番待ちに登録できません。",
+    req_err_now_available: "この本は現在貸出可能です。続けるにはリクエストを送信してください。",
+    req_err_now_unavailable: "この本は現在貸出できません。続けるには順番待ちに登録してください。",
     action_on_waitlist_tip: "順番待ちに登録済みです。空いたらメールでお知らせします。",
     req_err_already_waitlisted: "この本の順番待ちにはすでに登録されています。空いたらメールでお知らせします。",
     action_confirm: "ステータスを報告",
@@ -1092,6 +1098,7 @@ export function setLanguage(lang) {
   });
 
   renderVideo();
+  renderTutorial();
   renderBooks();
   renderMemberNav();
   renderMyPage();

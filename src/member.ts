@@ -12,7 +12,7 @@ import { latestRequestFor, myBooks, renderMyPage } from "./mypage";
 import { claimHandedToMe } from "./myrequests";
 import { bookById, renderBooks } from "./shelf";
 import { appState } from "./state";
-import { toMillis, withTimeout } from "./util";
+import { toMillis, toMillisOrNull, withTimeout } from "./util";
 
 // After a matching Member ID + email, remember it as this visitor's verified
 // session (member_sessions/{uid}). The Firestore rules check this session for
@@ -244,6 +244,55 @@ function syncOwnerRequestListeners() {
       },
       (err) => console.error("My page history error:", err?.code, err?.message, err)
     );
+    const chats = new Map();
+    const chatUnsubs = new Map();
+    const updateChats = () => {
+      ownerChatsByBook.set(bookId, [...chats.values()]);
+      refreshChats();
+    };
+    const syncChats = (rows) => {
+      const isPassAlong = bookById(bookId)?.tier === "pass-along";
+      const since = memberData.holderSince.get(bookId);
+      const ids = new Set(rows
+        .filter((row) => !isPassAlong || (since != null && (toMillisOrNull(row.requestedAt) ?? -1) >= since))
+        .map((row) => String(row.id)));
+      for (const [id, unsub] of chatUnsubs) {
+        if (ids.has(id)) continue;
+        unsub();
+        chatUnsubs.delete(id);
+        chats.delete(id);
+      }
+
+      const memberId = currentMember.id;
+      for (const id of ids) {
+        if (chatUnsubs.has(id)) continue;
+        const ref = doc(db, "artifacts", appId, "public", "data", "chats", id);
+        chatUnsubs.set(id, onSnapshot(ref, (snap) => {
+          const chat = snap.exists() ? { id, ...snap.data() } : null;
+          if (chat) chats.set(id, chat);
+          else chats.delete(id);
+          updateChats();
+          if (chat && !chat.ownerKey && !memberData.myRequests.some((r) => String(r.id) === id)) {
+            emailKey(memberId)
+              .then((ownerKey) => {
+                if (currentMember?.id === memberId && memberData.bookIds.has(bookId)) {
+                  return setDoc(ref, { ownerKey }, { merge: true });
+                }
+              })
+              .catch((err) => console.error("Chat owner stamp error:", err?.code));
+          }
+          renderMemberNav();
+          renderMyPage();
+        }, (err) => {
+          chats.delete(id);
+          updateChats();
+          renderMemberNav();
+          renderMyPage();
+          if (err?.code !== "permission-denied") console.error("My page chat error:", err?.code);
+        }));
+      }
+      updateChats();
+    };
     const unsubRequests = onSnapshot(
       query(dataCol("owner_requests"), where("bookId", "==", bookId)),
       (snap) => {
@@ -251,37 +300,17 @@ function syncOwnerRequestListeners() {
         snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
         ownerRequestsByBook.set(bookId, rows);
         memberData.ownerRequests = [...ownerRequestsByBook.values()].flat();
+        syncChats(rows);
         loadRequesterEmails();
         renderMemberNav();
         renderMyPage();
       },
       (err) => console.error("My page requests error:", err?.code, err?.message, err)
     );
-    // Members' chats about this book (they requested it).
-    const unsubChats = onSnapshot(
-      query(dataCol("chats"), where("bookId", "==", bookId)),
-      (snap) => {
-        const rows = [];
-        snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
-        ownerChatsByBook.set(bookId, rows);
-        refreshChats();
-        // Stamp new chats about my book as mine, so they stay with me even
-        // after this (Pass Along) book moves to its reader.
-        for (const c of rows) {
-          if (c.ownerKey || !currentMember || memberData.myRequests.some((r) => String(r.id) === String(c.id))) continue;
-          emailKey(currentMember.id)
-            .then((ownerKey) => setDoc(doc(db, "artifacts", appId, "public", "data", "chats", c.id), { ownerKey }, { merge: true }))
-            .catch((err) => console.error("Chat owner stamp error:", err?.code, err?.message, err));
-        }
-        renderMemberNav();
-        renderMyPage();
-      },
-      (err) => console.error("My page chats error:", err?.code, err?.message, err)
-    );
     ownerRequestUnsubs.set(bookId, () => {
       unsubEvents();
       unsubRequests();
-      unsubChats();
+      chatUnsubs.forEach((unsub) => unsub());
     });
   }
   memberData.ownerRequests = [...ownerRequestsByBook.values()].flat();
@@ -312,13 +341,13 @@ function loadRequesterEmails() {
 // My books, from my private owner records. A Pass Along book I handed over
 // (handoverRequestId) is no longer mine, even before its reader's page claims
 // it; a Lend book I handed over still is (the record only says who has it).
-// holderSince: when each record was last written (for a Pass Along book,
-// when I became its holder; older owner notifications aren't mine).
+// holderSince identifies when a Pass Along book became mine. Older records
+// use the last contact update as their ownership time.
 let contactRows = [];
 export function refreshOwnedBooks() {
   const owned = contactRows.filter((r) => !(r.handoverRequestId && bookById(r.id)?.tier === "pass-along"));
   const ids = new Set(owned.map((r) => String(r.id)));
-  memberData.holderSince = new Map(owned.map((r) => [String(r.id), Number(r.updatedAt) || 0]));
+  memberData.holderSince = new Map(owned.map((r) => [String(r.id), toMillisOrNull(r.holderSince ?? r.updatedAt)]));
   const changed = ids.size !== memberData.bookIds.size || [...ids].some((id) => !memberData.bookIds.has(id));
   memberData.bookIds = ids;
   if (changed) {

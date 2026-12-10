@@ -347,19 +347,29 @@ document.getElementById("admin-search").addEventListener("keydown", (e) => {
   if (e.key === "Escape") { e.target.value = ""; renderTable(); }
 });
 
+function csvCell(value) {
+  const text = String(value ?? "");
+  // CSV quotes escape delimiters, while the apostrophe marks formulas as text.
+  const formula = typeof value !== "number" &&
+    (/^[\s\p{Cc}\p{Cf}]*[=+\-@＝＋－＠]/u.test(text) || /^[\t\r\n]/.test(text));
+  return `"${(formula ? "'" + text : text).replace(/"/g, '""')}"`;
+}
+
+export function serializeCsv(rows) {
+  const headers = Array.from(new Set(rows.flatMap((r) => Object.keys(r))));
+  return [
+    headers.map(csvCell).join(","),
+    ...rows.map((row) => headers.map((header) => csvCell(row[header])).join(","))
+  ].join("\n");
+}
+
 document.getElementById("export-csv-btn").addEventListener("click", () => {
   const rows = rowsFor(activeTab);
   if (!rows.length) {
     showToast("Nothing to export in this tab.");
     return;
   }
-  const headers = Array.from(new Set(rows.flatMap((r) => Object.keys(r))));
-  const csv = [
-    headers.join(","),
-    ...rows.map((r) =>
-      headers.map((h) => `"${String(r[h] ?? "").replace(/"/g, '""')}"`).join(",")
-    )
-  ].join("\n");
+  const csv = serializeCsv(rows);
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
