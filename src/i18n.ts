@@ -527,7 +527,14 @@ export const I18N = {
     contact_topic_other: "Other",
     contact_msg_label: "Message *",
     contact_msg_ph: "How can we help?",
-    contact_btn_submit: "Send Message"
+    contact_btn_submit: "Send Message",
+    contact_copy_subject: "Copy of your message",
+    contact_copy_intro: "Thank you for contacting Book & Chai. Here is a copy of your message.",
+    contact_copy_message: "Message",
+    contact_copy_footer: "Reply to this email if you’d like to add anything.",
+    contact_sent_title: "Message Sent",
+    contact_sent_with_copy: "We sent a copy to your email address.",
+    contact_sent_without_copy: "Book & Chai received your message, but we couldn’t email you a copy."
   },
   ja: {
     nav_login: "ログイン",
@@ -1044,7 +1051,14 @@ export const I18N = {
     contact_topic_other: "その他",
     contact_msg_label: "メッセージ *",
     contact_msg_ph: "お問い合わせ内容をご記入ください",
-    contact_btn_submit: "メッセージを送信"
+    contact_btn_submit: "メッセージを送信",
+    contact_copy_subject: "お問い合わせの控え",
+    contact_copy_intro: "Book & Chai にお問い合わせいただきありがとうございます。以下は送信内容の控えです。",
+    contact_copy_message: "お問い合わせ内容",
+    contact_copy_footer: "追加でお伝えしたいことがあれば、このメールにご返信ください。",
+    contact_sent_title: "メッセージを送信しました",
+    contact_sent_with_copy: "ご入力のメールアドレスに控えをお送りしました。",
+    contact_sent_without_copy: "Book & Chai にメッセージは届きましたが、控えをメールで送信できませんでした。"
   }
 };
 

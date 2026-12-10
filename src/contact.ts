@@ -2,7 +2,7 @@
 // The Contact us form, and links into it from error messages.
 
 import { CIRCLE_EMAIL } from "./config";
-import { sendCircleEmail } from "./mail";
+import { sendCircleEmail, sendTemplateEmail } from "./mail";
 import { t } from "./i18n";
 import { ALL_MODAL_IDS, closeModal, openModal, showToast } from "./ui";
 import { emailOn } from "./emailSwitches";
@@ -34,29 +34,50 @@ export function appendContactLink(el, prefill) {
 
 export async function submitContactForm(event) {
   event.preventDefault();
+  const form = event.target;
+  const submitButton = form.querySelector('button[type="submit"]');
+  if (submitButton?.disabled) return;
   const name = document.getElementById("contact-name").value.trim();
   const email = document.getElementById("contact-email").value.trim();
-  const topic = document.getElementById("contact-topic").value;
+  const topicField = document.getElementById("contact-topic");
+  const topic = topicField.value;
+  const copyTopic = topicField.selectedOptions[0]?.textContent.trim() || topic;
   const message = document.getElementById("contact-message").value.trim();
 
-  // Sent to the circle inbox through EmailJS; Reply-To is the visitor, so the
-  // circle just replies. Switched off (or not sent): say so instead of
-  // pretending it went.
-  const sent =
-    (await emailOn("contact")) &&
-    (await sendCircleEmail({
-      subject: `Contact: ${topic} — from ${name}`,
-      intro: `New message from the Contact form.`,
-      rows: [["Name", name], ["Email", email], ["Topic", topic], ["Message", message]],
-      footer: "Reply to this email to answer them.",
-      replyTo: email
-    }));
-  if (!sent) {
-    showToast("Not sent", `The contact form couldn't send your message right now. Please email ${CIRCLE_EMAIL || "the circle"} instead.`);
-    return;
-  }
+  if (submitButton) submitButton.disabled = true;
+  try {
+    const sent =
+      (await emailOn("contact")) &&
+      (await sendCircleEmail({
+        subject: `Contact: ${topic} — from ${name}`,
+        intro: "New message from the Contact form.",
+        rows: [["Name", name], ["Email", email], ["Topic", topic], ["Message", message]],
+        footer: "Reply to this email to answer them.",
+        replyTo: email
+      }));
+    if (!sent) {
+      showToast("Not sent", `The contact form couldn't send your message right now. Please email ${CIRCLE_EMAIL || "the circle"} instead.`);
+      return;
+    }
 
-  showToast("Message Sent", "Thank you! We will reply to your email shortly.", { showWordmark: true });
-  event.target.reset();
-  closeModal("contact-modal");
+    let copySent = true;
+    if (email.toLowerCase() !== CIRCLE_EMAIL.toLowerCase()) {
+      // EmailJS permits one send per second. Confirm the circle got its
+      // message before using a second send for the visitor's copy.
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      copySent = await sendTemplateEmail({
+        toEmail: email,
+        toName: name,
+        subject: t("contact_copy_subject"),
+        intro: t("contact_copy_intro"),
+        rows: [[t("contact_topic_label"), copyTopic], [t("contact_copy_message"), message]],
+        footer: t("contact_copy_footer")
+      });
+    }
+    showToast(t("contact_sent_title"), t(copySent ? "contact_sent_with_copy" : "contact_sent_without_copy"), { showWordmark: true });
+    form.reset();
+    closeModal("contact-modal");
+  } finally {
+    if (submitButton) submitButton.disabled = false;
+  }
 }
