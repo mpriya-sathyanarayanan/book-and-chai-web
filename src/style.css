@@ -653,8 +653,8 @@ body.is-member .guest-only, body:not(.is-member) .member-only { display: none !i
     padding: .75rem;
     border-radius: 14px;
   }
-  .join-popup-title { font-size: .95rem; }
-  .join-popup-desc { display: none; }
+  .join-popup-title { font-size: .9rem; }
+  .join-popup-desc { margin-top: .3rem; font-size: .75rem; line-height: 1.4; }
   .join-popup-actions { margin-top: .55rem; }
   .join-popup-close { top: .3rem; right: .3rem; }
 }
