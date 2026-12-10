@@ -73,7 +73,7 @@ describe("Admin page: Clear test database", () => {
         expect(document.querySelector(`[data-test-member="${id}"]`)).not.toBeNull();
       }
       expect(new Set(aliases).size).toBe(3);
-      expect(document.querySelectorAll("#table-body [data-test-user-email]")).toHaveLength(3);
+      for (const alias of aliases) expect(document.getElementById("table-body")?.textContent).toContain(alias);
       expect(fake.store.get(`${DATA}/members/BC-TEST-003`)).toMatchObject({ phone: "0000000000", city: "Japan" });
     } finally {
       vi.unstubAllEnvs();

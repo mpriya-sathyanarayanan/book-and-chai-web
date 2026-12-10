@@ -20,19 +20,6 @@ export function renderTestUsersPanel() {
   removeTestUsersButton.disabled = testUsersBusy || count === 0;
 }
 
-document.addEventListener("click", async (event) => {
-  const button = event.target.closest("[data-test-user-email]");
-  if (!button) return;
-  const member = store.members.find((m) => m.id === button.dataset.testUserEmail && m.isTest === true);
-  if (!member?.email) return;
-  try {
-    await navigator.clipboard.writeText(member.email);
-    showToast(`Email copied for ${member.memberId}.`);
-  } catch {
-    window.prompt("Copy test email", member.email);
-  }
-});
-
 removeTestUsersButton.addEventListener("click", async () => {
   const ids = store.members.filter(isTestUser).map((member) => member.id);
   if (testUsersBusy || !ids.length) return;
