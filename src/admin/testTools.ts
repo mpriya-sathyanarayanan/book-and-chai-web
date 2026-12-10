@@ -4,34 +4,79 @@ import { collection, doc, getDocs, runTransaction, writeBatch, serverTimestamp }
 import { EMAIL_SWITCHES_DOC } from "../emailSwitchList";
 import { emailKey } from "../emailKey";
 import { findDuplicate } from "../bookMatch";
-import { db, APP_ID, DB_ENV, store, showToast, esc, ref } from "./context";
+import { db, APP_ID, DB_ENV, ADMIN_EMAIL, store, showToast, esc, ref } from "./context";
 
 let testUsersBusy = false;
 const testUsersButton = document.getElementById("testusers-add");
+const removeTestUsersButton = document.getElementById("testusers-remove");
 const testUsersCount = document.getElementById("testusers-n");
 const testUsersList = document.getElementById("testusers-list");
 const testUsersStatus = document.getElementById("testusers-status");
+const isTestUser = (member) => member?.isTest === true;
 
 export function renderTestUsersPanel() {
-  const members = store.members.filter((m) => m.isTest === true).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+  const members = store.members.filter(isTestUser).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
   document.getElementById("testusers-count").textContent = members.length;
   testUsersList.innerHTML = members.map((m) =>
     `<li class="flex flex-wrap items-center gap-x-2 gap-y-1"><strong>${esc(m.name)}</strong><span>${esc(m.memberId)}</span>
       <button type="button" class="bc-btn-outline px-2 py-1 cursor-pointer" data-test-user-email="${esc(m.id)}" aria-label="Copy email for ${esc(m.name)}">Copy email</button></li>`
   ).join("");
   testUsersButton.disabled = testUsersBusy;
+  removeTestUsersButton.disabled = testUsersBusy || members.length === 0;
 }
 
-testUsersList.addEventListener("click", async (event) => {
+document.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-test-user-email]");
   if (!button) return;
   const member = store.members.find((m) => m.id === button.dataset.testUserEmail && m.isTest === true);
   if (!member?.email) return;
   try {
     await navigator.clipboard.writeText(member.email);
-    testUsersStatus.textContent = `Email copied for ${member.memberId}.`;
+    showToast(`Email copied for ${member.memberId}.`);
   } catch {
-    testUsersStatus.textContent = member.email;
+    window.prompt("Copy test email", member.email);
+  }
+});
+
+removeTestUsersButton.addEventListener("click", async () => {
+  const ids = store.members.filter(isTestUser).map((member) => member.id);
+  if (testUsersBusy || !ids.length) return;
+  const environment = DB_ENV === "test" ? "staging" : "production";
+  if (!confirm(`Remove all ${ids.length} test users from ${environment}? Their logins will stop working. Books and activity will be kept.`)) return;
+
+  testUsersBusy = true;
+  renderTestUsersPanel();
+  testUsersStatus.textContent = "Removing test users…";
+  let removed = 0;
+  try {
+    for (let offset = 0; offset < ids.length; offset += 50) {
+      const batch = ids.slice(offset, offset + 50);
+      removed += await runTransaction(db, async (transaction) => {
+        const members = await Promise.all(batch.map((id) => transaction.get(ref("members", id))));
+        const deletedAt = Date.now();
+        const testMembers = members.filter((member) => isTestUser(member.data()));
+        const emailHashes = await Promise.all(testMembers.map((member) => member.data().email ? emailKey(member.data().email) : ""));
+        for (const [index, member] of testMembers.entries()) {
+          const data = member.data();
+          const memberId = member.id;
+          transaction.set(ref("deletions", `${deletedAt}_${memberId}`), {
+            kind: "member", snapshot: { member: data }, memberId, name: data.name || "",
+            email: data.email || "", city: data.city || "", joinedAt: data.createdAt || null,
+            deletedVia: "Admin Dashboard", deletedBy: ADMIN_EMAIL, deletedAt
+          });
+          transaction.delete(ref("members", memberId));
+          transaction.delete(ref("member_directory", memberId));
+          if (emailHashes[index]) transaction.delete(ref("member_emails", emailHashes[index]));
+        }
+        return testMembers.length;
+      });
+    }
+    testUsersStatus.textContent = `Removed ${removed} test ${removed === 1 ? "user" : "users"}.`;
+  } catch (err) {
+    testUsersStatus.textContent = `Stopped after removing ${removed} test users. ${err.message || "Try again."}`;
+  } finally {
+    testUsersBusy = false;
+    renderTestUsersPanel();
   }
 });
 
@@ -51,7 +96,7 @@ testUsersButton.addEventListener("click", async () => {
   try {
     const alphabet = "abcdefghijklmnopqrstuvwxyz234567";
     const aliases = await Promise.all(Array.from({ length: count }, async () => {
-      const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => alphabet[byte & 31]).join("");
+      const token = Array.from(crypto.getRandomValues(new Uint8Array(13)), (byte) => alphabet[byte & 31]).join("");
       const email = `${gmail[1]}+${token}@${gmail[2]}`;
       return { email, hash: await emailKey(email) };
     }));
@@ -78,7 +123,7 @@ testUsersButton.addEventListener("click", async () => {
       for (const [offset, { index, memberId, record, directory }] of available.entries()) {
         const { email, hash } = aliases[offset];
         const name = `[TEST] Test Reader ${index}`;
-        transaction.set(record, { memberId, name, email, isTest: true, createdAt });
+        transaction.set(record, { memberId, name, email, phone: "0000000000", city: "Japan", isTest: true, createdAt });
         transaction.set(directory, { memberId, name, emailHash: hash, createdAt });
         transaction.set(reservations[offset], { createdAt });
       }

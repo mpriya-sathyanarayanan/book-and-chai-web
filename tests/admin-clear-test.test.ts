@@ -65,7 +65,7 @@ describe("Admin page: Clear test database", () => {
       for (const id of ["BC-TEST-003", "BC-TEST-004", "BC-TEST-005"]) {
         const member = fake.store.get(`${DATA}/members/${id}`) as { email: string; isTest: boolean };
         expect(member.isTest).toBe(true);
-        expect(member.email).toMatch(/^circle\+[a-z2-7]{16}@gmail\.com$/);
+        expect(member.email).toMatch(/^circle\+[a-z2-7]{13}@gmail\.com$/);
         aliases.push(member.email);
         const hash = await emailKey(member.email);
         expect(fake.store.get(`${DATA}/member_directory/${id}`)).toMatchObject({ memberId: id, emailHash: hash });
@@ -73,10 +73,32 @@ describe("Admin page: Clear test database", () => {
         expect(document.querySelector(`[data-test-member="${id}"]`)).not.toBeNull();
       }
       expect(new Set(aliases).size).toBe(3);
-      expect(document.querySelectorAll("[data-test-user-email]")).toHaveLength(3);
+      expect(document.querySelectorAll("#testusers-list [data-test-user-email]")).toHaveLength(3);
+      expect(document.querySelectorAll("#table-body [data-test-user-email]")).toHaveLength(3);
+      expect(fake.store.get(`${DATA}/members/BC-TEST-003`)).toMatchObject({ phone: "0000000000", city: "Japan" });
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it("removes only confirmed test users and their login records, keeping books and regular members", async () => {
+    const id = "BC-TEST-003";
+    const member = fake.store.get(`${DATA}/members/${id}`)!;
+    const reservation = await emailKey(String(member.email));
+    const remove = document.getElementById("testusers-remove") as HTMLButtonElement;
+    vi.mocked(window.confirm).mockReturnValueOnce(false);
+    remove.click();
+    expect(fake.store.has(`${DATA}/members/${id}`)).toBe(true);
+
+    remove.click();
+    await vi.waitFor(() => expect(document.getElementById("testusers-status")?.textContent).toBe("Removed 3 test users."));
+    expect(fake.store.has(`${DATA}/members/${id}`)).toBe(false);
+    expect(fake.store.has(`${DATA}/member_directory/${id}`)).toBe(false);
+    expect(fake.store.has(`${DATA}/member_emails/${reservation}`)).toBe(false);
+    expect(fake.store.has(`${DATA}/members/BC-PRIY-001`)).toBe(true);
+    expect(fake.store.has(`${DATA}/books/lend-1`)).toBe(true);
+    expect(fake.store.has(`${DATA}/meta/test_user_counter`)).toBe(true);
+    expect(remove.disabled).toBe(true);
   });
 
   it("shows on Test, and deletes everything but the Email switches after typing CLEAR", async () => {

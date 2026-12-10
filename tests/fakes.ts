@@ -164,7 +164,11 @@ export const firestoreModule = {
     const tx = {
       get: (ref: Ref) => firestoreModule.getDoc(ref),
       set: (ref: Ref, data: Record<string, unknown>, opts?: { merge?: boolean }) => write("set", ref.path, data, Boolean(opts?.merge)),
-      update: (ref: Ref, data: Record<string, unknown>) => write("update", ref.path, data)
+      update: (ref: Ref, data: Record<string, unknown>) => write("update", ref.path, data),
+      delete: (ref: Ref) => {
+        fake.store.delete(ref.path);
+        fake.deletes.push(ref.path);
+      }
     };
     const result = await fn(tx);
     notifyAll();
