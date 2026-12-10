@@ -241,7 +241,11 @@ export function chatEvents(chat) {
     at = asked?.at || 0;
   }
   if (!at) return [];
-  if (request?.type === "Waitlist") return [{ at, key: "waitlist", text: fillTemplate(t("chat_ev_waitlist"), { name: who }) }];
+  if (request?.type === "Waitlist") {
+    const joined = { at, key: "waitlist", text: fillTemplate(t("chat_ev_waitlist"), { name: who }) };
+    const leftAt = toMillisOrNull(request.cancelledAt);
+    return leftAt ? [joined, { at: leftAt, key: "left", text: fillTemplate(t("chat_ev_left"), { name: who }) }] : [joined];
+  }
   const requested = fillTemplate(t("chat_ev_requested"), { name: who });
   if (!book) return [{ at, key: "requested", text: requested }];
   const s = roundSteps(book, at);

@@ -6,9 +6,9 @@ import { emailKey } from "./emailKey";
 import { collection, doc, getDoc, onSnapshot, query, serverTimestamp, setDoc, where } from "firebase/firestore";
 import { appId } from "./config";
 import { currentUser, dataCol, db } from "./firebase";
-import { ensureEvents, eventCache, eventStamp } from "./history";
+import { endLiveEvents, ensureEvents, eventCache, setLiveEvents } from "./history";
 import { renderMemberNav } from "./login";
-import { latestRequestFor, myBooks, renderMyPage } from "./mypage";
+import { latestRequestFor, myBooks, myBorrowing, renderMyPage } from "./mypage";
 import { claimHandedToMe } from "./myrequests";
 import { bookById, renderBooks } from "./shelf";
 import { appState } from "./state";
@@ -169,6 +169,7 @@ function startMemberListeners() {
       if (!d.metadata?.hasPendingWrites) committedIds.add(d.id);
     });
     syncMyChatListeners(committedIds);
+    syncHistoryListeners();
     claimHandedToMe();
     // The shelf shows "On waitlist" for books I'm waiting for; their history
     // tells whether that round has ended.
@@ -223,6 +224,66 @@ function syncMyChatListeners(committedIds) {
   }
 }
 
+// Book histories, live, for my own books and for the books I'm asking for
+// (a request that's open, or a waitlist I'm on): a handover, a return, or
+// the owner's first message ("Messaged") shows at once on both sides, and
+// My page never guesses from a history that hasn't loaded yet.
+const historyUnsubs = new Map(); // bookId -> unsubscribe
+export function syncHistoryListeners() {
+  if (!db || !currentMember) return;
+  const want = new Set(memberData.bookIds);
+  for (const r of myBorrowing()) {
+    const book = bookById(r.bookId);
+    if (book && (book.status !== "Available" || r.type === "Waitlist")) want.add(String(r.bookId));
+  }
+  for (const [bookId, unsub] of historyUnsubs) {
+    if (want.has(bookId)) continue;
+    unsub();
+    historyUnsubs.delete(bookId);
+    // No longer live, but still current for the book as it is now: kept
+    // until the book changes.
+    endLiveEvents(bookId, bookById(bookId));
+  }
+  for (const bookId of want) {
+    if (historyUnsubs.has(bookId)) continue;
+    let active = true; // nothing from this listener once it's stopped
+    historyUnsubs.set(bookId, () => {}); // taken, even if the first snapshot comes back at once
+    const unsub = onSnapshot(
+      collection(db, "artifacts", appId, "public", "data", "books", bookId, "events"),
+      (snap) => {
+        const events = [];
+        snap.forEach((d) => {
+          const e = d.data();
+          events.push({ type: e.type, at: toMillis(e.at) });
+        });
+        if (!active) return;
+        setLiveEvents(bookId, events);
+        renderMemberNav();
+        renderMyPage();
+        renderBooks();
+        claimHandedToMe();
+      },
+      (err) => {
+        console.error("My page history error:", err?.code, err?.message, err);
+        // Not live any more: read it the usual way, and watch again on the next change.
+        if (!active) return;
+        active = false;
+        historyUnsubs.delete(bookId);
+        endLiveEvents(bookId, null);
+      }
+    );
+    if (historyUnsubs.has(bookId)) historyUnsubs.set(bookId, () => {
+      active = false;
+      unsub();
+    });
+    else {
+      // Stopped meanwhile (the first snapshot changed what's wanted).
+      active = false;
+      unsub();
+    }
+  }
+}
+
 // Requests for my books: one live list per book I own or hold. Check-ins
 // on my books come from each book's public history.
 function syncOwnerRequestListeners() {
@@ -236,23 +297,6 @@ function syncOwnerRequestListeners() {
   }
   for (const bookId of memberData.bookIds) {
     if (ownerRequestUnsubs.has(bookId)) continue;
-    // The book's history, live: check-ins (a member asked the circle to
-    // check its status) don't change the book itself.
-    const unsubEvents = onSnapshot(
-      collection(db, "artifacts", appId, "public", "data", "books", bookId, "events"),
-      (snap) => {
-        const events = [];
-        snap.forEach((d) => {
-          const e = d.data();
-          events.push({ type: e.type, at: toMillis(e.at) });
-        });
-        const book = bookById(bookId);
-        eventCache.set(bookId, { stamp: book ? eventStamp(book) : "", events, loading: false });
-        renderMemberNav();
-        renderMyPage();
-      },
-      (err) => console.error("My page history error:", err?.code, err?.message, err)
-    );
     const chats = new Map();
     const chatUnsubs = new Map();
     const updateChats = () => {
@@ -317,7 +361,6 @@ function syncOwnerRequestListeners() {
       (err) => console.error("My page requests error:", err?.code, err?.message, err)
     );
     ownerRequestUnsubs.set(bookId, () => {
-      unsubEvents();
       unsubRequests();
       chatUnsubs.forEach((unsub) => unsub());
     });
@@ -363,6 +406,7 @@ export function refreshOwnedBooks() {
     syncOwnerRequestListeners();
     renderBooks();
   }
+  syncHistoryListeners();
 }
 
 export function requesterEmail(req) {
@@ -371,6 +415,9 @@ export function requesterEmail(req) {
 
 function stopMemberListeners() {
   memberUnsubs.forEach((fn) => fn());
+  historyUnsubs.forEach((fn) => fn());
+  for (const bookId of historyUnsubs.keys()) endLiveEvents(bookId, null);
+  historyUnsubs.clear();
   memberUnsubs = [];
   ownerRequestUnsubs.forEach((fn) => fn());
   ownerRequestUnsubs = new Map();

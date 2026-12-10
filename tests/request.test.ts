@@ -296,7 +296,7 @@ describe("Waitlist: one entry per round", () => {
     expect(text("req-id-error-text")).toContain("already on the waitlist");
   });
 
-  it("lets the member join again once the book was available and is taken again", async () => {
+  it("keeps the member on the waitlist after another member requested it first (as My page and the emails do)", async () => {
     takeBook();
     fill(asVarun("lend-1"));
     await submit("submitBookRequest", FORM);
@@ -307,12 +307,13 @@ describe("Waitlist: one entry per round", () => {
     takeBook({ lastEvent: "requested", lastEventAt: joinedAt + 2000 });
     await settle();
 
-    expect(card("lend-1")?.querySelector(".is-waiting")).toBeNull();
-    expect(card("lend-1")?.querySelector('[data-book-action="request"]')?.textContent).toContain("Waitlist");
+    expect(card("lend-1")?.querySelector(".is-waiting")).not.toBeNull();
+    expect(card("lend-1")?.querySelector('[data-book-action="request"]')).toBeNull();
 
     fill(asVarun("lend-1"));
     await submit("submitBookRequest", FORM);
-    expect(writesTo("requests").filter((w) => (w.data as { type?: string }).type === "Waitlist")).toHaveLength(2);
+    expect(writesTo("requests").filter((w) => (w.data as { type?: string }).type === "Waitlist")).toHaveLength(1);
+    expect(text("req-id-error-text")).toContain("already on the waitlist");
   });
 
   it("keeps the member on the waitlist while the book is only handed over", async () => {

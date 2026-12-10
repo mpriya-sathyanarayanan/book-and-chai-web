@@ -314,14 +314,12 @@ describe("mail helper: a requester cancelled", () => {
     put("requests/w1", { bookId: "lend-1", type: "Waitlist", requesterMemberId: AIKO.id, requesterName: "Aiko", requesterContact: AIKO.email, requestedAt: ts(500) });
   });
 
-  it("emails the owner and the waitlist, once", () => {
-    expect(run({ action: "cancelled", idToken: token("u-varun"), bookId: "lend-1" })).toEqual({ ok: true, sent: 2 });
-    expect(sent.map((m) => m.to)).toEqual([PRIYA.email, AIKO.email]);
-    expect(sent[0].subject).toBe('Book & Chai: Request cancelled: "The Psychology of Money"');
-    expect(sent[0].htmlBody).toContain("Varun cancelled their request");
-    expect(sent[0].replyTo).toBeUndefined();
+  it("emails the waitlist (not the owner: they see it on My page), once", () => {
+    expect(run({ action: "cancelled", idToken: token("u-varun"), bookId: "lend-1" })).toEqual({ ok: true, sent: 1 });
+    expect(sent.map((m) => m.to)).toEqual([AIKO.email]);
+    expect(sent[0].subject).toBe('Book & Chai: "The Psychology of Money" is available again');
     expect(run({ action: "cancelled", idToken: token("u-varun"), bookId: "lend-1" })).toMatchObject({ sent: 0 });
-    expect(sent).toHaveLength(2);
+    expect(sent).toHaveLength(1);
   });
 
   it("only for the member who cancelled, right when they did", () => {
