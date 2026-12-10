@@ -196,7 +196,17 @@ describe("My page", () => {
     expect(panel()).toContain("The Psychology of Money");
     expect(panel()).not.toContain("Ikigai"); // Varun's book
     expect(panel()).toContain("Requested by Varun");
+    expect(panel()).not.toContain(VARUN.email);
     expect(document.querySelector('#my-panel .progress-steps li.is-current')?.textContent).toContain("Requested");
+
+    const bookCard = () => document.querySelector<HTMLDetailsElement>('details[data-my-book="lend-1"]')!;
+    expect(bookCard().open).toBe(true);
+    bookCard().open = false;
+    await settle();
+    tab("notifications");
+    tab("books");
+    expect(bookCard().open).toBe(false);
+    bookCard().open = true;
 
     fake.writes = [];
     click(document.querySelector('[data-my-action="handed-over"][data-book-id="lend-1"]'));
@@ -315,7 +325,8 @@ describe("My page", () => {
     tab("requests");
     const savedRequest = document.querySelector<HTMLDetailsElement>('#my-panel [data-request-id="r2"]');
     expect(savedRequest?.open).toBe(false);
-    expect(savedRequest?.querySelector("summary")?.textContent).toContain("Handed over to you");
+    expect(savedRequest?.querySelector(".my-request-history-status")?.textContent).toBe("Ended");
+    expect(savedRequest?.querySelector(".my-req-info")?.textContent).toContain("Handed over to you");
     savedRequest!.open = true;
     await settle();
     tab("books");
@@ -1219,12 +1230,14 @@ describe("My requests", () => {
     await logIn(VARUN);
     tab("requests");
     expect(text("my-req-count")).toBe("1");
-    expect(card("lend-1")?.textContent).toContain("You requested it from Priya");
-    expect(card("lend-1")?.textContent).toContain("Waiting for Priya to arrange the handoff.");
+    expect(card("lend-1")?.querySelector("summary .stamp-lend")).not.toBeNull();
+    expect(card("lend-1")?.querySelector("summary")?.textContent).toContain("The Psychology of Money");
+    expect(card("lend-1")?.querySelector(".my-req-info")?.textContent).toContain("You requested it from Priya");
+    expect(card("lend-1")?.querySelector(".my-req-info")?.textContent).toContain("Waiting for Priya to arrange the handoff.");
     expect(card("lend-1")?.querySelectorAll(".progress-steps li.is-current")[0]?.textContent).toContain("Requested");
   });
 
-  it("keeps earlier requests for the same book and removes only the selected request", async () => {
+  it("keeps earlier requests for the same book with an Ended tag", async () => {
     seedRequest();
     putRequest("old-request", { ...fake.store.get(pathOf("requests", "r1")), createdAt: Date.now() - 3600000 });
     await logIn(VARUN);
@@ -1232,11 +1245,9 @@ describe("My requests", () => {
     expect(text("my-req-count")).toBe("2");
     const old = () => document.querySelector<HTMLDetailsElement>('details[data-request-id="old-request"]');
     expect(old()?.open).toBe(false);
-    expect(old()?.querySelector("summary")?.textContent).toContain("This request has ended");
-    click(old()?.querySelector('[data-my-action="req-cancel"]') ?? null);
-    click(old()?.querySelector('[data-my-action="req-cancel-yes"]') ?? null);
-    await settle();
-    expect(old()).toBeNull();
+    expect(old()?.querySelector(".my-req-info")?.textContent).toContain("This request has ended");
+    expect(old()?.querySelector("summary .my-request-history-status")?.textContent).toBe("Ended");
+    expect(old()?.querySelector('[data-my-action="req-cancel"]')).toBeNull();
     expect(document.querySelector('details[data-request-id="r1"]')).not.toBeNull();
     expect(fake.store.get(pathOf("books", "lend-1"))?.status).toBe("Requested");
   });
@@ -1258,16 +1269,20 @@ describe("My requests", () => {
     expect(writesTo("request_cancels")[0]).toMatchObject({ path: pathOf("request_cancels", "lend-1"), data: { bookId: "lend-1", reqId: "r1", requesterName: "Varun" } });
     expect(writesTo("events")[0].data).toMatchObject({ type: "cancelled" });
     expect(fake.store.get(pathOf("books", "lend-1"))).toMatchObject({ status: "Available" });
-    // Gone from My requests and from my notifications.
-    expect(card("lend-1")).toBeNull();
+    expect(card("lend-1")?.querySelector(".my-req-state")?.textContent).toBe("Cancelled");
+    expect(card("lend-1")?.querySelector(".progress-steps")).not.toBeNull();
+    expect(card("lend-1")?.querySelector('[data-my-action="req-cancel"]')).toBeNull();
     tab("notifications");
     expect(panel()).not.toContain("You requested “The Psychology of Money”");
-    // The owner's view is marked too, so it drops off their list.
+    // The owner sees the same status in My request.
     expect(writesTo("owner_requests")[0]).toMatchObject({ op: "update", path: pathOf("owner_requests", "r1") });
     // No email: the cancellation shows on the owner's My page.
     expect(fake.emails).toHaveLength(0);
     expect(fake.helperCalls).toEqual([]);
     expect(fake.helperEmails).toEqual([]);
+    await logIn(PRIYA);
+    tab("requests");
+    expect(card("lend-1")?.querySelector(".my-req-state")?.textContent).toBe("Cancelled");
   });
 
   it("still cancels an older request that has no owner's view yet", async () => {
@@ -1339,22 +1354,16 @@ describe("My requests", () => {
     expect(card("lend-1")?.querySelector('[data-my-action="request-now"]')).not.toBeNull();
   });
 
-  it("a request that fell through has ended: Remove only marks my own entry", async () => {
+  it("keeps a request that fell through marked Ended with the option to request again", async () => {
     seedRequest({ createdAt: Date.now() - 60000 });
     putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Available", lastEvent: "available", lastEventAt: Date.now() });
     await logIn(VARUN);
     tab("requests");
     expect(card("lend-1")?.textContent).toContain("Your request has ended. The book is available again");
     expect(card("lend-1")?.querySelector('[data-my-action="request-now"]')?.textContent).toBe("Request again");
-    // The button replaces the book's progress bar.
-    expect(card("lend-1")?.querySelector(".progress-steps")).toBeNull();
-    act("req-cancel");
-    fake.writes = [];
-    act("req-cancel-yes");
-    await settle();
-    expect(writesTo("books").length).toBe(0);
-    expect(writesTo("requests")[0].path).toBe(pathOf("requests", "r1"));
-    expect(card("lend-1")).toBeNull();
+    expect(card("lend-1")?.querySelector(".progress-steps")).not.toBeNull();
+    expect(card("lend-1")?.querySelector("summary .my-request-history-status")?.textContent).toBe("Ended");
+    expect(card("lend-1")?.querySelector('[data-my-action="req-cancel"]')).toBeNull();
   });
 
   it("another member's later request means mine has ended (no cancel of theirs)", async () => {
@@ -1364,7 +1373,8 @@ describe("My requests", () => {
     // The book is Requested by someone else: join the waitlist instead.
     expect(card("lend-1")?.textContent).toContain("Your request has ended. The book isn't available right now");
     expect(card("lend-1")?.querySelector('[data-my-action="request-now"]')?.textContent).toBe("Join waitlist");
-    expect(card("lend-1")?.textContent).toContain("Remove from this list");
+    expect(card("lend-1")?.querySelector(".my-request-history-status")?.textContent).toBe("Ended");
+    expect(card("lend-1")?.querySelector('[data-my-action="req-cancel"]')).toBeNull();
   });
 
   it("tells the owner when a request is cancelled", async () => {

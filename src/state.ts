@@ -16,5 +16,6 @@ export const appState = {
   // The request whose "Cancel this request?" question is showing on My page.
   confirmCancelId: "",
   expandedRequestIds: new Set(),
+  collapsedBookIds: new Set(),
   openChatId: "" // My page → Messages: the chat that is open ("" = the list)
 };

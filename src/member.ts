@@ -128,6 +128,7 @@ export function setCurrentMember(member) {
   if (changed) {
     appState.openChatId = ""; // another member's chat never stays open
     appState.expandedRequestIds.clear();
+    appState.collapsedBookIds.clear();
     stopMemberListeners();
     if (member) startMemberListeners();
   }
@@ -325,7 +326,7 @@ function syncOwnerRequestListeners() {
 }
 
 // The email of the member whose request is live on each of my Requested
-// books (the rules let me read only that one), for the Email button.
+// books (the rules let me read only that one), for the handoff record.
 function loadRequesterEmails() {
   for (const book of myBooks()) {
     if (book.status !== "Requested") continue;

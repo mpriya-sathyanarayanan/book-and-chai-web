@@ -103,7 +103,10 @@ function showMyTab(tab, focusBookId = "", requestId = "") {
   myFocusRequestId = String(requestId || "");
   if (id && tab === "books") {
     const idx = myBooksSorted().findIndex((b) => String(b.id) === id);
-    if (idx >= 0) myPages.books = Math.floor(idx / MY_PAGE_SIZE) + 1;
+    if (idx >= 0) {
+      myPages.books = Math.floor(idx / MY_PAGE_SIZE) + 1;
+      appState.collapsedBookIds.delete(id);
+    }
   } else if ((id || myFocusRequestId) && tab === "requests") {
     const requests = myRequestCardsSorted();
     const idx = requests.findIndex(({ r }) => myFocusRequestId ? String(r.id) === myFocusRequestId : String(r.bookId) === id);
@@ -199,21 +202,23 @@ export function statusLabel(status) {
   return status === "Available" ? t("status_available_label") : status === "Requested" ? t("status_requested_label") : t("status_borrowed_label");
 }
 
-// withStatus: false on a waitlist card (where the book is now is someone
-// else's business; the member only needs to know they're waiting).
-export function myBookHead(book, withWaitlist = true, withStatus = true) {
-  const stamp = book.tier === "pass-along"
+export function myBookHead(book, { showWaitlist = true, showStatus = true } = {}) {
+  const stamp = !book.tier ? "" : book.tier === "pass-along"
     ? `<span class="stamp-pass">${escapeHtml(t("filter_pass"))}</span>`
     : `<span class="stamp-lend">${escapeHtml(t("filter_lend"))}</span>`;
+  const details = [
+    book.author && `${t("card_by")} ${book.author}`,
+    showStatus && book.status && statusLabel(book.status)
+  ].filter(Boolean).join(" · ");
   return `
-    <div class="flex items-start justify-between gap-3">
-      <div class="min-w-0">
+    <span class="flex flex-1 items-start justify-between gap-3 min-w-0">
+      <span class="min-w-0">
         ${stamp}
-        <h4 class="book-title mt-1.5">${escapeHtml(book.title)}</h4>
-        <p class="text-xs text-sepia mt-0.5">${escapeHtml(t("card_by"))} ${escapeHtml(book.author)}${withStatus ? ` · ${escapeHtml(statusLabel(book.status))}` : ""}</p>
-      </div>
-      ${withWaitlist ? waitlistChip(book) : ""}
-    </div>`;
+        <span class="book-title block mt-1.5">${escapeHtml(book.title)}</span>
+        ${details ? `<span class="block text-xs text-sepia mt-0.5">${escapeHtml(details)}</span>` : ""}
+      </span>
+      ${showWaitlist ? waitlistChip(book) : ""}
+    </span>`;
 }
 
 // Members waiting for one of my books: each member's latest entry for the
@@ -314,8 +319,7 @@ function renderMyBooksPanel() {
       const reqInfo = req
         ? `<div class="my-req-info mt-3">
             <div class="min-w-0">
-              <p class="text-[11px] text-ink">${escapeHtml(fillTemplate(t("my_requested_by"), { name: req.requesterName || t("member_fallback") }))}
-${requesterEmail(req) ? ` · <a class="text-link" href="mailto:${escapeHtml(requesterEmail(req))}">${escapeHtml(requesterEmail(req))}</a>` : ""}</p>
+              <p class="text-[11px] text-ink">${escapeHtml(fillTemplate(t("my_requested_by"), { name: req.requesterName || t("member_fallback") }))}</p>
               <p class="text-[11px] text-sepia mt-0.5">${escapeHtml(handoffLabel(req.handoff) || "")}${req.station ? ` · ${escapeHtml(req.station)}` : ""}</p>
             </div>
             ${mineReq ? "" : messageBtnHtml(req)}
@@ -332,13 +336,13 @@ ${requesterEmail(req) ? ` · <a class="text-link" href="mailto:${escapeHtml(requ
         actions = myActionBtn("pass-on", id, "my_btn_pass_on", true);
       }
       return `
-        <article class="my-card" data-my-book="${escapeHtml(id)}">
-          ${myBookHead(book)}
+        <details class="my-card" data-my-book="${escapeHtml(id)}"${appState.collapsedBookIds.has(id) ? "" : " open"}>
+          <summary class="my-request-summary">${myBookHead(book)}</summary>
           <div class="mt-3">${progressStepsHtml(book)}</div>
           ${reqInfo}
           ${actions ? `<div class="book-actions mt-3">${actions}</div>` : ""}
           ${myDeleteHtml(book)}
-        </article>`;
+        </details>`;
     })
     .join("") + pager;
 }
@@ -429,7 +433,7 @@ function renderNotificationsPanel() {
       const title = fillTemplate(t(`my_notif_${n.kind}`), { name: n.request?.requesterName || t("member_fallback"), title: n.title || "", owner: n.book?.owner || "" });
       const r = n.followUp ? null : n.request;
       const details = r
-        ? `<p class="text-[11px] text-sepia mt-0.5">${[handoffLabel(r.handoff), r.station, requesterEmail(r)].filter(Boolean).map((x) => escapeHtml(x)).join(" · ")}</p>`
+        ? `<p class="text-[11px] text-sepia mt-0.5">${[handoffLabel(r.handoff), r.station].filter(Boolean).map((x) => escapeHtml(x)).join(" · ")}</p>`
         : "";
       return `<li class="${isNew ? "is-new" : ""}">
           <div class="flex items-start justify-between gap-3">

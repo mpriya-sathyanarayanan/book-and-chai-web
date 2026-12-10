@@ -108,6 +108,11 @@ describe("Chat with the owner", () => {
     await send("Saturday works. See you at the east exit.");
     expect(chat().messages.map((m) => m.from)).toEqual(["member", "owner"]);
     expect(chat().lastFrom).toBe("owner");
+    click(document.querySelector('.chat-thread [data-my-action="my-req"]'));
+    const request = document.querySelector(`details[data-request-id="${reqId}"][open]`);
+    expect(request?.textContent).toContain("Shibuya");
+    expect(request?.querySelector(".progress-steps .is-current")?.textContent).toContain("Requested");
+    expect(request?.querySelector(".conversation-btn")?.textContent).toContain("Start a conversation");
 
     // Back to the member: the reply is new for them.
     await logIn(VARUN);

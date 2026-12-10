@@ -542,7 +542,8 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
 .my-request-summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; list-style: none; cursor: pointer; }
 .my-request-summary::-webkit-details-marker { display: none; }
 .my-request-summary::after { content: ""; flex: none; width: .5rem; height: .5rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.my-request-card[open] > .my-request-summary::after { transform: rotate(225deg); }
+.my-card[open] > .my-request-summary::after { transform: rotate(225deg); }
+.my-request-card[open] .my-request-history-status.is-cancelled { display: none; }
 .my-card .book-actions { margin-top: .75rem; padding-top: .75rem; justify-content: flex-start; }
 .my-empty { padding: 1.5rem 0; text-align: center; font-size: .85rem; color: var(--bc-muted); }
 .my-notifs { display: flex; flex-direction: column; gap: .5rem; }
@@ -633,6 +634,9 @@ body.is-member .guest-only, body:not(.is-member) .member-only { display: none !i
 .my-waitlist.has-wait { color: var(--bc-gold-ink); background: var(--bc-gold-tint); border-color: rgba(224, 165, 38, .45); }
 .conversation-btn { display: inline-flex; align-items: center; gap: .4rem; text-align: start; }
 .conversation-btn svg { flex: none; width: .95rem; height: .95rem; }
+.my-card .conversation-btn { min-height: 1.75rem; padding: .2rem .55rem; font-size: .75rem; }
+.my-card .conversation-btn svg { width: .8rem; height: .8rem; }
+.my-request-card .conversation-btn { margin-inline-start: auto; }
 .my-ask { background: var(--bc-gold-tint); border: 1px solid rgba(224, 165, 38, .4); border-radius: 12px; padding: .65rem .75rem; }
 .progress-steps .step-contacted { color: var(--bc-gold-ink); font-weight: 600; }
 
