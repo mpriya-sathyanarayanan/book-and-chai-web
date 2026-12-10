@@ -90,8 +90,12 @@
         <p data-i18n="hero_subtitle" class="hero-sub">
           English books are hard to find in Japan. Book &amp; Chai is a small, friendly circle of readers who lend and pass along the books they love, by station handoff or Japan Post.
         </p>
+      </div>
 
-        <div class="guest-only hero-ctas mt-8">
+      <div id="video-slot" class="video-slot"></div>
+
+      <div class="text-center lg:col-span-2">
+        <div class="guest-only hero-ctas">
           <button type="button" onclick="openModal('invite-modal')" data-i18n="hero_cta_join" class="btn btn-primary btn-lg cursor-pointer">Join the Circle</button>
           <a href="/bookshelf" data-i18n="hero_cta_browse" class="btn btn-outline btn-lg">Browse Shelf</a>
         </div>
@@ -100,9 +104,11 @@
           <button type="button" onclick="onMemberNavClick()" data-i18n="nav_login" class="text-link cursor-pointer">Log in</button>
         </p>
 
+        <button type="button" onclick="openModal('tutorial-modal')" aria-haspopup="dialog" aria-controls="tutorial-modal" class="btn btn-outline hero-tutorial mt-4 cursor-pointer">
+          <svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+          <span data-i18n="tutorial_link">Watch the tutorial</span>
+        </button>
       </div>
-
-      <div id="video-slot" class="video-slot"></div>
     </div>
     <div id="hero-activity" class="wrap member-only hidden mt-8 sm:mt-10">
       <div class="flex flex-wrap items-center gap-3">
@@ -117,13 +123,12 @@
         </button>
       </div>
     </div>
-  </section>
-
-  <section id="shelf-preview" aria-labelledby="shelf-preview-title" class="guest-only hidden pb-12 sm:pb-16">
-    <div class="wrap">
-      <h2 id="shelf-preview-title" data-i18n="shelf_preview_title" class="section-title mb-5">Bookshelf preview</h2>
-      <div id="shelf-preview-books" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"></div>
-    </div>
+    <section id="shelf-preview" aria-labelledby="shelf-preview-title" class="guest-only hidden mt-8 sm:mt-12">
+      <div class="wrap">
+        <h2 id="shelf-preview-title" data-i18n="shelf_preview_title" class="section-title mb-5">Bookshelf preview</h2>
+        <div id="shelf-preview-books" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"></div>
+      </div>
+    </section>
   </section>
 
   <!-- ============ HOW IT WORKS ============ -->
@@ -593,6 +598,16 @@
           Publish to Bookshelf
         </button>
       </form>
+    </div>
+  </div>
+
+  <div id="tutorial-modal" role="dialog" aria-modal="true" aria-labelledby="tutorial-heading" class="fixed inset-0 z-50 hidden items-start justify-center bg-black/45 p-4 overflow-y-auto">
+    <div class="tutorial bg-cream rounded-sm w-full my-auto p-4 sm:p-6 border border-hairline shadow-xl">
+      <div class="flex items-center justify-between gap-4 mb-4">
+        <h2 id="tutorial-heading" data-i18n="tutorial_link" class="font-editorial text-xl text-ink">Watch the tutorial</h2>
+        <button type="button" onclick="closeModal('tutorial-modal')" class="min-w-10 min-h-10 text-sepia hover:text-ink cursor-pointer" aria-label="Close" data-i18n-aria-label="join_popup_close">✕</button>
+      </div>
+      <div id="tutorial-video-slot" class="video-slot"></div>
     </div>
   </div>
 

@@ -53,6 +53,18 @@ describe("Admin page: edit, delete and undo", () => {
     expect(fake.store.get(`${DATA}/book_contacts/lend-1`)?.ownerEmail).toBe("priya.new@example.com");
   });
 
+  it("exports spreadsheet-sensitive headers and values as text", async () => {
+    const { serializeCsv } = await import("../src/admin/table");
+    expect(serializeCsv([
+      { "@header": "=1+1", note: " \t+123", name: 'Reader, "One"', balance: -10 },
+      { "@header": "＝2+2", note: "\tplain text", name: "-One" }
+    ])).toBe([
+      `"'@header","note","name","balance"`,
+      `"'=1+1","' \t+123","Reader, ""One""","-10"`,
+      `"'＝2+2","'\tplain text","'-One",""`
+    ].join("\n"));
+  });
+
   it("deletes a waitlist entry with the owner's copy and the member's waitlist mark", async () => {
     tab("requests");
     click(document.querySelector('[data-delete-request="w1"]'));

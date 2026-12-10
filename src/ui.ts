@@ -5,6 +5,7 @@ import { prefillMemberFields, renderLoginReason, requireLogin } from "./login";
 import { currentMember } from "./member";
 import { hideSharePanel } from "./share";
 import { appState } from "./state";
+import { renderTutorial } from "./video";
 
 const openDialogs = [];
 
@@ -56,6 +57,7 @@ export function openModal(id) {
   }
   modal.classList.remove("hidden");
   modal.classList.add("flex");
+  if (id === "tutorial-modal") renderTutorial();
   if (id === "add-book-modal") {
     hideInlineError("add-id-error");
     hideSharePanel();
@@ -75,6 +77,10 @@ export function closeModal(id) {
   if (!modal || modal.classList.contains("hidden")) return;
   // Closing the login screen without logging in drops what it was opened for.
   if (id === "login-modal") appState.afterLogin = null;
+  if (id === "tutorial-modal") {
+    const player = modal.querySelector("video");
+    if (player && !player.paused) player.pause();
+  }
   const wasActive = modal.hasAttribute("data-active-modal");
   const entryIndex = openDialogs.findIndex((entry) => entry.modal === modal);
   const [entry] = entryIndex >= 0 ? openDialogs.splice(entryIndex, 1) : [];
@@ -135,7 +141,7 @@ export function switchFromRequestToInviteModal() {
   openModal("invite-modal");
 }
 
-export const ALL_MODAL_IDS = ["request-modal", "add-book-modal", "invite-modal", "contact-modal", "mail-modal", "login-modal", "progress-modal"];
+export const ALL_MODAL_IDS = ["request-modal", "add-book-modal", "invite-modal", "contact-modal", "mail-modal", "login-modal", "progress-modal", "tutorial-modal"];
 
 export function showToast(title, message, { showWordmark = false } = {}) {
   const container = document.getElementById("toast-container");

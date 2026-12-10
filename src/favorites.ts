@@ -16,31 +16,35 @@ export function isFavorite(bookId) {
   return Boolean(currentMember && memberData.favorites.has(String(bookId)));
 }
 
-function favoriteRef(bookId) {
-  return doc(db, "artifacts", appId, "public", "data", "favorites", `${currentMember.id}_${bookId}`);
-}
-
 export async function toggleFavorite(bookId) {
   if (!currentMember || !db) return;
+  const memberId = currentMember.id;
   const id = String(bookId);
-  const was = memberData.favorites.has(id);
+  const ref = doc(db, "artifacts", appId, "public", "data", "favorites", `${memberId}_${id}`);
+  const favorites = memberData.favorites;
+  const previous = favorites.get(id);
+  const was = favorites.has(id);
   // Show the change at once; the live list confirms it (or puts it back).
-  if (was) memberData.favorites.delete(id);
-  else memberData.favorites.set(id, Date.now());
+  if (was) favorites.delete(id);
+  else favorites.set(id, Date.now());
   renderBooks();
   renderMyPage();
   try {
-    if (was) await withTimeout(deleteDoc(favoriteRef(id)));
-    else await withTimeout(setDoc(favoriteRef(id), { memberId: currentMember.id, bookId: id, createdAt: serverTimestamp() }));
+    if (was) await withTimeout(deleteDoc(ref));
+    else await withTimeout(setDoc(ref, { memberId, bookId: id, createdAt: serverTimestamp() }));
+    if (currentMember?.id !== memberId) return;
     showToast(t(was ? "fav_removed_title" : "fav_added_title"), t(was ? "fav_removed_msg" : "fav_added_msg"));
   } catch (err) {
     console.error("Favourite save error:", err?.code, err?.message, err);
-    if (was) memberData.favorites.set(id, Date.now());
-    else memberData.favorites.delete(id);
-    renderBooks();
-    renderMyPage();
+    if (currentMember?.id !== memberId) return;
+    if (memberData.favorites === favorites) {
+      if (was) favorites.set(id, previous);
+      else favorites.delete(id);
+      renderBooks();
+      renderMyPage();
+    }
     if (err?.code === "permission-denied" && (await loginExpired())) return;
-    showToast(t("fav_error_title"), saveErrorText(err));
+    if (currentMember?.id === memberId) showToast(t("fav_error_title"), saveErrorText(err));
   }
 }
 

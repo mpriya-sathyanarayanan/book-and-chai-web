@@ -169,6 +169,9 @@ html[lang="ja"] .hero-title-accent { white-space: nowrap; }
   }
 }
 .video-slot video.video-local { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; }
+.tutorial .video-slot { aspect-ratio: 4 / 3; max-width: 100vh; margin-inline: auto; }
+.tutorial .video-slot[data-layout="mobile"] { aspect-ratio: 9 / 16; max-width: 42.1875vh; }
+.tutorial .video-slot video.video-local { background: transparent; }
 .video-slot iframe, .video-slot img.video-poster { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; }
 .video-play {
   position: absolute; right: clamp(.85rem, 2.5vw, 1.45rem); bottom: clamp(.85rem, 2.5vw, 1.45rem);
@@ -585,11 +588,12 @@ body.is-member .guest-only, body:not(.is-member) .member-only { display: none !i
 @keyframes hint-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(224, 165, 38, .55); } 50% { box-shadow: 0 0 0 6px rgba(224, 165, 38, 0); } }
 .hint-pulse { border-color: var(--bc-gold) !important; animation: hint-pulse 1.2s ease-in-out 4; }
 
-.hero-ctas { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.hero-ctas { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .75rem; }
 .hero-ctas > .btn { width: 13rem; max-width: 100%; justify-content: center; text-align: center; }
+.hero-tutorial.btn { border-color: var(--bc-gold); background: var(--bc-gold-tint); }
+.hero-tutorial.btn:hover { border-color: var(--bc-gold-ink); }
 @media (max-width: 639px) {
   .hero-title { text-align: center; }
-  .hero-ctas { justify-content: center; }
   .hero-ctas > .btn { width: 20rem; }
 }
 

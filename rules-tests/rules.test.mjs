@@ -102,23 +102,79 @@ describe("status changes", () => {
     await assertSucceeds(updateDoc(doc(p, D, "books", "lend-1"), { status: "Borrowed", lastEvent: "borrowed", lastEventAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(p, D, "books", "lend-1"), { ownerEmail: "x@y.z" }));
   });
-  it("pass along handover moves contacts in the same batch", async () => {
-    const p = as("p"); await login(p, "p", PRIYA);
-    // contacts alone fails
-    await assertFails(setDoc(doc(p, D, "book_contacts", "pass-1"), { ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email, updatedAt: 2 }));
-    // owner change without contacts fails
-    await assertFails(updateDoc(doc(p, D, "books", "pass-1"), { status: "Available", owner: "Priya" }));
-    const b = writeBatch(p);
-    b.update(doc(p, D, "books", "pass-1"), { status: "Available", owner: "Priya", lastEvent: "available", lastEventAt: serverTimestamp() });
-    b.set(doc(p, D, "book_contacts", "pass-1"), { ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email, updatedAt: 2 });
-    await assertSucceeds(b.commit());
-    // can't claim with someone else's email
-    const v = as("v"); await login(v, "v", VARUN);
-    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), D, "books", "pass-1"), { status: "Borrowed" }));
-    const b2 = writeBatch(v);
-    b2.update(doc(v, D, "books", "pass-1"), { status: "Available", owner: "Varun" });
-    b2.set(doc(v, D, "book_contacts", "pass-1"), { ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email, updatedAt: 3 });
-    await assertFails(b2.commit());
+  it("only the recorded recipient can claim a Pass Along handoff", async () => {
+    const reader = as("p"); await login(reader, "p", PRIYA);
+    const holder = as("v"); await login(holder, "v", VARUN);
+    const contacts = { ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email, updatedAt: 2, holderSince: serverTimestamp() };
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), D, "books", "pass-1"), {
+      status: "Requested", lastEvent: "requested", lastEventAt: Timestamp.fromMillis(1000)
+    }));
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), D, "requests", "r-pass"), {
+      bookId: "pass-1", type: "Request", requesterMemberId: PRIYA.id, requestedAt: Timestamp.fromMillis(1000)
+    }));
+    const move = (db) => updateDoc(doc(db, D, "books", "pass-1"), {
+      status: "Borrowed", lastEvent: "borrowed", lastEventAt: serverTimestamp()
+    });
+    await assertFails(move(reader));
+    await assertFails(move(holder));
+    const handover = writeBatch(holder);
+    handover.update(doc(holder, D, "books", "pass-1"), {
+      status: "Borrowed", lastEvent: "borrowed", lastEventAt: serverTimestamp()
+    });
+    handover.update(doc(holder, D, "book_contacts", "pass-1"), { handoverRequestId: "r-pass" });
+    await assertSucceeds(handover.commit());
+
+    await assertFails(setDoc(doc(reader, D, "book_contacts", "pass-1"), { ...contacts, ownerEmail: VARUN.email }));
+    await assertFails(updateDoc(doc(reader, D, "books", "pass-1"), { owner: PRIYA.name }));
+    const claim = writeBatch(reader);
+    claim.set(doc(reader, D, "book_contacts", "pass-1"), contacts);
+    claim.update(doc(reader, D, "books", "pass-1"), { owner: PRIYA.name });
+    await assertSucceeds(claim.commit());
+    await assertFails(updateDoc(doc(holder, D, "books", "pass-1"), { status: "Available" }));
+    await assertSucceeds(updateDoc(doc(reader, D, "books", "pass-1"), {
+      status: "Available", lastEvent: "available", lastEventAt: serverTimestamp()
+    }));
+  });
+
+  it("a Pass Along request changes availability only with its matching request", async () => {
+    const reader = as("p"); await login(reader, "p", PRIYA);
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), D, "books", "pass-1"), { status: "Available" }));
+    await assertFails(updateDoc(doc(reader, D, "books", "pass-1"), {
+      status: "Requested", lastEvent: "requested", lastEventAt: serverTimestamp()
+    }));
+    const batch = writeBatch(reader);
+    addRequest(batch, reader, "pass-request", { bookId: "pass-1", tier: "pass-along",
+      requesterMemberId: PRIYA.id, requesterName: PRIYA.name, requesterContact: PRIYA.email });
+    batch.set(doc(reader, D, "book_request_links", "pass-1"), { requestId: "pass-request" });
+    batch.set(ev(reader, "pass-1", "requested"), { type: "requested", at: serverTimestamp() });
+    await assertSucceeds(batch.commit());
+    await assertFails(getDoc(doc(reader, D, "book_request_links", "pass-1")));
+  });
+
+  it("lets a recorded recipient claim and relist a Pass Along book together", async () => {
+    const reader = as("p"); await login(reader, "p", PRIYA);
+    await env.withSecurityRulesDisabled(async (c) => {
+      const db = c.firestore();
+      await setDoc(doc(db, D, "requests", "handed-over"), { bookId: "pass-1", type: "Request", requesterMemberId: PRIYA.id });
+      await updateDoc(doc(db, D, "book_contacts", "pass-1"), { handoverRequestId: "handed-over" });
+    });
+    const batch = writeBatch(reader);
+    batch.update(doc(reader, D, "books", "pass-1"), {
+      status: "Available", owner: PRIYA.name, lastEvent: "available",
+      lastEventAt: serverTimestamp(), availableAt: serverTimestamp()
+    });
+    batch.set(doc(reader, D, "book_contacts", "pass-1"), {
+      ownerMemberId: PRIYA.id, ownerEmail: PRIYA.email, updatedAt: 2, holderSince: serverTimestamp()
+    });
+    batch.set(ev(reader, "pass-1", "relisted"), { type: "passed_along", at: serverTimestamp() });
+    await assertSucceeds(batch.commit());
+  });
+
+  it("keeps a legacy Pass Along listing with its recorded holder", async () => {
+    const reader = as("p"); await login(reader, "p", PRIYA);
+    await assertFails(updateDoc(doc(reader, D, "books", "pass-1"), {
+      status: "Available", lastEvent: "available", lastEventAt: serverTimestamp()
+    }));
   });
   it("pass along mark available without handover (owner unchanged) works", async () => {
     const v = as("v"); await login(v, "v", VARUN);
@@ -861,7 +917,7 @@ describe("chats", () => {
     await assertSucceeds(getDoc(doc(v, D, "chats", "r1")));
     const p = as("p"); await login(p, "p", PRIYA);
     await assertSucceeds(getDoc(doc(p, D, "chats", "r1")));
-    await assertSucceeds(getDocs(query(collection(p, D, "chats"), where("bookId", "==", "lend-1"))));
+    await assertFails(getDocs(query(collection(p, D, "chats"), where("bookId", "==", "lend-1"))));
     const a = as("a"); await login(a, "a", AIKO);
     await assertFails(getDoc(doc(a, D, "chats", "r1")));
     await assertFails(getDocs(query(collection(a, D, "chats"), where("bookId", "==", "lend-1"))));
@@ -889,11 +945,48 @@ describe("chats", () => {
     await assertFails(add(a, "member"));
   });
 
-  it("the stamped owner keeps the chat after the book's owner record moves on (Pass Along)", async () => {
-    const p = as("p"); await login(p, "p", PRIYA);
-    await setDoc(doc(p, D, "chats", "r1"), first("owner", { ownerKey: key(PRIYA.id) }));
-    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), D, "book_contacts", "lend-1"), { ownerMemberId: VARUN.id, ownerEmail: VARUN.email, updatedAt: 9 }));
-    await assertSucceeds(getDoc(doc(p, D, "chats", "r1")));
-    await assertSucceeds(getDocs(query(collection(p, D, "chats"), where("ownerKey", "==", key(PRIYA.id)))));
+  it("keeps stamped conversations private after a Pass Along handoff", async () => {
+    const originalHolder = as("v"); await login(originalHolder, "v", VARUN);
+    const requester = as("p"); await login(requester, "p", PRIYA);
+    const nextHolder = as("a"); await login(nextHolder, "a", AIKO);
+    const bookId = "pass-1";
+    await env.withSecurityRulesDisabled(async (c) => {
+      const db = c.firestore();
+      for (const id of ["old-stamped", "old-unstamped", "old-unstarted"]) {
+        await setDoc(doc(db, D, "requests", id), {
+          bookId, requesterMemberId: PRIYA.id, requestedAt: Timestamp.fromMillis(1000)
+        });
+      }
+    });
+    await assertSucceeds(setDoc(doc(originalHolder, D, "chats", "old-stamped"), first("owner", {
+      bookId, ownerKey: key(VARUN.id)
+    })));
+    await assertSucceeds(setDoc(doc(requester, D, "chats", "old-unstamped"), first("member", { bookId })));
+    await assertSucceeds(getDoc(doc(originalHolder, D, "chats", "old-unstamped")));
+
+    await env.withSecurityRulesDisabled(async (c) => {
+      const db = c.firestore();
+      await setDoc(doc(db, D, "book_contacts", bookId), {
+        ownerMemberId: AIKO.id, ownerEmail: AIKO.email, holderSince: Timestamp.fromMillis(2000), updatedAt: 1
+      });
+      await setDoc(doc(db, D, "requests", "new-request"), {
+        bookId, requesterMemberId: PRIYA.id, requestedAt: Timestamp.fromMillis(3000)
+      });
+    });
+    for (const id of ["old-stamped", "old-unstamped"]) {
+      await assertFails(getDoc(doc(nextHolder, D, "chats", id)));
+      await assertSucceeds(getDoc(doc(requester, D, "chats", id)));
+    }
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), D, "book_contacts", bookId), {
+      holderSince: deleteField(), updatedAt: 2000
+    }));
+    await assertFails(getDoc(doc(nextHolder, D, "chats", "old-unstamped")));
+    await assertSucceeds(getDoc(doc(originalHolder, D, "chats", "old-stamped")));
+    await assertSucceeds(getDocs(query(collection(originalHolder, D, "chats"), where("ownerKey", "==", key(VARUN.id)))));
+    await assertFails(setDoc(doc(nextHolder, D, "chats", "old-unstarted"), first("owner", {
+      bookId, ownerKey: key(AIKO.id)
+    })));
+    await assertSucceeds(setDoc(doc(requester, D, "chats", "new-request"), first("member", { bookId })));
+    await assertSucceeds(getDoc(doc(nextHolder, D, "chats", "new-request")));
   });
 });
