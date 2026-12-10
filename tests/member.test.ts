@@ -1248,7 +1248,8 @@ describe("My requests", () => {
     click(old()?.querySelector('[data-my-action="req-cancel"]') ?? null);
     click(old()?.querySelector('[data-my-action="req-cancel-yes"]') ?? null);
     await settle();
-    expect(old()).toBeNull();
+    expect(old()?.querySelector("summary .my-request-history-status")?.textContent).toBe("Removed");
+    expect(old()?.querySelector('[data-my-action="req-cancel"]')).toBeNull();
     expect(document.querySelector('details[data-request-id="r1"]')).not.toBeNull();
     expect(fake.store.get(pathOf("books", "lend-1"))?.status).toBe("Requested");
   });
@@ -1371,7 +1372,7 @@ describe("My requests", () => {
     expect(writesTo("requests")[0].path).toBe(pathOf("requests", "r1"));
     expect(writesTo("requests")[0].data).toHaveProperty("removedAt");
     expect(writesTo("owner_requests")).toHaveLength(0);
-    expect(card("lend-1")).toBeNull();
+    expect(card("lend-1")?.querySelector(".my-req-state")?.textContent).toBe("Removed");
   });
 
   it("another member's later request means mine has ended (no cancel of theirs)", async () => {

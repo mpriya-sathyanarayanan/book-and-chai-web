@@ -501,7 +501,7 @@ service cloud.firestore {
       // My requests: the member who asked can cancel (cancelledAt, once).
       // A waitlist entry any time. A Request that is still the book's live
       // one only in the same batch that puts the book back to Available
-      // (request_cancels). removedAt only hides an ended request in the
+      // (request_cancels). removedAt marks an ended request in the
       // requester's history without changing its cancellation status.
       allow update: if isAdmin() || (hasSession()
         && resource.data.requesterMemberId == sessionMember()

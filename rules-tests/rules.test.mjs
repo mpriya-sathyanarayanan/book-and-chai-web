@@ -854,16 +854,16 @@ describe("members cancelling their own requests (My requests)", () => {
     await login(v, "uv", VARUN);
     await assertFails(cancelBatch(v));
   });
-  it("only lets the requester hide an ended request without marking it cancelled", async () => {
+  it("only lets the requester mark an ended request as removed without cancelling it", async () => {
     const v = as("uv");
     const p = as("up");
     await login(v, "uv", VARUN);
     await login(p, "up", PRIYA);
-    const hide = (db) => updateDoc(doc(db, D, "requests", "r1"), { removedAt: serverTimestamp() });
-    await assertFails(hide(v));
+    const remove = (db) => updateDoc(doc(db, D, "requests", "r1"), { removedAt: serverTimestamp() });
+    await assertFails(remove(v));
     await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), D, "books", "lend-1"), { status: "Available" }));
-    await assertFails(hide(p));
-    await assertSucceeds(hide(v));
+    await assertFails(remove(p));
+    await assertSucceeds(remove(v));
     const result = await getDoc(doc(v, D, "requests", "r1"));
     expect(result.data()).not.toHaveProperty("cancelledAt");
   });
