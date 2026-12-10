@@ -315,8 +315,7 @@ function renderMyBooksPanel() {
       const reqInfo = req
         ? `<div class="my-req-info mt-3">
             <div class="min-w-0">
-              <p class="text-[11px] text-ink">${escapeHtml(fillTemplate(t("my_requested_by"), { name: req.requesterName || t("member_fallback") }))}
-${requesterEmail(req) ? ` · <a class="text-link" href="mailto:${escapeHtml(requesterEmail(req))}">${escapeHtml(requesterEmail(req))}</a>` : ""}</p>
+              <p class="text-[11px] text-ink">${escapeHtml(fillTemplate(t("my_requested_by"), { name: req.requesterName || t("member_fallback") }))}</p>
               <p class="text-[11px] text-sepia mt-0.5">${escapeHtml(handoffLabel(req.handoff) || "")}${req.station ? ` · ${escapeHtml(req.station)}` : ""}</p>
             </div>
             ${mineReq ? "" : messageBtnHtml(req)}
@@ -430,7 +429,7 @@ function renderNotificationsPanel() {
       const title = fillTemplate(t(`my_notif_${n.kind}`), { name: n.request?.requesterName || t("member_fallback"), title: n.title || "", owner: n.book?.owner || "" });
       const r = n.followUp ? null : n.request;
       const details = r
-        ? `<p class="text-[11px] text-sepia mt-0.5">${[handoffLabel(r.handoff), r.station, requesterEmail(r)].filter(Boolean).map((x) => escapeHtml(x)).join(" · ")}</p>`
+        ? `<p class="text-[11px] text-sepia mt-0.5">${[handoffLabel(r.handoff), r.station].filter(Boolean).map((x) => escapeHtml(x)).join(" · ")}</p>`
         : "";
       return `<li class="${isNew ? "is-new" : ""}">
           <div class="flex items-start justify-between gap-3">

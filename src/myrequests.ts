@@ -244,6 +244,28 @@ function requestBookDetails(tier, book, showStatus) {
   ].filter(Boolean).join(" · ");
 }
 
+function requestCardHtml({ r, book }, { summary, metadata, progress, notice = "", conversation = "", actions = "", management = "" }) {
+  const requestId = String(r.id);
+  const expanded = appState.expandedRequestIds.has(requestId) || appState.confirmCancelId === requestId;
+  const handoff = [handoffLabel(r.handoff), r.station].filter(Boolean).join(" · ");
+  return `
+    <details class="my-card my-request-card" data-my-req="${escapeHtml(String(r.bookId))}" data-request-id="${escapeHtml(requestId)}"${expanded ? " open" : ""}>
+      <summary class="my-request-summary"><span class="min-w-0">
+        <span class="book-title block">${escapeHtml(book?.title || r.bookTitle || "")}</span>
+        ${summary}
+      </span></summary>
+      ${metadata ? `<p class="text-xs text-sepia mt-2">${escapeHtml(metadata)}</p>` : ""}
+      ${notice ? `<p class="text-xs text-forest mt-1.5 leading-relaxed">${escapeHtml(notice)}</p>` : ""}
+      ${progress ? `<div class="mt-3">${progress}</div>` : ""}
+      ${handoff || conversation ? `<div class="my-req-info flex-wrap mt-3">
+        ${handoff ? `<p class="text-xs text-sepia">${escapeHtml(handoff)}</p>` : ""}
+        ${conversation}
+      </div>` : ""}
+      ${actions ? `<div class="book-actions mt-3">${actions}</div>` : ""}
+      ${management}
+    </details>`;
+}
+
 export function renderMyRequestsPanel() {
   const all = myRequestCardsSorted();
   const { list, pager } = myPageSlice("reqs", all);
@@ -257,30 +279,21 @@ export function renderMyRequestsPanel() {
         const { r, book, state, latest } = x;
         const id = String(r.bookId);
         const requestId = String(r.id);
-        const expanded = appState.expandedRequestIds.has(requestId) || appState.confirmCancelId === requestId;
-        const title = escapeHtml(book?.title || r.bookTitle || "");
-        const cardStart = `<details class="my-card my-request-card" data-my-req="${escapeHtml(id)}" data-request-id="${escapeHtml(requestId)}"${expanded ? " open" : ""}>`;
         if (x.incoming) {
           const name = r.requesterName || r.memberName || t("member_fallback");
           const chat = memberData.chats.get(requestId);
           const active = book && book.status !== "Available" && String(latestRequestFor(id)?.id) === requestId;
           const metadata = requestBookDetails(book?.tier, book, active);
-          const handoff = [handoffLabel(r.handoff), r.station].filter(Boolean).join(" · ");
           const requestedAt = r.type && reqTime(r);
           const progress = book && r.type === "Request" && requestedAt
             ? active ? progressStepsHtml(book) : myRoundProgress(book, requestedAt).html
             : "";
-          return `${cardStart}
-            <summary class="my-request-summary"><span class="min-w-0">
-              <span class="book-title block">${title}</span>
-              <span class="block text-xs text-sepia mt-1">${escapeHtml(fillTemplate(t("my_req_incoming"), { name }))}</span>
-            </span></summary>
-            ${metadata ? `<p class="text-xs text-sepia mt-2">${escapeHtml(metadata)}</p>` : ""}
-            ${requestedAt ? `<p class="text-xs text-sepia mt-1" title="${escapeHtml(exactTime(requestedAt))}">${escapeHtml(t(r.type === "Waitlist" ? "chat_state_waitlist" : "step_requested"))} · ${escapeHtml(timeAgo(requestedAt))}</p>` : ""}
-            ${handoff ? `<p class="text-xs text-sepia mt-1">${escapeHtml(handoff)}</p>` : ""}
-            ${progress ? `<div class="mt-3">${progress}</div>` : ""}
-            ${chat || !r.cancelledAt ? `<div class="mt-3">${conversationButtonHtml("owner", requestId, chat)}</div>` : ""}
-          </details>`;
+          const summary = `<span class="block text-[11px] text-sepia mt-1">${escapeHtml(fillTemplate(t("my_req_incoming"), { name }))}${requestedAt ? ` · <span title="${escapeHtml(exactTime(requestedAt))}">${escapeHtml(timeAgo(requestedAt))}</span>` : ""}</span>
+            ${requestedAt ? `<span class="my-req-state block text-xs text-ink mt-1">${escapeHtml(t(r.type === "Waitlist" ? "chat_state_waitlist" : "step_requested"))}</span>` : ""}`;
+          return requestCardHtml(x, {
+            summary, metadata, progress,
+            conversation: chat || !r.cancelledAt ? conversationButtonHtml("owner", requestId, chat) : ""
+          });
         }
         // On a waitlist (not yet available again): just "you're waiting",
         // without the book's status or progress (another member's round).
@@ -302,22 +315,17 @@ export function renderMyRequestsPanel() {
             ? `<button type="button" disabled class="book-btn-secondary is-waiting">${escapeHtml(t("my_btn_return_reported"))}</button>`
             : myActionBtn("return-it", id, "my_btn_return_it", true);
         }
-        return `
-        ${cardStart}
-          <summary class="my-request-summary">
-            <span class="min-w-0">
-              <span class="book-title block">${title}</span>
-              ${myRequestLine(x)}
-            </span>
-          </summary>
-          ${metadata ? `<p class="text-xs text-sepia mt-2">${escapeHtml(metadata)}</p>` : ""}
-          ${other ? `<p class="text-xs text-forest mt-1.5 leading-relaxed">${escapeHtml(t("req_other_copy"))}</p>` : ""}
-          ${book && !again && !waitingOnly && !(state === "ended" && r.type === "Waitlist") ? `<div class="mt-3">${state === "ended" ? myRoundProgress(book, reqTime(r)).html : progressStepsHtml(book)}</div>` : ""}
-          ${actions ? `<div class="book-actions mt-3">${actions}</div>` : ""}
-          ${memberData.chats.has(requestId) || (latest && book && canMessageOwner(book))
-            ? `<div class="mt-2">${conversationButtonHtml("request", id, memberData.chats.get(requestId), requestId)}</div>` : ""}
-          ${myCancelHtml(x)}
-        </details>`;
+        const showProgress = book && !again && !waitingOnly && !(state === "ended" && r.type === "Waitlist");
+        const chat = memberData.chats.get(requestId);
+        return requestCardHtml(x, {
+          summary: myRequestLine(x),
+          metadata,
+          notice: other ? t("req_other_copy") : "",
+          progress: showProgress ? (state === "ended" ? myRoundProgress(book, reqTime(r)).html : progressStepsHtml(book)) : "",
+          conversation: chat || (latest && book && canMessageOwner(book)) ? conversationButtonHtml("request", id, chat, requestId) : "",
+          actions,
+          management: myCancelHtml(x)
+        });
       })
       .join("") + pager
   );

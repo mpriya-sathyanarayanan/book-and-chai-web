@@ -196,6 +196,7 @@ describe("My page", () => {
     expect(panel()).toContain("The Psychology of Money");
     expect(panel()).not.toContain("Ikigai"); // Varun's book
     expect(panel()).toContain("Requested by Varun");
+    expect(panel()).not.toContain(VARUN.email);
     expect(document.querySelector('#my-panel .progress-steps li.is-current')?.textContent).toContain("Requested");
 
     const bookCard = () => document.querySelector<HTMLDetailsElement>('details[data-my-book="lend-1"]')!;
