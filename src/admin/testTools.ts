@@ -6,64 +6,87 @@ import { emailKey } from "../emailKey";
 import { findDuplicate } from "../bookMatch";
 import { db, APP_ID, DB_ENV, store, showToast, esc, ref } from "./context";
 
-const testUserIds = ["BC-TEST-001", "BC-TEST-002"];
 let testUsersBusy = false;
 const testUsersButton = document.getElementById("testusers-add");
+const testUsersCount = document.getElementById("testusers-n");
+const testUsersList = document.getElementById("testusers-list");
+const testUsersStatus = document.getElementById("testusers-status");
 
 export function renderTestUsersPanel() {
-  const members = testUserIds.map((id) => store.members.find((m) => m.id === id && m.isTest === true)).filter(Boolean);
+  const members = store.members.filter((m) => m.isTest === true).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
   document.getElementById("testusers-count").textContent = members.length;
-  document.getElementById("testusers-list").innerHTML = members.map((m) =>
-    `<li><strong>${esc(m.name)}</strong> · ${esc(m.memberId)} · ${esc(m.email)}</li>`
+  testUsersList.innerHTML = members.map((m) =>
+    `<li class="flex flex-wrap items-center gap-x-2 gap-y-1"><strong>${esc(m.name)}</strong><span>${esc(m.memberId)}</span>
+      <button type="button" class="bc-btn-outline px-2 py-1 cursor-pointer" data-test-user-email="${esc(m.id)}" aria-label="Copy email for ${esc(m.name)}">Copy email</button></li>`
   ).join("");
-  testUsersButton.disabled = testUsersBusy || members.length === testUserIds.length;
+  testUsersButton.disabled = testUsersBusy;
 }
+
+testUsersList.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-test-user-email]");
+  if (!button) return;
+  const member = store.members.find((m) => m.id === button.dataset.testUserEmail && m.isTest === true);
+  if (!member?.email) return;
+  try {
+    await navigator.clipboard.writeText(member.email);
+    testUsersStatus.textContent = `Email copied for ${member.memberId}.`;
+  } catch {
+    testUsersStatus.textContent = member.email;
+  }
+});
 
 testUsersButton.addEventListener("click", async () => {
   if (testUsersBusy) return;
-  const status = document.getElementById("testusers-status");
+  const count = testUsersCount.valueAsNumber;
+  if (!testUsersCount.reportValidity() || !Number.isInteger(count)) return;
   const inbox = (import.meta.env.VITE_CIRCLE_EMAIL || "").trim().toLowerCase();
   const gmail = inbox.match(/^([^@+\s]+)(?:\+[^@\s]+)?@(gmail\.com|googlemail\.com)$/);
   if (!gmail) {
-    status.textContent = "Configure the Book & Chai Gmail address before creating test users.";
+    testUsersStatus.textContent = "Configure the Book & Chai Gmail address before creating test users.";
     return;
   }
   testUsersBusy = true;
   renderTestUsersPanel();
-  status.textContent = "Creating test users…";
+  testUsersStatus.textContent = "Creating test users…";
   try {
-    const candidates = await Promise.all(testUserIds.map(async (memberId, index) => {
-      const token = Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const alphabet = "abcdefghijklmnopqrstuvwxyz234567";
+    const aliases = await Promise.all(Array.from({ length: count }, async () => {
+      const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => alphabet[byte & 31]).join("");
       const email = `${gmail[1]}+${token}@${gmail[2]}`;
-      return {
-        member: { memberId, name: `[TEST] Test Reader ${index + 1}`, email, isTest: true, createdAt: Date.now() },
-        record: ref("members", memberId),
-        directory: ref("member_directory", memberId),
-        reservation: ref("member_emails", await emailKey(email))
-      };
+      return { email, hash: await emailKey(email) };
     }));
     await runTransaction(db, async (transaction) => {
-      const missing = [];
-      for (const candidate of candidates) {
-        const { member, record, directory, reservation } = candidate;
-        const [existing, active, reserved] = await Promise.all([
-          transaction.get(record), transaction.get(directory), transaction.get(reservation)
-        ]);
-        if (existing.data()?.isTest === true && active.exists()) continue;
-        if (existing.exists() || active.exists() || reserved.exists()) {
-          throw new Error(`${member.memberId} or its email is already reserved. No users were added.`);
-        }
-        missing.push(candidate);
+      const counter = ref("meta", "test_user_counter");
+      const last = (await transaction.get(counter)).data()?.last ?? 2;
+      const available = aliases.map((_, offset) => {
+        const index = last + offset + 1;
+        const memberId = `BC-TEST-${String(index).padStart(3, "0")}`;
+        return { index, memberId, record: ref("members", memberId), directory: ref("member_directory", memberId) };
+      });
+      const existingMembers = await Promise.all(available.flatMap(({ record, directory }) =>
+        [transaction.get(record), transaction.get(directory)]
+      ));
+      if (existingMembers.some((member) => member.exists())) {
+        throw new Error("A test Member ID is already reserved. No users were added.");
       }
-      for (const { member, record, directory, reservation } of missing) {
-        transaction.set(record, member);
-        transaction.set(directory, { memberId: member.memberId, name: member.name, emailHash: reservation.id, createdAt: member.createdAt });
-        transaction.set(reservation, { createdAt: member.createdAt });
+      const reservations = aliases.map(({ hash }) => ref("member_emails", hash));
+      const existingReservations = await Promise.all(reservations.map((reservation) => transaction.get(reservation)));
+      if (existingReservations.some((reservation) => reservation.exists()) || new Set(aliases.map(({ hash }) => hash)).size !== count) {
+        throw new Error("An email alias was already reserved. Try again to generate new aliases.");
       }
+      const createdAt = Date.now();
+      for (const [offset, { index, memberId, record, directory }] of available.entries()) {
+        const { email, hash } = aliases[offset];
+        const name = `[TEST] Test Reader ${index}`;
+        transaction.set(record, { memberId, name, email, isTest: true, createdAt });
+        transaction.set(directory, { memberId, name, emailHash: hash, createdAt });
+        transaction.set(reservations[offset], { createdAt });
+      }
+      transaction.set(counter, { last: last + count });
     });
-    status.textContent = "Test users are ready. No emails were sent.";
+    testUsersStatus.textContent = `Created ${count} test ${count === 1 ? "user" : "users"}. No emails were sent.`;
   } catch (err) {
-    status.textContent = err.message || "Could not create test users.";
+    testUsersStatus.textContent = err.message || "Could not create test users.";
   } finally {
     testUsersBusy = false;
     renderTestUsersPanel();

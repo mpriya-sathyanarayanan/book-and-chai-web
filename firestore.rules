@@ -186,6 +186,10 @@ service cloud.firestore {
     // so a script can't run the member numbers up.
     // Email switches (admin page): which emails the site sends. The site reads them before each send; only the admin changes them.
     // Keys: src/emailSwitchList.ts.
+    match /artifacts/book-and-chai-japan/public/data/meta/test_user_counter {
+      allow read, write: if isAdmin();
+    }
+
     match /artifacts/book-and-chai-japan/public/data/meta/email_switches {
       allow read: if isSignedIn();
       allow create, update: if isAdmin()
