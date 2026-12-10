@@ -16,7 +16,7 @@ import {
 import { handoffLabel, t } from "./i18n";
 import { renderMemberNav } from "./login";
 import { currentMember, loadMemberSession, memberData, requesterEmail } from "./member";
-import { cancelMyRequest, myRequestCardsSorted, myRequestOn, renderMyRequestsPanel, tellOwnerReturned } from "./myrequests";
+import { cancelMyRequest, handedToMe, myRequestCardsSorted, renderMyRequestsPanel, tellOwnerReturned } from "./myrequests";
 import {
   getNotifSeen,
   isNewNotification,
@@ -330,7 +330,7 @@ function renderMyBooksPanel() {
         actions = myActionBtn("handed-over", id, "my_btn_handed_over", true) + myActionBtn("fell-through", id, "my_btn_fell_through");
       } else if (book.status === "Borrowed" && book.tier !== "pass-along") {
         actions = myActionBtn("returned", id, "my_btn_returned", true);
-      } else if (book.status === "Borrowed" && myRequestOn(book) === "with_me") {
+      } else if (book.status === "Borrowed" && handedToMe(book)) {
         // A Pass Along book passed to me: when I've finished, I put it back
         // on the shelf for the next reader.
         actions = myActionBtn("pass-on", id, "my_btn_pass_on", true);
@@ -410,7 +410,7 @@ function notificationActions(n) {
   }
   const latestForBook = myNotifications().find((x) => x.bookId === n.bookId && x.kind.startsWith("my_"));
   const passOn =
-    latestForBook?.kind === n.kind && latestForBook?.at === n.at && n.kind === "my_handed_over" && n.book.tier === "pass-along" && n.book.status === "Borrowed"
+    latestForBook?.kind === n.kind && latestForBook?.at === n.at && n.kind === "my_handed_over" && n.book.tier === "pass-along" && n.book.status === "Borrowed" && handedToMe(n.book)
       ? myActionBtn("pass-on", n.bookId, "my_btn_pass_on", true)
       : "";
   return `<div class="flex flex-wrap items-center gap-3 mt-2">

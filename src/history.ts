@@ -38,6 +38,28 @@ export function cachedEvents(bookId) {
   return eventCache.get(String(bookId))?.events || [];
 }
 
+/** The book's history has been read at least once (it may be empty for older books). */
+export function historyLoaded(bookId) {
+  const cached = eventCache.get(String(bookId));
+  return Boolean(cached && (!cached.loading || cached.events.length));
+}
+
+// A history watched live (My page: my books and the books I'm asking for)
+// is always current, so it isn't fetched again while its listener runs.
+const liveIds = new Set();
+export function setLiveEvents(bookId, events) {
+  liveIds.add(String(bookId));
+  eventCache.set(String(bookId), { stamp: "live", events, loading: false });
+}
+/** The listener stopped: keep what it had (current for the book as it is now), or forget it. */
+export function endLiveEvents(bookId, book) {
+  const id = String(bookId);
+  liveIds.delete(id);
+  const cached = eventCache.get(id);
+  if (cached && book) eventCache.set(id, { stamp: eventStamp(book), events: cached.events, loading: false });
+  else eventCache.delete(id);
+}
+
 // Load history for these books (again when the book changed), then call onLoaded.
 export function ensureEvents(bookList, onLoaded) {
   if (!db) return;
@@ -45,7 +67,7 @@ export function ensureEvents(bookList, onLoaded) {
     const id = String(book.id);
     const stamp = eventStamp(book);
     const cached = eventCache.get(id);
-    if (cached && (cached.stamp === stamp || cached.loading)) continue;
+    if (liveIds.has(id) || (cached && (cached.stamp === stamp || cached.loading))) continue;
     eventCache.set(id, { stamp, events: cached?.events || [], loading: true });
     getDocs(collection(db, "artifacts", appId, "public", "data", "books", id, "events"))
       .then((snap) => {
@@ -54,11 +76,13 @@ export function ensureEvents(bookList, onLoaded) {
           const e = d.data();
           events.push({ type: e.type, at: toMillis(e.at) });
         });
+        if (liveIds.has(id)) return; // a live listener took over meanwhile
         eventCache.set(id, { stamp, events, loading: false });
         onLoaded?.();
       })
       .catch((err) => {
         console.error("Book history load error:", err?.code, err?.message, err);
+        if (liveIds.has(id)) return;
         eventCache.set(id, { stamp, events: cached?.events || [], loading: false });
       });
   }

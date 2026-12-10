@@ -7,7 +7,7 @@
 //   - "available": an owner marked a book Available again; emails everyone
 //                  on its waitlist.
 //   - "cancelled": a member cancelled their live request, so the book is
-//                  Available again; emails the owner and the waitlist.
+//                  Available again; emails its waitlist (not the owner).
 //   - "available_admin": the organizer fixed a book's status to Available on
 //                  the admin page; emails its waitlist.
 // It checks the caller's member login, and reads the database itself to see
@@ -256,8 +256,10 @@ function sendAvailableAgain(member, bookId) {
 }
 
 // The member who asked for a book cancelled their live request (My
-// requests): the book is back to Available. request_cancels/{bookId} names
-// the request; it must be the caller's, and just now.
+// requests): the book is back to Available, so its waitlist is told
+// "available again". request_cancels/{bookId} names the request; it must be
+// the caller's, and just now. The owner gets no email (they see the cancel
+// on My page; owner cancellation emails were removed in Dec 2026).
 function sendCancelled(member, bookId) {
   if (!/^[A-Za-z0-9_-]{1,80}$/.test(bookId)) return { ok: false, error: "bad_request" };
   var c = getDoc("request_cancels/" + bookId);
@@ -271,23 +273,8 @@ function sendCancelled(member, bookId) {
   }
   var delivery = "cancelled_" + bookId + "_" + Date.parse(c.cancelledAt);
   if (getDoc("mail_log/" + delivery)) return { ok: true, sent: 0, duplicate: true };
-  var sent = 0;
   var contacts = getDoc("book_contacts/" + bookId);
-  var title = String(book.title || "your book");
-  var name = String(c.requesterName || r.requesterName || "A member");
-  if (contacts && isEmail(contacts.ownerEmail) && contacts.ownerMemberId !== member.id) {
-    if (sendOnce([delivery + "_owner"], {
-      to: String(contacts.ownerEmail),
-      subject: 'Book & Chai: Request cancelled: "' + title + '"',
-      name: "Book & Chai",
-      htmlBody: emailHtml(
-        name + ' cancelled their request for your book "' + title + '". It\'s back on the shelf as Available.',
-        [["Book", title], ["Cancelled by", name], ["Status now", "Available"]],
-        "Nothing to do: members on the waitlist are told it's available again. " + SITE_URL
-      )
-    })) sent++;
-  }
-  return { ok: true, sent: sent + emailWaitlist(bookId, book, [member.id, contacts && contacts.ownerMemberId], delivery) };
+  return { ok: true, sent: emailWaitlist(bookId, book, [member.id, contacts && contacts.ownerMemberId], delivery) };
 }
 
 // "Available again" to everyone whose latest entry for the book is a

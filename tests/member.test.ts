@@ -325,7 +325,8 @@ describe("My page", () => {
     tab("requests");
     const savedRequest = document.querySelector<HTMLDetailsElement>('#my-panel [data-request-id="r2"]');
     expect(savedRequest?.open).toBe(false);
-    expect(savedRequest?.querySelector(".my-request-history-status")?.textContent).toBe("Ended");
+    // Passed along to Priya: the round went to the end.
+    expect(savedRequest?.querySelector(".my-request-history-status")?.textContent).toBe("Completed");
     expect(savedRequest?.querySelector(".my-req-info")?.textContent).toContain("Handed over to you");
     savedRequest!.open = true;
     await settle();
@@ -1252,7 +1253,7 @@ describe("My requests", () => {
     expect(fake.store.get(pathOf("books", "lend-1"))?.status).toBe("Requested");
   });
 
-  it("cancels a live request after confirming: book back to Available, no email (the owner sees it on My page)", async () => {
+  it("cancels a live request after confirming: book back to Available, no email to the owner (they see it on My page)", async () => {
     seedRequest();
     await logIn(VARUN);
     tab("requests");
@@ -1276,9 +1277,11 @@ describe("My requests", () => {
     expect(panel()).not.toContain("You requested “The Psychology of Money”");
     // The owner sees the same status in My request.
     expect(writesTo("owner_requests")[0]).toMatchObject({ op: "update", path: pathOf("owner_requests", "r1") });
-    // No email: the cancellation shows on the owner's My page.
+    // No email to the owner (it shows on their My page); the mail helper
+    // tells the waitlist it's available again (nobody is waiting here).
     expect(fake.emails).toHaveLength(0);
-    expect(fake.helperCalls).toEqual([]);
+    expect(fake.helperCalls.map((c) => c.action)).toEqual(["cancelled"]);
+    expect(fake.helperCalls[0].body).toMatchObject({ bookId: "lend-1" });
     expect(fake.helperEmails).toEqual([]);
     await logIn(PRIYA);
     tab("requests");

@@ -283,9 +283,21 @@ function mailHelper(body: Record<string, unknown>) {
     const c = fake.store.get(`${DATA}/request_cancels/${body.bookId}`);
     const r = c && fake.store.get(`${DATA}/requests/${c.reqId}`);
     if (!r || r.requesterMemberId !== me) return { ok: false, error: "not_yours" };
-    const owner = fake.store.get(`${DATA}/book_contacts/${body.bookId}`);
-    if (owner) fake.helperEmails.push({ to: String(owner.ownerEmail), kind: "cancelled", bookId: String(body.bookId) });
-    return { ok: true, sent: owner ? 1 : 0 };
+    // Its waitlist hears "available again"; the owner gets no email.
+    const ownerId = ownerOf(body.bookId);
+    const latest = new Map<string, Record<string, unknown>>();
+    for (const [, x] of all) {
+      if (x.bookId !== body.bookId) continue;
+      const prev = latest.get(String(x.requesterMemberId));
+      if (!prev || Number(x.createdAt) > Number(prev.createdAt)) latest.set(String(x.requesterMemberId), x);
+    }
+    let sent = 0;
+    for (const [who, x] of latest) {
+      if (who === me || who === ownerId || x.type !== "Waitlist" || x.cancelledAt) continue;
+      fake.helperEmails.push({ to: String(x.requesterContact), kind: "available", bookId: String(body.bookId) });
+      sent++;
+    }
+    return { ok: true, sent };
   }
   if (body.action === "available") {
     if (ownerOf(body.bookId) !== me) return { ok: false, error: "not_owner" };

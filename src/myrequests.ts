@@ -4,7 +4,8 @@
 import { doc, serverTimestamp, writeBatch } from "firebase/firestore";
 import { appId } from "./config";
 import { db } from "./firebase";
-import { addBookEvent, cachedEvents, ensureEvents, eventCache, myRoundProgress, progressStepsHtml } from "./history";
+import { addBookEvent, cachedEvents, ensureEvents, eventCache, historyLoaded, myRoundProgress, progressStepsHtml } from "./history";
+import { callMailHelper } from "./mail";
 import { handoffLabel, t } from "./i18n";
 import { currentMember, memberData } from "./member";
 import { latestRequestFor, loginExpired, myActionBtn, myBookHead, myBorrowing, myPageSlice, renderMyPage } from "./mypage";
@@ -34,7 +35,9 @@ const REQ_LIVE_WINDOW_MS = 10 * 60 * 1000; // a request is saved up to this long
 
 // Where my request stands: live (waiting for the owner), with_me (handed
 // over to me), waiting (waitlist), ended (fell through, cancelled by the
-// owner, or handed over and back), gone (no longer on the shelf).
+// owner, or handed over and back), gone (no longer on the shelf), or
+// loading (the book was handed over after my request, but its history isn't
+// here yet to say whether it was handed to me or to someone else).
 function myRequestState(r, book) {
   if (!book) return "gone";
   if (r.type === "Waitlist") return "waiting";
@@ -50,31 +53,24 @@ function myRequestState(r, book) {
     // With me if the only step since my request is the handover (no return,
     // and nobody else asked in between).
     const steps = cachedEvents(book.id).filter((e) => e.at > at && MY_REQ_STEPS.has(e.type));
-    if (steps.length ? steps.every((e) => e.type === "handed_over") : book.lastEvent === "borrowed") {
-      return "with_me";
-    }
+    if (steps.length) return steps.every((e) => e.type === "handed_over") ? "with_me" : "ended";
+    if (!historyLoaded(book.id)) return "loading";
+    // Older books kept no history: only the latest change is known.
+    if (book.lastEvent === "borrowed") return "with_me";
   }
   return "ended";
 }
 
-// Am I on this book's waitlist right now? Once per round: my latest entry for
-// the book is a waitlist entry I haven't left, and the book hasn't been
-// Available since I joined (a request that fell through, a return, a
-// pass-along or a cancel makes it Available; then the round is over and I
-// can join the next waitlist). While true, the shelf shows "On waitlist"
-// instead of a Waitlist button, and the form refuses a second entry.
-const BACK_ON_SHELF = new Set(["available", "returned", "passed_along", "cancelled"]);
+// Am I on this book's waitlist right now? Yes while my latest entry for the
+// book is a waitlist entry I haven't left, and the book is taken. That's
+// what My page and the "available again" emails go by: I stay on the
+// waitlist (and keep being told) until I request the book or leave. While
+// true, the shelf shows "On waitlist" instead of a Waitlist button, and the
+// form refuses a second entry.
 export function onWaitlistFor(book) {
   if (!currentMember || !book || book.status === "Available") return false;
   const r = myBorrowing().find((x) => String(x.bookId) === String(book.id));
-  if (!r || r.type !== "Waitlist") return false;
-  const at = reqTime(r);
-  if (cachedEvents(book.id).some((e) => e.at > at && BACK_ON_SHELF.has(e.type))) return false;
-  // History not loaded yet: a book requested again after I joined must have
-  // been Available in between.
-  const changedAt = toMillisOrNull(book.lastEventAt);
-  if (book.lastEvent === "requested" && changedAt !== null && changedAt > at) return false;
-  return true;
+  return Boolean(r && r.type === "Waitlist");
 }
 
 // A handoff belongs to a request, even when the same copy comes back later.
@@ -83,8 +79,9 @@ const claimAttempts = new WeakMap();
 const retryableClaimErrors = new Set(["aborted", "deadline-exceeded", "internal", "resource-exhausted", "unavailable"]);
 
 function canClaimHandoff(r, book) {
+  // Only once the book's history confirms it was handed to me.
   return book?.tier === "pass-along" && book.status === "Borrowed" && r.type !== "Waitlist"
-    && !memberData.bookIds.has(String(book.id)) && myRequestState(r, book) === "with_me";
+    && !memberData.bookIds.has(String(book.id)) && historyLoaded(book.id) && myRequestState(r, book) === "with_me";
 }
 
 async function claimHandoff(member, r, attempted) {
@@ -152,10 +149,20 @@ export function myRequestOn(book) {
   // so a handover shows as "With you" without a page reload.
   ensureEvents([book], renderBooks);
   const state = myRequestState(r, book);
+  // Still loading: keep the card's "✓ With you" (it can't be requested again
+  // meanwhile); My page waits for the history before offering anything.
+  if (state === "loading") return "with_me";
   return state === "live" || state === "with_me" ? state : "";
 }
 
-const MY_REQ_ORDER = { live: 0, with_me: 1, waiting: 2, ended: 3, gone: 4, cancelled: 5 };
+/** The book was handed over to me on my latest request (confirmed by its history). */
+export function handedToMe(book) {
+  if (!currentMember || !book) return false;
+  const r = myBorrowing().find((x) => String(x.bookId) === String(book.id));
+  return Boolean(r && r.type !== "Waitlist" && myRequestState(r, book) === "with_me");
+}
+
+const MY_REQ_ORDER = { live: 0, with_me: 1, loading: 1, waiting: 2, ended: 3, gone: 4, cancelled: 5 };
 function myRequestsSorted() {
   if (!currentMember) return [];
   const latestIds = new Set(myBorrowing().map((r) => r.id));
@@ -242,8 +249,10 @@ function requestCardHtml({ r, book }, { requestDetails, showStatus, progress, en
   const requestId = String(r.id);
   const expanded = appState.expandedRequestIds.has(requestId) || appState.confirmCancelId === requestId;
   const handoff = [handoffLabel(r.handoff), r.station].filter(Boolean).join(" · ");
+  // ended: "done" (the round went to the end: returned, or passed along to
+  // the reader) or any other true value (it ended without that).
   const historyStatus = r.cancelledAt ? (r.type === "Waitlist" ? "my_req_state_left_waitlist" : "my_req_state_cancelled")
-    : ended ? "my_req_ended_tag" : "";
+    : ended === "done" ? "my_req_done_tag" : ended ? "my_req_ended_tag" : "";
   return `
     <details class="my-card my-request-card" data-my-req="${escapeHtml(String(r.bookId))}" data-request-id="${escapeHtml(requestId)}"${expanded ? " open" : ""}>
       <summary class="my-request-summary">
@@ -282,16 +291,26 @@ export function renderMyRequestsPanel() {
           const chat = memberData.chats.get(requestId);
           const active = book && book.status !== "Available" && String(latestRequestFor(id)?.id) === requestId;
           const requestedAt = r.type && reqTime(r);
+          const round = book && r.type === "Request" && requestedAt && !active ? myRoundProgress(book, requestedAt) : null;
           const progress = book && r.type === "Request" && requestedAt
-            ? active ? progressStepsHtml(book) : myRoundProgress(book, requestedAt).html
+            ? active ? progressStepsHtml(book) : round.html
             : "";
+          const handedNow = active && book.status === "Borrowed";
+          const passedOn = handedNow && book.tier === "pass-along";
+          // Where this request stands now, not only that it was made.
+          const stateKey = r.cancelledAt ? (r.type === "Waitlist" ? "my_req_state_left_waitlist" : "my_req_state_cancelled")
+            : r.type === "Waitlist" ? "chat_state_waitlist"
+            : !book ? "my_req_state_gone"
+            : active ? (handedNow ? (passedOn ? "step_passed_along" : "step_handed_over") : "step_requested")
+            : round?.outcome === "returned" ? "step_returned"
+            : round?.outcome === "passed" ? "step_passed_along"
+            : "my_req_ended_tag";
           const requestDetails = `<span class="block text-[11px] text-ink">${escapeHtml(fillTemplate(t("my_req_incoming"), { name }))}${requestedAt ? ` · <span title="${escapeHtml(exactTime(requestedAt))}">${escapeHtml(timeAgo(requestedAt))}</span>` : ""}</span>
-            ${requestedAt || r.cancelledAt ? `<span class="my-req-state block text-xs text-ink mt-1">${escapeHtml(t(r.cancelledAt
-              ? (r.type === "Waitlist" ? "my_req_state_left_waitlist" : "my_req_state_cancelled")
-              : (r.type === "Waitlist" ? "chat_state_waitlist" : "step_requested")))}</span>` : ""}`;
+            ${requestedAt || r.cancelledAt ? `<span class="my-req-state block text-xs text-ink mt-1">${escapeHtml(t(stateKey))}</span>` : ""}`;
+          const finished = passedOn || (round && round.outcome !== "ended");
           return requestCardHtml(x, {
             requestDetails, showStatus: Boolean(active), progress,
-            ended: r.type === "Request" && (!active || (book.tier === "pass-along" && book.status === "Borrowed")),
+            ended: r.type === "Request" && (!active || passedOn) ? (finished ? "done" : true) : false,
             conversation: chat || !r.cancelledAt ? conversationButtonHtml("owner", requestId, chat) : ""
           });
         }
@@ -319,7 +338,9 @@ export function renderMyRequestsPanel() {
         return requestCardHtml(x, {
           requestDetails: myRequestLine(x),
           showStatus: Boolean(book && latest && !waitingOnly),
-          ended: state === "ended" || state === "gone" || (state === "with_me" && book?.tier === "pass-along"),
+          ended: (state === "with_me" && book?.tier === "pass-along") || (state === "ended" && book && r.type !== "Waitlist" && myRoundProgress(book, reqTime(r)).outcome !== "ended")
+            ? "done"
+            : state === "ended" || state === "gone",
           notice: other ? t("req_other_copy") : "",
           progress: showProgress ? (historical ? myRoundProgress(book, reqTime(r)).html : progressStepsHtml(book)) : "",
           conversation: chat || (latest && book && canMessageOwner(book)) ? conversationButtonHtml("request", id, chat, requestId) : "",
@@ -400,6 +421,9 @@ export async function cancelMyRequest(requestId) {
   }
   appState.confirmCancelId = "";
   r.cancelledAt = Date.now();
+  // The book is back on the shelf: the mail helper emails its waitlist
+  // ("available again"), as it does when the owner puts a book back.
+  if (state === "live" && book) callMailHelper("cancelled", { bookId: String(book.id) });
   if (state === "live" && book) {
     book.status = "Available";
     book.lastEvent = "available";
