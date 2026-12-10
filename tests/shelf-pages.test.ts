@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isHidden, loadSite, PRIYA } from "./site";
 import { pathOf, putDoc } from "./fakes";
 
@@ -35,6 +35,7 @@ describe("Bookshelf pages", () => {
 
     browse.click();
     expect(location.pathname).toBe("/bookshelf");
+    expect(document.activeElement?.id).toBe("catalog-title");
     expect(isHidden("home-page")).toBe(true);
     expect(isHidden("catalog")).toBe(false);
     expect(cards()).toHaveLength(2);
@@ -43,6 +44,19 @@ describe("Bookshelf pages", () => {
     window.dispatchEvent(new PopStateEvent("popstate"));
     expect(location.pathname + location.search).toBe("/bookshelf?book=lend-1");
     expect(isHidden("catalog")).toBe(false);
+  });
+
+  it("opens the Bookshelf on a tap without focusing its heading", () => {
+    const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    try {
+      const browse = document.querySelector<HTMLAnchorElement>("#hero a[href='/bookshelf']")!;
+      browse.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+      expect(location.pathname).toBe("/bookshelf");
+      expect(document.activeElement?.id).not.toBe("catalog-title");
+      expect(scroll).toHaveBeenCalledWith(0, 0);
+    } finally {
+      scroll.mockRestore();
+    }
   });
 
   it("shows no page numbers for 6 books or fewer", () => {

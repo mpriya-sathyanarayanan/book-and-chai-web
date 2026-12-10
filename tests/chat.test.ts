@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { fake, fill, loadSite, PRIYA, settle, submit, VARUN, writesTo } from "./site";
+import { fake, fill, loadSite, PRIYA, putRequest, settle, submit, VARUN, writesTo } from "./site";
 import { pathOf, putDoc } from "./fakes";
 
 // My page → Messages: a member who requested a book (or joined its waitlist)
@@ -38,12 +38,39 @@ const chatRow = () => document.querySelector("[data-chat-open]");
 describe("Chat with the owner", () => {
   beforeEach(loadSite);
 
+  it("starts listening for the first conversation when the request is acknowledged, without a reload", async () => {
+    await logIn(VARUN);
+    const id = "new-request";
+    const record = { bookId: "lend-1", bookTitle: "The Psychology of Money", requesterMemberId: VARUN.id, type: "Request", createdAt: Date.now() };
+    const requests = fake.listeners.find((listener) => listener.path === pathOf("requests", "").slice(0, -1))!;
+    const thread = pathOf("chats", id);
+    expect(requests.includeMetadataChanges).toBe(true);
+    requests.cb({ forEach: (fn: (doc: unknown) => void) => fn({ id, data: () => record, metadata: { hasPendingWrites: true } }) });
+    expect(fake.listeners.some((listener) => listener.path === thread)).toBe(false);
+
+    putRequest(id, record);
+    expect(fake.listeners.some((listener) => listener.path === thread)).toBe(true);
+    (window as any).openMyPage("messages");
+    const at = Date.now();
+    putDoc(thread, {
+      bookId: "lend-1", bookTitle: record.bookTitle, memberName: VARUN.name, lastFrom: "owner", lastAt: at,
+      messages: [{ from: "owner", text: "Can you meet on Saturday?", at }]
+    });
+    await settle();
+    expect(chatRow()?.textContent).toContain("Can you meet on Saturday?");
+    click(chatRow());
+    await send("Yes, Saturday works.");
+    expect(chat().messages.map((message) => message.from)).toEqual(["owner", "member"]);
+  });
+
   it("Message owner shows only after the member requested the book", async () => {
     await logIn(VARUN);
     expect(document.querySelector('[data-book-action="chat"][data-book-id="lend-1"]')).toBeNull();
     await requestAsVarun();
     await settle();
-    expect(document.querySelector('[data-book-action="chat"][data-book-id="lend-1"]')).not.toBeNull();
+    const button = document.querySelector('[data-book-action="chat"][data-book-id="lend-1"].conversation-btn');
+    expect(button?.querySelector("svg")).not.toBeNull();
+    expect(button?.textContent).toContain("Start a conversation");
   });
 
   it("the member's first message starts the chat; the owner sees it as new, reads it and replies", async () => {
@@ -53,7 +80,7 @@ describe("Chat with the owner", () => {
     const reqId = writesTo("requests")[0].path.split("/").pop();
     click(document.querySelector('[data-book-action="chat"][data-book-id="lend-1"]'));
     await settle();
-    expect(document.querySelector(".chat-thread")?.textContent).toContain("Only you and the owner can see this chat");
+    expect(document.querySelector(".chat-thread")?.textContent).toContain("Only you and the owner can see this conversation");
     await send("Hi! Can we meet at Shibuya on Saturday?");
     expect(chat()).toMatchObject({
       bookId: "lend-1", memberName: VARUN.name, lastFrom: "member",
@@ -203,7 +230,9 @@ describe("Chats stay, and open from Requests in Conversations", () => {
     await settle();
     (window as any).openMyPage("requests");
     await settle();
-    click(document.querySelector('#my-panel [data-my-action="chat"][data-book-id="lend-1"]'));
+    const button = document.querySelector('#my-panel [data-my-action="chat"][data-book-id="lend-1"].conversation-btn');
+    expect(button?.querySelector("svg")).not.toBeNull();
+    click(button);
     await settle();
     expect(document.querySelector("[data-my-tab].is-active")?.getAttribute("data-my-tab")).toBe("messages");
     expect(document.querySelector("#my-panel .chat-thread")).not.toBeNull();
@@ -253,10 +282,14 @@ describe("Chats stay, and open from Requests in Conversations", () => {
     const row = chatRow();
     expect(row).not.toBeNull();
     expect(row?.querySelector(".chat-state")?.textContent).toBe("Passed along");
-    // The book has left Varun's My books: no "Open in My books" in the chat.
+    // The conversation still opens the incoming request after the book moves.
     click(row);
     await settle();
     expect(document.querySelector(".chat-thread")).not.toBeNull();
     expect(document.querySelector('.chat-thread [data-my-action="open-my-book"]')).toBeNull();
+    const requestLink = document.querySelector('.chat-thread [data-my-action="my-req"]');
+    expect(requestLink?.getAttribute("data-request-id")).toBe(requestId);
+    click(requestLink);
+    expect(document.querySelector(`details[data-request-id="${requestId}"][open]`)?.textContent).toContain("Incoming request from Priya");
   });
 });

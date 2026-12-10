@@ -538,6 +538,11 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
 .my-card { background: #fff; border: 1px solid var(--bc-line); border-radius: 12px; padding: 1rem 1.1rem; margin-bottom: .75rem; }
 .my-card.is-focus { border-color: var(--bc-gold); box-shadow: 0 0 0 3px rgba(224, 165, 38, .25); transition: box-shadow .3s, border-color .3s; }
 .my-req-state.is-live, .my-req-state.is-with_me { font-weight: 600; }
+.my-request-card { grid-column: 1 / -1; }
+.my-request-summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; list-style: none; cursor: pointer; }
+.my-request-summary::-webkit-details-marker { display: none; }
+.my-request-summary::after { content: ""; flex: none; width: .5rem; height: .5rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.my-request-card[open] > .my-request-summary::after { transform: rotate(225deg); }
 .my-card .book-actions { margin-top: .75rem; padding-top: .75rem; justify-content: flex-start; }
 .my-empty { padding: 1.5rem 0; text-align: center; font-size: .85rem; color: var(--bc-muted); }
 .my-notifs { display: flex; flex-direction: column; gap: .5rem; }
@@ -626,8 +631,8 @@ body.is-member .guest-only, body:not(.is-member) .member-only { display: none !i
 /* My page: waitlist count, email the requester, status confirmations */
 .my-waitlist { flex-shrink: 0; border-radius: 999px; padding: .25rem .6rem; font-size: .68rem; font-weight: 700; white-space: nowrap; color: var(--bc-muted); background: var(--bc-soft); border: 1px solid var(--bc-line); }
 .my-waitlist.has-wait { color: var(--bc-gold-ink); background: var(--bc-gold-tint); border-color: rgba(224, 165, 38, .45); }
-.my-email-btn { display: inline-flex; align-items: center; gap: .4rem; text-decoration: none; }
-.my-email-btn svg { width: .95rem; height: .95rem; }
+.conversation-btn { display: inline-flex; align-items: center; gap: .4rem; text-align: start; }
+.conversation-btn svg { flex: none; width: .95rem; height: .95rem; }
 .my-ask { background: var(--bc-gold-tint); border: 1px solid rgba(224, 165, 38, .4); border-radius: 12px; padding: .65rem .75rem; }
 .progress-steps .step-contacted { color: var(--bc-gold-ink); font-weight: 600; }
 
@@ -808,7 +813,6 @@ details.my-reports > summary > span:first-child { flex: 1; }
 .my-card .book-actions > .book-btn-secondary { border-color: var(--bc-line); }
 /* "Requested by …" with Message on the right of the same block. */
 .my-req-info { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
-.my-msg-compact { flex-shrink: 0; min-height: 2.2rem; padding: .35rem .85rem; border: 1px solid var(--bc-line); display: inline-flex; align-items: center; gap: .4rem; }
 /* Notifications: the first line is the header (bold, larger); Progress is a
    visible button, not grey link text. */
 .my-notif-title { font-size: .9rem; font-weight: 700; color: var(--bc-ink); line-height: 1.35; }

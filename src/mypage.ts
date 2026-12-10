@@ -16,7 +16,7 @@ import {
 import { handoffLabel, t } from "./i18n";
 import { renderMemberNav } from "./login";
 import { currentMember, loadMemberSession, memberData, requesterEmail } from "./member";
-import { cancelMyRequest, myRequestOn, myRequestsSorted, renderMyRequestsPanel, tellOwnerReturned } from "./myrequests";
+import { cancelMyRequest, myRequestCardsSorted, myRequestOn, renderMyRequestsPanel, tellOwnerReturned } from "./myrequests";
 import {
   getNotifSeen,
   isNewNotification,
@@ -29,7 +29,7 @@ import { openRequestModal } from "./requests";
 import { bookById, pagerHtml, renderBooks } from "./shelf";
 import { appState } from "./state";
 import { MY_PAGE_PATH, showSiteRoute } from "./siteRoutes";
-import { afterMessagesRender, isUnread, myChatIdFor, openOwnerChat, renderMessagesPanel, unreadChatCount } from "./chat";
+import { afterMessagesRender, conversationButtonHtml, myChatIdFor, openConversation, renderMessagesPanel, unreadChatCount } from "./chat";
 import { applyStatusChange } from "./status";
 import { openModal, showToast } from "./ui";
 import {
@@ -47,6 +47,9 @@ import {
 const MY_TABS = ["notifications", "books", "requests", "messages"];
 
 export function syncMyPageRoute() {
+  if (isMyPageOpen() && appState.memberChecked && !currentMember) {
+    history.replaceState(null, "", "/");
+  }
   showSiteRoute();
   if (isMyPageOpen()) {
     if (currentMember && appState.memberChecked) openMyPage();
@@ -91,34 +94,45 @@ export function openMyPage(tab, focusBookId = "") {
 // Switch tab; with a book, open the page of the list that holds it, scroll
 // to it and highlight it for a moment (a shelf card's "Manage in My page",
 // or "Progress" on a notification about a book I asked for).
-function showMyTab(tab, focusBookId = "") {
+function showMyTab(tab, focusBookId = "", requestId = "") {
   // Another tab closes the open chat.
   if (tab !== appState.myTab) appState.openChatId = "";
   appState.myTab = tab;
   if (isMyPageOpen()) history.replaceState(null, "", `${MY_PAGE_PATH}?tab=${tab}`);
   const id = String(focusBookId || "");
+  myFocusRequestId = String(requestId || "");
   if (id && tab === "books") {
     const idx = myBooksSorted().findIndex((b) => String(b.id) === id);
     if (idx >= 0) myPages.books = Math.floor(idx / MY_PAGE_SIZE) + 1;
-  } else if (id && tab === "requests") {
-    const idx = myRequestsSorted().findIndex((x) => String(x.r.bookId) === id);
-    if (idx >= 0) myPages.reqs = Math.floor(idx / MY_PAGE_SIZE) + 1;
+  } else if ((id || myFocusRequestId) && tab === "requests") {
+    const requests = myRequestCardsSorted();
+    const idx = requests.findIndex(({ r }) => myFocusRequestId ? String(r.id) === myFocusRequestId : String(r.bookId) === id);
+    if (idx >= 0) {
+      myPages.reqs = Math.floor(idx / MY_PAGE_SIZE) + 1;
+      myFocusRequestId = String(requests[idx].r.id);
+      appState.expandedRequestIds.add(myFocusRequestId);
+    }
   }
   myFocusId = id;
   clearTimeout(myFocusTimer);
   renderMyPage();
-  if (!id) return;
+  if (!id && !myFocusRequestId) return;
   focusedMyCard()?.scrollIntoView?.({ block: "center" });
   myFocusTimer = setTimeout(() => {
-    myFocusId = "";
     focusedMyCard()?.classList.remove("is-focus");
+    myFocusId = "";
+    myFocusRequestId = "";
   }, 2400);
 }
 
 // The highlighted card (kept through re-renders while the history loads).
 let myFocusId = "";
+let myFocusRequestId = "";
 let myFocusTimer;
 function focusedMyCard() {
+  if (myFocusRequestId) {
+    return [...document.querySelectorAll("#my-panel [data-my-req]")].find((card) => card.dataset.requestId === myFocusRequestId);
+  }
   if (!myFocusId) return null;
   return [...document.querySelectorAll("#my-panel [data-my-book], #my-panel [data-my-req]")].find(
     (x) => (x.dataset.myBook || x.dataset.myReq) === myFocusId
@@ -304,7 +318,7 @@ function renderMyBooksPanel() {
 ${requesterEmail(req) ? ` · <a class="text-link" href="mailto:${escapeHtml(requesterEmail(req))}">${escapeHtml(requesterEmail(req))}</a>` : ""}</p>
               <p class="text-[11px] text-sepia mt-0.5">${escapeHtml(handoffLabel(req.handoff) || "")}${req.station ? ` · ${escapeHtml(req.station)}` : ""}</p>
             </div>
-            ${mineReq ? "" : messageBtnHtml(req, false, true)}
+            ${mineReq ? "" : messageBtnHtml(req)}
           </div>`
         : "";
       let actions = "";
@@ -351,7 +365,7 @@ function requestNotificationActions(n) {
   const contactedAt = contactedAtFor(book.id, req);
   if (contactedAt) {
     return `<p class="text-[11px] text-ink mt-2">✓ ${escapeHtml(fillTemplate(t("my_contacted_done"), { name: req.requesterName || t("member_fallback"), when: timeAgo(contactedAt) }))}</p>
-      <div class="flex flex-wrap items-center gap-3 mt-1.5">${messageBtnHtml(req, false)}${openBook}</div>`;
+      <div class="flex flex-wrap items-center gap-3 mt-1.5">${messageBtnHtml(req)}${openBook}</div>`;
   }
   return `<div class="flex flex-wrap items-center gap-3 mt-2">
       ${messageBtnHtml(req)}
@@ -359,12 +373,10 @@ function requestNotificationActions(n) {
     </div>`;
 }
 
-// "Message Priya": the conversation about this request (empty until someone writes).
-function messageBtnHtml(req, primary = true, compact = false) {
+// The conversation about this request (empty until someone writes).
+function messageBtnHtml(req) {
   const chat = memberData.chats.get(String(req.id));
-  const label = fillTemplate(t("my_message_btn"), { name: req.requesterName || t("member_fallback") });
-  return `<button type="button" data-my-action="owner-chat" data-book-id="${escapeHtml(String(req.id))}" class="${primary ? "book-btn-primary" : "book-btn-secondary"} my-email-btn${compact ? " my-msg-compact" : ""} cursor-pointer">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>${escapeHtml(label)}${chat && isUnread(chat) ? ` <span class="chat-dot" aria-label="${escapeHtml(t("chat_new"))}"></span>` : ""}</button>`;
+  return conversationButtonHtml("owner", req.id, chat);
 }
 
 // "Did you hand it over?" (after messaging the requester) and status checks a member asked
@@ -436,13 +448,13 @@ function renderNotificationsPanel() {
 export function renderMyPage() {
   if (!isMyPageOpen()) return;
   document.getElementById("my-page-loading")?.classList.toggle("hidden", appState.memberChecked || Boolean(currentMember));
-  document.getElementById("my-page-sign-in")?.classList.toggle("hidden", !appState.memberChecked || Boolean(currentMember));
   document.getElementById("my-page-identity")?.classList.toggle("hidden", !currentMember);
   document.getElementById("my-page-content")?.classList.toggle("hidden", !currentMember);
   if (!currentMember) {
     document.getElementById("my-name").textContent = "";
     document.getElementById("my-id").textContent = "";
     document.getElementById("my-panel").replaceChildren();
+    if (appState.memberChecked) syncMyPageRoute();
     return;
   }
   document.getElementById("my-name").textContent = currentMember.name || currentMember.id;
@@ -465,7 +477,7 @@ export function renderMyPage() {
     msgBadge.textContent = String(unread);
     msgBadge.classList.toggle("hidden", unread === 0);
   }
-  const tabCounts = { "my-books-count": myBooks().length, "my-req-count": myRequestsSorted().length };
+  const tabCounts = { "my-books-count": myBooks().length, "my-req-count": myRequestCardsSorted().length };
   for (const [id, n] of Object.entries(tabCounts)) {
     const el = document.getElementById(id);
     if (!el) continue;
@@ -504,7 +516,7 @@ export async function loginExpired() {
 }
 
 // Buttons on My page: the logged-in member changes a book's status.
-export async function onMyPageAction(action, bookId) {
+export async function onMyPageAction(action, bookId, requestId) {
   if (action === "open-my-book") {
     showMyTab("books", bookId);
     return;
@@ -515,29 +527,25 @@ export async function onMyPageAction(action, bookId) {
   }
   // Message Priya (a request for my book): that request's conversation.
   if (action === "owner-chat") {
-    showMyTab("messages");
-    openOwnerChat(bookId); // bookId holds the request id here
-    renderMyPage();
+    openConversation(bookId); // bookId holds the request id here
     return;
   }
   // Message owner / Conversation on a Requests card: that chat, in Conversations.
   if (action === "chat") {
-    showMyTab("messages");
-    appState.openChatId = myChatIdFor(bookId);
-    renderMyPage();
+    openConversation(requestId || myChatIdFor(bookId));
     return;
   }
   if (action === "my-req") {
-    showMyTab("requests", bookId);
+    showMyTab("requests", bookId, requestId);
     return;
   }
   if (action === "req-cancel" || action === "req-cancel-no") {
-    appState.confirmCancelId = action === "req-cancel" ? String(bookId) : "";
+    appState.confirmCancelId = action === "req-cancel" ? String(requestId) : "";
     renderMyPage();
     return;
   }
   if (action === "req-cancel-yes") {
-    await cancelMyRequest(bookId);
+    await cancelMyRequest(requestId);
     return;
   }
   const book = bookById(bookId);

@@ -30,15 +30,17 @@ function seedRequest(over: Record<string, unknown> = {}) {
 describe("Member login", () => {
   beforeEach(loadSite);
 
-  it("opens a direct My page link, keeps its tab through login, and hides member content after logout", async () => {
+  it("redirects guests home and keeps a direct My page tab when a saved session is restored", async () => {
     history.pushState(null, "", "/my-page?tab=requests");
     window.dispatchEvent(new PopStateEvent("popstate"));
-    expect(isHidden("home-page")).toBe(true);
-    expect(isHidden("my-page-content")).toBe(true);
-    expect(isHidden("my-page-identity")).toBe(true);
-    expect(isHidden("my-page-sign-in")).toBe(false);
+    expect(location.pathname).toBe("/");
+    expect(isHidden("home-page")).toBe(false);
+    expect(isHidden("my-page")).toBe(true);
 
-    await logIn(PRIYA);
+    putDoc(SESSION, { memberId: PRIYA.id, email: PRIYA.email, verifiedAt: Date.now() });
+    history.pushState(null, "", "/my-page?tab=requests");
+    document.dispatchEvent(new Event("DOMContentLoaded", { bubbles: true }));
+    await settle();
 
     expect(location.pathname).toBe("/my-page");
     expect(location.search).toBe("?tab=requests");
@@ -123,14 +125,31 @@ describe("Member login", () => {
     expect(text("member-nav-label")).toBe("Log in");
   });
 
-  it("fills the member's details into the forms", async () => {
+  it("locks the signed-in identity in member forms and links to Contact us from My page", async () => {
     await logIn(VARUN);
+    const checkIdentity = (ids: string[]) => {
+      const fields = ids.map((id) => document.getElementById(id) as HTMLInputElement);
+      expect(fields.map((field) => field.value)).toEqual([VARUN.id, VARUN.email, VARUN.name]);
+      expect(fields.every((field) => field.readOnly)).toBe(true);
+    };
+    click(document.querySelector("#my-page-identity button"));
+    expect(isHidden("contact-modal")).toBe(false);
+    checkIdentity(["contact-member-id", "contact-email", "contact-name"]);
+    (window as any).closeModal("contact-modal");
     (window as any).closeMyPage();
     await (window as any).openRequestModal("lend-1");
-
-    expect((document.getElementById("req-member-id") as HTMLInputElement).value).toBe(VARUN.id);
-    expect((document.getElementById("req-contact") as HTMLInputElement).value).toBe(VARUN.email);
-    expect((document.getElementById("req-member-name") as HTMLInputElement).value).toBe(VARUN.name);
+    checkIdentity(["req-member-id", "req-contact", "req-member-name"]);
+    (window as any).closeModal("request-modal");
+    (window as any).openModal("add-book-modal");
+    checkIdentity(["new-member-id", "new-owner-email", "new-owner"]);
+    (window as any).closeModal("add-book-modal");
+    await (window as any).logoutMember();
+    (window as any).openModal("contact-modal");
+    for (const id of ["contact-name", "contact-email"]) {
+      const field = document.getElementById(id) as HTMLInputElement;
+      expect(field.readOnly).toBe(false);
+      expect(field.value).toBe("");
+    }
   });
 });
 
@@ -290,17 +309,26 @@ describe("My page", () => {
     expect(fake.store.get(pathOf("book_contacts", "pass-1"))).not.toHaveProperty("handoverRequestId");
     expect(fake.store.get(pathOf("books", "pass-1"))?.owner).toBe(PRIYA.name);
 
-    // It's in her My books (not Requests), with "pass it on".
+    // The book is in My books and its original request stays in My request.
     tab("books");
     expect(document.querySelector('#my-panel [data-my-book="pass-1"]')).not.toBeNull();
     tab("requests");
-    expect(document.querySelector('#my-panel [data-my-req="pass-1"]')).toBeNull();
+    const savedRequest = document.querySelector<HTMLDetailsElement>('#my-panel [data-request-id="r2"]');
+    expect(savedRequest?.open).toBe(false);
+    expect(savedRequest?.querySelector("summary")?.textContent).toContain("Handed over to you");
+    savedRequest!.open = true;
+    await settle();
+    tab("books");
+    tab("requests");
+    expect(document.querySelector<HTMLDetailsElement>('#my-panel [data-request-id="r2"]')?.open).toBe(true);
     tab("books");
     fake.writes = [];
     click(document.querySelector('[data-my-action="pass-on"][data-book-id="pass-1"]'));
     await settle();
     expect(writesTo("books")[0].data).toMatchObject({ status: "Available" });
     expect(writesTo("events")[0].data).toMatchObject({ type: "passed_along" });
+    tab("requests");
+    expect(document.querySelector('details[data-request-id="r2"] summary')?.textContent).toContain("Ikigai");
   });
 
   it("retries a temporary Pass Along claim failure and claims the same copy on a later handoff", async () => {
@@ -821,7 +849,8 @@ describe("Waitlist count and actionable notifications", () => {
     await logIn(PRIYA);
     tab("notifications");
     const msgBtn = btn("owner-chat");
-    expect(msgBtn?.textContent).toContain("Message Varun");
+    expect(msgBtn?.textContent).toContain("Start a conversation");
+    expect(msgBtn?.classList.contains("conversation-btn")).toBe(true);
     expect(document.querySelector('#my-panel a[href^="mailto:"]')).toBeNull();
     // The requester's email isn't on any public record.
     expect(JSON.stringify(fake.store.get(pathOf("books", "lend-1")))).not.toContain(VARUN.email);
@@ -846,10 +875,10 @@ describe("Waitlist count and actionable notifications", () => {
     expect(eventsOf("lend-1")).toContain("contacted");
 
     tab("notifications");
-    expect(panel()).toContain("You messaged Varun");
+    expect(panel()).toContain("You wrote to Varun in Conversations");
     expect(panel()).toContain("Did you hand over “The Psychology of Money” to Varun?");
     tab("books");
-    expect(panel()).toContain("Messaged");
+    expect(panel()).toContain("Owner wrote");
 
     // Answer the follow-up: Handed over updates the book and its history.
     tab("notifications");
@@ -1193,6 +1222,23 @@ describe("My requests", () => {
     expect(card("lend-1")?.textContent).toContain("You requested it from Priya");
     expect(card("lend-1")?.textContent).toContain("Waiting for Priya to arrange the handoff.");
     expect(card("lend-1")?.querySelectorAll(".progress-steps li.is-current")[0]?.textContent).toContain("Requested");
+  });
+
+  it("keeps earlier requests for the same book and removes only the selected request", async () => {
+    seedRequest();
+    putRequest("old-request", { ...fake.store.get(pathOf("requests", "r1")), createdAt: Date.now() - 3600000 });
+    await logIn(VARUN);
+    tab("requests");
+    expect(text("my-req-count")).toBe("2");
+    const old = () => document.querySelector<HTMLDetailsElement>('details[data-request-id="old-request"]');
+    expect(old()?.open).toBe(false);
+    expect(old()?.querySelector("summary")?.textContent).toContain("This request has ended");
+    click(old()?.querySelector('[data-my-action="req-cancel"]') ?? null);
+    click(old()?.querySelector('[data-my-action="req-cancel-yes"]') ?? null);
+    await settle();
+    expect(old()).toBeNull();
+    expect(document.querySelector('details[data-request-id="r1"]')).not.toBeNull();
+    expect(fake.store.get(pathOf("books", "lend-1"))?.status).toBe("Requested");
   });
 
   it("cancels a live request after confirming: book back to Available, no email (the owner sees it on My page)", async () => {

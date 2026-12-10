@@ -7,7 +7,7 @@ import { t } from "./i18n";
 import { currentMember, memberData } from "./member";
 import { highlightSharedBook, sharedBookId, sharedBookShown, sharedHighlightUntil } from "./share";
 import { myRequestOn, onWaitlistFor } from "./myrequests";
-import { canMessageOwner } from "./chat";
+import { canMessageOwner, messageOwnerButtonHtml } from "./chat";
 import { appState } from "./state";
 import { BOOKSHELF_PATH } from "./siteRoutes";
 import { findCopies } from "./bookMatch";
@@ -313,7 +313,7 @@ export function renderBooks() {
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg>
             </button>
             ${canMessageOwner(book)
-              ? `<button data-book-action="chat" data-book-id="${safeId}" class="book-btn-link cursor-pointer">${escapeHtml(t("chat_message_owner"))}</button>`
+              ? messageOwnerButtonHtml("shelf", book.id)
               : ""}`;
 
       return `

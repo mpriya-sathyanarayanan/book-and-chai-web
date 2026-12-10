@@ -6,6 +6,7 @@ import { sendCircleEmail, sendTemplateEmail } from "./mail";
 import { t } from "./i18n";
 import { ALL_MODAL_IDS, closeModal, openModal, showToast } from "./ui";
 import { emailOn } from "./emailSwitches";
+import { currentMember } from "./member";
 
 // Open the Contact form from an error message, pre-filled so the organizer
 // knows what went wrong and the person doesn't have to retype it.
@@ -37,8 +38,9 @@ export async function submitContactForm(event) {
   const form = event.target;
   const submitButton = form.querySelector('button[type="submit"]');
   if (submitButton?.disabled) return;
-  const name = document.getElementById("contact-name").value.trim();
-  const email = document.getElementById("contact-email").value.trim();
+  const member = currentMember;
+  const name = member ? member.name || member.id : document.getElementById("contact-name").value.trim();
+  const email = member?.email ?? document.getElementById("contact-email").value.trim();
   const topicField = document.getElementById("contact-topic");
   const topic = topicField.value;
   const copyTopic = topicField.selectedOptions[0]?.textContent.trim() || topic;
@@ -51,7 +53,7 @@ export async function submitContactForm(event) {
       (await sendCircleEmail({
         subject: `Contact: ${topic} — from ${name}`,
         intro: "New message from the Contact form.",
-        rows: [["Name", name], ["Email", email], ["Topic", topic], ["Message", message]],
+        rows: [["Name", name], ["Email", email], ...(member ? [["Member ID", member.id]] : []), ["Topic", topic], ["Message", message]],
         footer: "Reply to this email to answer them.",
         replyTo: email
       }));

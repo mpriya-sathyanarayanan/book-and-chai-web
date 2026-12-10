@@ -120,9 +120,8 @@ export async function submitBookRequest(event) {
   event.preventDefault();
   const bookId = String(document.getElementById("req-book-id").value);
   const intendedType = document.getElementById("req-form")?.dataset.requestType;
-  const requesterMemberId = document.getElementById("req-member-id").value.trim().toUpperCase();
-  const memberName = document.getElementById("req-member-name").value.trim();
-  const contact = document.getElementById("req-contact").value.trim().toLowerCase();
+  const requesterMemberId = currentMember?.id ?? document.getElementById("req-member-id").value.trim().toUpperCase();
+  const contact = currentMember?.email ?? document.getElementById("req-contact").value.trim().toLowerCase();
   const handoff = document.getElementById("req-handoff").value;
   const station = document.getElementById("req-station").value.trim() || "Japan Post Mail";
 
@@ -142,6 +141,7 @@ export async function submitBookRequest(event) {
     return;
   }
   hideInlineError("req-id-error");
+  const memberName = memberCheck.member.name || requesterMemberId;
 
   let book = appState.books.find((b) => String(b.id) === bookId);
   if (!book) return;
