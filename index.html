@@ -248,23 +248,23 @@
 
   <!-- ============ FAQ ============ -->
   <section id="faq" class="section">
-    <div class="wrap grid gap-10 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
-      <div class="lg:sticky lg:top-28 self-start">
+    <div class="wrap grid gap-10 lg:grid-cols-[1fr_1.6fr] lg:grid-rows-[auto_1fr] lg:gap-x-16 lg:gap-y-0">
+      <div class="lg:col-start-1 lg:row-start-1">
         <h2 data-i18n="faq_title" class="section-title">Frequently asked questions</h2>
         <p data-i18n="faq_intro" class="section-intro">Everything you need to know about joining, borrowing and sending books.</p>
-        <div class="faq-contact">
-          <p data-i18n="faq_more" class="font-semibold text-ink">Still have a question?</p>
-          <p data-i18n="faq_more_desc" class="mt-1 text-sm text-sepia">Send us a message and we'll get back to you.</p>
-          <button type="button" onclick="openModal('contact-modal')" data-i18n="faq_contact" class="btn btn-primary btn-sm mt-4 cursor-pointer">Contact us →</button>
-        </div>
       </div>
-      <div class="faq-list">
+      <div class="faq-list lg:col-start-2 lg:row-start-1 lg:row-span-2">
         <details class="faq-item"><summary data-i18n="faq_1_q">Is it free to join?</summary><p data-i18n="faq_1_a">Yes. Membership is free. The only cost is postage when a book is mailed, and the person receiving the book pays it.</p></details>
         <details class="faq-item"><summary data-i18n="faq_2_q">Who can join?</summary><p data-i18n="faq_2_a">Anyone living in Japan who loves reading in English. We welcome every open-minded reader, wherever they're from.</p></details>
         <details class="faq-item"><summary data-i18n="faq_3_q">How do I borrow a book?</summary><p data-i18n="faq_3_a">Find a book on the shelf and press Request. Enter your Member ID and email, and the owner gets your request so you can arrange a station handoff or Japan Post delivery.</p></details>
         <details class="faq-item"><summary data-i18n="faq_4_q">What's the difference between Pass Along and Lend?</summary><p data-i18n="faq_4_a">Pass Along books are yours to keep or pass on to the next reader. Lend books are a 30-day loan and go back to the owner in the same condition.</p></details>
         <details class="faq-item"><summary data-i18n="faq_5_q">What if I need more time with a Lend book?</summary><p data-i18n="faq_5_a">Message the owner before the 30 days are up. If nobody is waiting for the book, they can usually extend the loan.</p></details>
         <details class="faq-item"><summary data-i18n="faq_6_q">How does mailing work?</summary><p data-i18n="faq_6_a">We use flat-rate Japan Post services such as Click Post, Smart Letter and Letter Pack Light. The Mail & Handoff guide explains the options and how the receiver covers postage.</p></details>
+      </div>
+      <div class="faq-contact self-start lg:col-start-1 lg:row-start-2 lg:mt-8">
+        <p data-i18n="faq_more" class="font-semibold text-ink">Still have a question?</p>
+        <p data-i18n="faq_more_desc" class="mt-1 text-sm text-sepia">Send us a message and we'll get back to you.</p>
+        <button type="button" onclick="openModal('contact-modal')" data-i18n="faq_contact" class="btn btn-primary btn-sm mt-4 cursor-pointer">Contact us →</button>
       </div>
     </div>
   </section>
