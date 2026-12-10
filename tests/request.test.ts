@@ -83,10 +83,11 @@ describe("Request / Waitlist form (submitBookRequest)", () => {
     fill(asVarun("lend-1"));
     await submit("submitBookRequest", FORM);
 
-    expect(collectionsWritten()).toEqual(["books", "events", "owner_requests", "request_contacts", "requests"]);
+    expect(collectionsWritten()).toEqual(["book_request_links", "books", "events", "owner_requests", "request_contacts", "requests"]);
     expect(writesTo("events")[0].data).toMatchObject({ type: "requested" });
     expect(writesTo("books")[0]).toMatchObject({ op: "update", data: { status: "Requested", lastEvent: "requested" } });
     const full = writesTo("requests")[0];
+    expect(writesTo("book_request_links")[0].data).toEqual({ requestId: full.path.split("/").pop() });
     expect(full.data).toMatchObject({
       bookId: "lend-1",
       requesterMemberId: VARUN.id,
