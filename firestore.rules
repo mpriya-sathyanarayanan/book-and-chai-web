@@ -556,12 +556,37 @@ service cloud.firestore {
         && str(request.resource.data.requesterName, 100)
         && isText(request.resource.data, 'handoff', 100)
         && isText(request.resource.data, 'station', 200);
+      // A hash of my Member ID, as the chats use (ownerKey).
+      function myOwnerKey() {
+        return hashing.sha256(sessionMember().lower()).toHexString().lower();
+      }
+      // I hold the book now, and (for Pass Along) the request was made to me:
+      // it came after I received the book.
+      function holdsForRequest() {
+        let contacts = get(contactsPath(resource.data.bookId)).data;
+        let since = contacts.get('holderSince', null);
+        let legacySince = contacts.get('updatedAt', null);
+        return contacts.ownerMemberId == sessionMember()
+          && (get(bookPath(resource.data.bookId)).data.tier != 'pass-along'
+              || (resource.data.requestedAt is timestamp
+                  && (since is timestamp ? resource.data.requestedAt >= since
+                      : legacySince is int && resource.data.requestedAt.toMillis() >= legacySince)));
+      }
       // The book's current owner or Pass Along holder (My page lists these
-      // one book at a time).
+      // one book at a time), and the member the request was made to, once
+      // they have stamped it (ownerKey): a Pass Along holder keeps the
+      // requests they were sent after the book moves on.
       allow read: if isAdmin() || (hasSession()
-        && bookOwnerId(resource.data.bookId) == sessionMember());
+        && (resource.data.get('ownerKey', '') == myOwnerKey()
+            || bookOwnerId(resource.data.bookId) == sessionMember()));
       // A cancel (My requests) marks the owner's view too, in the same batch
       // as the full request, so the owner's list drops it.
+      // The member the request was made to stamps it as theirs, once.
+      allow update: if hasSession()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ownerKey'])
+        && !('ownerKey' in resource.data)
+        && request.resource.data.ownerKey == myOwnerKey()
+        && holdsForRequest();
       allow update: if isAdmin() || (hasSession()
         && get(requestPath(reqId)).data.requesterMemberId == sessionMember()
         && !('cancelledAt' in resource.data)

@@ -1033,3 +1033,54 @@ describe("chats", () => {
     await assertSucceeds(getDoc(doc(nextHolder, D, "chats", "new-request")));
   });
 });
+
+describe("requests stamped by the member they were made to (ownerKey)", () => {
+  const key = (id) => h(id);
+  const AIKO = { id: "BC-AIKO-003", email: "aiko@example.com", name: "Aiko" };
+  const view = (over = {}) => ({ bookId: "pass-1", bookTitle: "T", type: "Request", requesterName: "Priya", handoff: "h", station: "s", createdAt: 1, ...over });
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      const db = c.firestore();
+      await setDoc(doc(db, D, "member_directory", AIKO.id), { memberId: AIKO.id, name: AIKO.name, emailHash: h(AIKO.email), createdAt: 1 });
+      // Varun has held pass-1 since t=1000. One request came after that, one before.
+      await setDoc(doc(db, D, "book_contacts", "pass-1"), { ownerMemberId: VARUN.id, ownerEmail: VARUN.email, holderSince: Timestamp.fromMillis(1000), updatedAt: 1 });
+      await setDoc(doc(db, D, "owner_requests", "to-varun"), view({ requestedAt: Timestamp.fromMillis(2000) }));
+      await setDoc(doc(db, D, "owner_requests", "earlier"), view({ requestedAt: Timestamp.fromMillis(500) }));
+      await setDoc(doc(db, D, "owner_requests", "lend-r"), view({ bookId: "lend-1", requestedAt: Timestamp.fromMillis(2000) }));
+    });
+  });
+
+  it("the holder stamps a request made to them, once, with a hash of their own ID only", async () => {
+    const v = as("v"); await login(v, "v", VARUN);
+    await assertFails(updateDoc(doc(v, D, "owner_requests", "to-varun"), { ownerKey: key(PRIYA.id) }));
+    await assertFails(updateDoc(doc(v, D, "owner_requests", "to-varun"), { ownerKey: key(VARUN.id), requesterName: "X" }));
+    await assertSucceeds(updateDoc(doc(v, D, "owner_requests", "to-varun"), { ownerKey: key(VARUN.id) }));
+    await assertFails(updateDoc(doc(v, D, "owner_requests", "to-varun"), { ownerKey: key(VARUN.id) + "x" }));
+    // Not one made before the book reached them, nor one for someone else's book.
+    await assertFails(updateDoc(doc(v, D, "owner_requests", "earlier"), { ownerKey: key(VARUN.id) }));
+    await assertFails(updateDoc(doc(v, D, "owner_requests", "lend-r"), { ownerKey: key(VARUN.id) }));
+    // Other members can't stamp it as theirs.
+    const a = as("a"); await login(a, "a", AIKO);
+    await assertFails(updateDoc(doc(a, D, "owner_requests", "earlier"), { ownerKey: key(AIKO.id) }));
+    await assertFails(updateDoc(doc(as("anon"), D, "owner_requests", "lend-r"), { ownerKey: key(VARUN.id) }));
+  });
+
+  it("after the book moves on, only the stamped holder still reads it", async () => {
+    const v = as("v"); await login(v, "v", VARUN);
+    await updateDoc(doc(v, D, "owner_requests", "to-varun"), { ownerKey: key(VARUN.id) });
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), D, "book_contacts", "pass-1"), {
+      ownerMemberId: AIKO.id, ownerEmail: AIKO.email, holderSince: Timestamp.fromMillis(3000), updatedAt: 1
+    }));
+    const mine = await assertSucceeds(getDocs(query(collection(v, D, "owner_requests"), where("ownerKey", "==", key(VARUN.id)))));
+    if (mine.docs.map((d) => d.id).join() !== "to-varun") throw new Error("unexpected: " + mine.docs.map((d) => d.id));
+    await assertSucceeds(getDoc(doc(v, D, "owner_requests", "to-varun")));
+    await assertFails(getDoc(doc(v, D, "owner_requests", "earlier")));
+    // Nobody else can list by someone's key.
+    const p = as("p"); await login(p, "p", PRIYA);
+    await assertFails(getDocs(query(collection(p, D, "owner_requests"), where("ownerKey", "==", key(VARUN.id)))));
+    await assertFails(getDocs(query(collection(as("anon"), D, "owner_requests"), where("ownerKey", "==", key(VARUN.id)))));
+    // The new holder still reads the book's requests as before.
+    const a = as("a"); await login(a, "a", AIKO);
+    await assertSucceeds(getDocs(query(collection(a, D, "owner_requests"), where("bookId", "==", "pass-1"))));
+  });
+});
