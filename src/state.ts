@@ -19,5 +19,7 @@ export const appState = {
   collapsedBookIds: new Set(),
   openChatId: "", // My page → Messages: the chat that is open ("" = the list)
   chatFilter: "inbox", // My page → Conversations: Inbox, Unread, Starred or Archived
-  chatSearch: "" // My page → Conversations: what's typed in Search
+  chatSearch: "", // My page → Conversations: what's typed in Search
+  notifFilter: "all", // My page → Notifications: All, Unread, Requests, Handovers or Waitlist
+  notifSearch: "" // My page → Notifications: what's typed in Search
 };

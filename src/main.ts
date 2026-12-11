@@ -19,7 +19,7 @@ import {
   showLockPopover,
   submitLogin
 } from "./login";
-import { closeMyPage, myPages, onMyPageAction, openMyPage, renderMyPage, setMyTab, syncMyPageRoute } from "./mypage";
+import { closeMyPage, myPages, onMyPageAction, onNotifFilter, onNotifSearch, openMyPage, renderMyPage, setMyTab, syncMyPageRoute } from "./mypage";
 import { openRequestModal, submitBookRequest, updateRequestStationField } from "./requests";
 import { hideSharePanel, shareBookFromCard } from "./share";
 import { goToShelfPage, onShelfFilterChange, renderBooks, resetFilters, setShelfScope, setTierFilter } from "./shelf";
@@ -115,6 +115,8 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("my-page")?.addEventListener("click", (e) => {
     const tabBtn = e.target.closest("[data-my-tab]");
     if (tabBtn) setMyTab(tabBtn.dataset.myTab);
+    const notifFilterBtn = e.target.closest("[data-notif-filter]");
+    if (notifFilterBtn) onNotifFilter(notifFilterBtn.dataset.notifFilter);
     const actionBtn = e.target.closest("[data-my-action]");
     if (actionBtn) onMyPageAction(actionBtn.dataset.myAction, actionBtn.dataset.bookId, actionBtn.dataset.requestId);
     // Page numbers under My books, My requests and Favourites.
@@ -124,6 +126,9 @@ window.addEventListener("DOMContentLoaded", () => {
       renderMyPage();
       document.querySelector("#my-page .my-tabs")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
     }
+  });
+  document.getElementById("my-page")?.addEventListener("input", (e) => {
+    if (e.target.id === "notif-search") onNotifSearch(e.target.value);
   });
   document.getElementById("my-page")?.addEventListener("toggle", (e) => {
     const card = e.target;

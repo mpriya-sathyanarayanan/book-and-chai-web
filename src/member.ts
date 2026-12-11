@@ -129,6 +129,8 @@ export function setCurrentMember(member) {
     appState.openChatId = ""; // another member's chat never stays open
     appState.chatFilter = "inbox"; // and their list starts on Inbox
     appState.chatSearch = "";
+    appState.notifFilter = "all";
+    appState.notifSearch = "";
     appState.expandedRequestIds.clear();
     appState.collapsedBookIds.clear();
     stopMemberListeners();

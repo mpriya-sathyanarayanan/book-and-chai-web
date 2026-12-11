@@ -176,7 +176,7 @@ export function conversationButtonHtml(source, id, chat, requestId = "") {
   if (source === "shelf") {
     return `<button type="button" ${action} data-book-id="${escapeHtml(String(id))}" class="book-btn-chat conversation-btn cursor-pointer" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${icon}${dot}</button>`;
   }
-  return `<button type="button" ${action} data-book-id="${escapeHtml(String(id))}"${requestId ? ` data-request-id="${escapeHtml(requestId)}"` : ""} class="book-btn-secondary conversation-btn cursor-pointer">
+  return `<button type="button" ${action} data-book-id="${escapeHtml(String(id))}"${requestId ? ` data-request-id="${escapeHtml(requestId)}"` : ""} class="book-btn-secondary conversation-btn cursor-pointer" aria-label="${escapeHtml(label)}">
     ${icon}
     <span>${escapeHtml(label)}</span>${dot}
   </button>`;
