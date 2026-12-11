@@ -912,6 +912,11 @@ details.my-reports > summary > span:first-child { flex: 1; }
   .my-notif-actions { grid-column: 2; justify-self: start; }
 }
 .my-stat-split { margin-top: .45rem; font-size: .75rem; color: var(--bc-muted); min-height: 1.1em; }
+.my-stat-split-part { white-space: nowrap; }
+@media (max-width: 640px) {
+  .my-stat-split-part { display: block; }
+  .my-stat-split-dot { display: none; }
+}
 
 /* My page tabs: one white bar across the page, four equal tabs with an
    icon each. The open tab is indigo with a saffron line under it. Counts are
@@ -1038,7 +1043,11 @@ html[lang="ja"] .my-page-greeting { font-family: "Newsreader", "Noto Serif JP", 
 .chat-thread .chat-head > .chat-open-req { flex: none; align-self: center; padding: .4rem .9rem; font-size: .8rem; }
 @media (max-width: 520px) {
   .chat-thread .chat-head { flex-wrap: wrap; }
-  .chat-thread .chat-head > .chat-open-req { margin-left: 3.75rem; }
+  /* The name and book take the whole row beside the picture; the button goes
+     on its own line underneath instead of squeezing the text into a column. */
+  .chat-thread .chat-head .chat-head-body { flex: 1 1 calc(100% - 4rem); }
+  /* Line the button up with the name: the picture's width plus the gap. */
+  .chat-thread .chat-head > .chat-open-req { margin-left: calc(2.3rem + .85rem); margin-top: .1rem; }
 }
 
 /* Conversation list, inbox style: time top right on the name's line, a
