@@ -709,6 +709,8 @@ export function renderMyPage() {
     msgBadge.textContent = String(unread);
     msgBadge.classList.toggle("hidden", unread === 0);
   }
+  // Unread messages: the chat icon on the Conversations tab lights up too.
+  document.querySelector('[data-my-tab="messages"]')?.classList.toggle("has-new", unread > 0);
   renderMyStats();
   // My books: how many. Requests: new requests for my books only (none
   // while I'm looking at the tab).

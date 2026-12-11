@@ -30,19 +30,29 @@ function seedRequest(over: Record<string, unknown> = {}) {
 describe("Member login", () => {
   beforeEach(loadSite);
 
-  it("redirects guests home and keeps a direct My page tab when a saved session is restored", async () => {
+  it("an old /my-page link opens My page at /mypage, keeping the tab", async () => {
+    putDoc(SESSION, { memberId: PRIYA.id, email: PRIYA.email, verifiedAt: Date.now() });
     history.pushState(null, "", "/my-page?tab=requests");
+    document.dispatchEvent(new Event("DOMContentLoaded", { bubbles: true }));
+    await settle();
+    expect(location.pathname).toBe("/mypage");
+    expect(location.search).toBe("?tab=requests");
+    expect(isHidden("my-page-content")).toBe(false);
+  });
+
+  it("redirects guests home and keeps a direct My page tab when a saved session is restored", async () => {
+    history.pushState(null, "", "/mypage?tab=requests");
     window.dispatchEvent(new PopStateEvent("popstate"));
     expect(location.pathname).toBe("/");
     expect(isHidden("home-page")).toBe(false);
     expect(isHidden("my-page")).toBe(true);
 
     putDoc(SESSION, { memberId: PRIYA.id, email: PRIYA.email, verifiedAt: Date.now() });
-    history.pushState(null, "", "/my-page?tab=requests");
+    history.pushState(null, "", "/mypage?tab=requests");
     document.dispatchEvent(new Event("DOMContentLoaded", { bubbles: true }));
     await settle();
 
-    expect(location.pathname).toBe("/my-page");
+    expect(location.pathname).toBe("/mypage");
     expect(location.search).toBe("?tab=requests");
     expect(isHidden("my-page-content")).toBe(false);
     expect(isHidden("my-page-identity")).toBe(false);
@@ -622,7 +632,7 @@ describe("Login required for member actions", () => {
     click(document.querySelector("#lock-pop button"));
     await logIn(PRIYA);
     expect(isHidden("request-modal")).toBe(true);
-    expect(location.pathname + location.search).toBe("/my-page?tab=books");
+    expect(location.pathname + location.search).toBe("/mypage?tab=books");
     expect(writesTo("waitlist_marks")).toHaveLength(0);
   });
 
@@ -732,7 +742,7 @@ describe("My own books", () => {
     memberData.bookIds.delete("lend-1");
     await (window as any).openRequestModal("lend-1");
     expect(isHidden("request-modal")).toBe(true);
-    expect(location.pathname + location.search).toBe("/my-page?tab=books");
+    expect(location.pathname + location.search).toBe("/mypage?tab=books");
   });
 
   it("marks my books on the shelf and offers My page instead of Request", async () => {
@@ -1611,5 +1621,39 @@ describe("My own request whose history shows a cancel", () => {
     (window as any).openMyPage("requests");
     await settle();
     expect(document.querySelector('#my-panel [data-request-id="mine"] .my-req-state')?.textContent?.trim()).toBe("Cancelled");
+  });
+});
+
+describe("Community Guidelines, Privacy and Terms of use pages", () => {
+  beforeEach(loadSite);
+
+  it("open at /privacy and /terms, hide the homepage, and the footer links to them and to the guidelines", async () => {
+    history.pushState(null, "", "/privacy");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    expect(isHidden("page-privacy")).toBe(false);
+    expect(isHidden("page-terms")).toBe(true);
+    expect(isHidden("home-page")).toBe(true);
+    expect(document.querySelector("#page-privacy .legal-card")?.textContent).toContain("We never sell your information");
+
+    history.pushState(null, "", "/terms");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    expect(isHidden("page-terms")).toBe(false);
+    expect(isHidden("page-privacy")).toBe(true);
+
+    history.pushState(null, "", "/");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    expect(isHidden("home-page")).toBe(false);
+    expect(isHidden("page-terms")).toBe(true);
+    // The homepage Pledge links to the full guidelines page.
+    expect(document.querySelector("#pledge .pledge-more-link")?.getAttribute("href")).toBe("/guidelines");
+    const footer = [...document.querySelectorAll(".footer-legal a")].map((a) => a.getAttribute("href"));
+    expect(footer).toEqual(["/guidelines", "/privacy", "/terms"]);
+
+    history.pushState(null, "", "/guidelines");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    expect(isHidden("page-guidelines")).toBe(false);
+    expect(isHidden("home-page")).toBe(true);
+    expect(document.querySelectorAll("#page-guidelines .pledge-card")).toHaveLength(4);
+    expect(document.querySelector("#page-guidelines .legal-card")?.textContent).toContain("Meet in public places");
   });
 });

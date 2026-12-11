@@ -1243,3 +1243,40 @@ html[lang="ja"] .my-page-greeting { font-family: "Newsreader", "Noto Serif JP", 
 @media (prefers-reduced-motion: reduce) {
   .my-tabs [data-my-tab="notifications"].has-new .my-tab-icon { animation: none; }
 }
+
+/* Conversations tab: saffron chat icon while there are unread messages */
+.my-tabs [data-my-tab="messages"].has-new .my-tab-icon { color: var(--bc-gold); fill: var(--bc-gold); stroke: var(--bc-gold-ink); }
+
+/* Community Guidelines, Privacy, Terms of use: one readable column, the
+   site's heading style, the text in a white card like the Pledge cards. */
+.legal-wrap { max-width: 52rem; }
+.legal-page .section-head { margin-bottom: 1.75rem; }
+.legal-lead { margin-top: .75rem; font-size: 1.02rem; line-height: 1.6; color: var(--bc-text, var(--bc-ink)); }
+.legal-updated { margin-top: .5rem; font-size: .78rem; color: var(--bc-muted); }
+.legal-subtitle { margin: 0 0 1rem; font-size: 1.15rem; font-weight: 700; color: var(--bc-ink); }
+.legal-page .pledge-card + .pledge-card { margin: 0; }
+.legal-page .grid + .legal-card { margin-top: 2rem; }
+.legal-card { padding: 1.75rem 2rem; border: 1px solid var(--bc-line); border-radius: var(--bc-radius); background: #fff; box-shadow: var(--bc-shadow-sm); color: var(--bc-ink); font-size: .95rem; line-height: 1.7; }
+.legal-card h2 { margin: 1.75rem 0 .5rem; font-size: 1.1rem; font-weight: 700; color: var(--bc-green); }
+.legal-card h2:first-child { margin-top: 0; }
+.legal-card p + p { margin-top: .6rem; }
+.legal-card ul { margin: .4rem 0 0; padding-left: 1.2rem; list-style: disc; }
+.legal-card li { margin-top: .35rem; }
+.legal-card li::marker { color: var(--bc-gold); }
+.legal-card a { color: var(--bc-green); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.legal-more { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: 1.5rem; font-size: .85rem; color: var(--bc-muted); }
+.legal-more a { padding: .3rem .85rem; border: 1px solid var(--bc-green); border-radius: 999px; color: var(--bc-green); font-weight: 600; transition: background-color .15s, color .15s; }
+.legal-more a:hover, .legal-more a:focus-visible { background: var(--bc-green); color: #fff; }
+@media (max-width: 640px) { .legal-card { padding: 1.25rem 1.1rem; font-size: .92rem; } }
+/* Footer: the three pages beside the copyright line */
+.footer-legal { display: flex; flex-wrap: wrap; gap: .25rem 1rem; order: 2; }
+.footer-legal a { color: rgba(255,255,255,.6); }
+.footer-legal a:hover { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Homepage Pledge section = Community Guidelines: the member rules under the cards */
+.pledge-guidelines { margin-top: 2rem; max-width: 52rem; }
+
+/* Homepage Pledge: a link to the full Community Guidelines page */
+.pledge-more { margin-top: 1.5rem; }
+.pledge-more-link { display: inline-flex; align-items: center; gap: .3rem; padding: .45rem 1.1rem; border: 1px solid var(--bc-green); border-radius: 999px; background: #fff; color: var(--bc-green); font-size: .88rem; font-weight: 600; transition: background-color .15s, color .15s; }
+.pledge-more-link:hover, .pledge-more-link:focus-visible { background: var(--bc-green); color: #fff; }

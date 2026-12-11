@@ -6,9 +6,15 @@
     "public": "dist",
     "ignore": ["firebase.json", "**/.*"],
     "cleanUrls": false,
+    "redirects": [
+      { "source": "/my-page", "destination": "/mypage", "type": 301 }
+    ],
     "rewrites": [
-      { "source": "/my-page", "destination": "/index.html" },
-      { "source": "/bookshelf", "destination": "/index.html" }
+      { "source": "/mypage", "destination": "/index.html" },
+      { "source": "/bookshelf", "destination": "/index.html" },
+      { "source": "/guidelines", "destination": "/index.html" },
+      { "source": "/privacy", "destination": "/index.html" },
+      { "source": "/terms", "destination": "/index.html" }
     ],
     "headers": [
       {
