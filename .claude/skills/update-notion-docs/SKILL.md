@@ -51,12 +51,22 @@ people: leave alone unless the user says otherwise). Verify with `git grep` on
 
 ## 4. Edit in Notion
 
-- Make the smallest edit (`update-page` with `update_content`). Keep each page's
-  structure: Summary · Why · Users · User stories · Business rules (BR-n) ·
-  Acceptance criteria · What members see (exact wording) · Emails · Admin controls ·
-  Edge cases · Data & permissions · Out of scope.
+- Make the smallest edit (`update-page` with `update_content`).
+- **Write for a non-technical reader** (the user asked for this on 2026-12-11). Pages
+  are plain-language **tables**, built around situations ("when this happens… who
+  sees what… who gets an email"), not BR-n lists or code terms. Feature page layout:
+  1. a blue callout: what it is, in two sentences;
+  2. tables such as *How it works* (step / does / sees / email), *Who sees what*
+     (columns per person: requester, owner, visitor, member, organizer), *Visitor vs
+     member*, *Messages you might see*, *Emails* (email / who gets it / circle copy /
+     switch), *Common questions* (question / answer);
+  3. a short numbered **Rules** list in plain words;
+  4. two toggles at the end: **✅ How to check it works (for testing)** (Given / When /
+     Then table) and **🔧 For developers** (file names, collections, keys, constants).
+     Code words go **only** in the developer toggle.
 - Quote on-screen text **exactly** as `src/i18n.ts` (English) has it.
-- Keep BR numbers stable; add new rules at the end of the list rather than renumbering.
+- When a change touches a request's steps, also update **How it works → A book
+  request, step by step** (requester vs owner at each step).
 - On every page you re-checked, set the properties `Last checked` (short sha of
   origin/main) and `Last checked on` (today). For plain pages, update the
   "Checked against code …" line.
@@ -102,7 +112,7 @@ The deploy skill runs this after production is live. Then:
 
 Create it in the Features database (data source in the registry) with properties
 Status, Area, Users, Sends email, Summary, Key PRs, Code, Last checked, Last checked on,
-and the sections listed in step 4. Then add it to the Email guide / Statuses /
+and the layout described in step 4. Then add it to the Email guide / Statuses /
 Who can do what / Limits & timings where it applies.
 
 ## When Notion isn't reachable
