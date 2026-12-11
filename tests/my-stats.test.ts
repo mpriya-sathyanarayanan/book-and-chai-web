@@ -89,6 +89,7 @@ describe("My page tab badges", () => {
     tab("books");
     (window as any).openMyPage("books");
     expect(isHidden("my-notif-count")).toBe(true);
+    expect(document.querySelector('[data-my-tab="notifications"]')?.classList.contains("has-new")).toBe(false);
     // A new request arrives later.
     putRequest("r3", {
       bookId: "pass-1", bookTitle: "Ikigai", tier: "pass-along", owner: VARUN.name, requesterMemberId: "BC-AIKO-003",
@@ -97,6 +98,43 @@ describe("My page tab badges", () => {
     await settle();
     expect(text("my-notif-count")).toBe("1");
     expect(isHidden("my-notif-count")).toBe(false);
+    // The bell on the tab lights up; opening the tab turns it off.
+    expect(document.querySelector('[data-my-tab="notifications"]')?.classList.contains("has-new")).toBe(true);
+    tab("notifications");
+    await settle();
+    expect(document.querySelector('[data-my-tab="notifications"]')?.classList.contains("has-new")).toBe(false);
+  });
+});
+
+describe("Requests tab count", () => {
+  beforeEach(loadSite);
+
+  it("counts only new requests for my books, and clears once I open the tab", async () => {
+    seedActivity();
+    await logIn(VARUN);
+    tab("books");
+    // Priya's request for Ikigai (his book) is new; his own request and her waitlist place don't count.
+    expect(text("my-req-count")).toBe("1");
+    tab("requests");
+    await settle();
+    expect(isHidden("my-req-count")).toBe(true);
+    tab("books");
+    expect(isHidden("my-req-count")).toBe(true);
+    // Another member requests it later: 1 again.
+    putRequest("r4", {
+      bookId: "pass-1", bookTitle: "Ikigai", tier: "pass-along", owner: VARUN.name, requesterMemberId: "BC-AIKO-003",
+      requesterName: "Aiko", requesterContact: "aiko@example.com", type: "Request", createdAt: Date.now() + 5000, requestedAt: Date.now() + 5000
+    });
+    await settle();
+    expect(text("my-req-count")).toBe("1");
+  });
+
+  it("the owner of a book I requested sees it; I see no count for my own request", async () => {
+    seedActivity();
+    await logIn(PRIYA);
+    tab("books");
+    // Varun's request for her Lend book.
+    expect(text("my-req-count")).toBe("1");
   });
 });
 
