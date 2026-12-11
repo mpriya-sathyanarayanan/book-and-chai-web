@@ -912,10 +912,27 @@ details.my-reports > summary > span:first-child { flex: 1; }
   .my-notif-actions { grid-column: 2; justify-self: start; }
 }
 .my-stat-split { margin-top: .45rem; font-size: .75rem; color: var(--bc-muted); min-height: 1.1em; }
-.my-stat-split-part { white-space: nowrap; }
+/* The details are a small navy bubble under the number: shown on hover
+   (computers), or when the number is tapped (.is-open). */
+.my-stats .my-stat { overflow: visible; }
+.my-stats .my-stat::before { border-radius: var(--bc-radius) 0 0 var(--bc-radius); }
+.my-stats .my-stat:focus-within, .my-stats .my-stat.is-open { z-index: 5; }
+.my-stat-value { padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; border-radius: 6px; }
+.my-stat-value:focus-visible { outline: 2px solid var(--bc-gold); outline-offset: 3px; }
+.my-stats .my-stat-split { position: absolute; top: calc(100% - .6rem); left: 1rem; z-index: 5; min-height: 0; margin: 0; padding: .45rem .7rem; border-radius: 10px; background: var(--bc-green); color: #fff; font-size: .75rem; line-height: 1.45; white-space: nowrap; box-shadow: var(--bc-shadow); opacity: 0; visibility: hidden; transform: translateY(-4px); transition: opacity .15s, transform .15s, visibility .15s; pointer-events: none; }
+.my-stats .my-stat-split::before { content: ""; position: absolute; top: -5px; left: 1rem; width: 10px; height: 10px; background: var(--bc-green); transform: rotate(45deg); }
+.my-stats .my-stat:last-child .my-stat-split { left: auto; right: 1rem; }
+.my-stats .my-stat:last-child .my-stat-split::before { left: auto; right: 1rem; }
+.my-stats .my-stat.is-open .my-stat-split, .my-stats .my-stat:has(.my-stat-value:focus-visible) .my-stat-split { opacity: 1; visibility: visible; transform: none; }
+@media (hover: hover) {
+  .my-stats .my-stat:hover .my-stat-split { opacity: 1; visibility: visible; transform: none; }
+  .my-stat-value:hover .my-stat-num { text-decoration: underline dotted; text-decoration-thickness: 2px; text-underline-offset: 6px; text-decoration-color: var(--bc-gold); }
+}
+.my-stat-split-part { display: block; }
+.my-stat-split-dot { display: none; }
 @media (max-width: 640px) {
-  .my-stat-split-part { display: block; }
-  .my-stat-split-dot { display: none; }
+  .my-stats .my-stat-split { left: .6rem; }
+  .my-stats .my-stat:last-child .my-stat-split { right: .6rem; }
 }
 
 /* My page tabs: one white bar across the page, four equal tabs with an

@@ -15,6 +15,10 @@ import { appState } from "./state";
 export let db = null;
 export let auth = null;
 export let currentUser = null;
+// Resolves once the first anonymous sign-in has finished (true) or failed
+// (false), so a login tapped while the page is still connecting waits for it.
+let resolveSignedIn = (_ok) => {};
+export const signedIn = new Promise((resolve) => (resolveSignedIn = resolve));
 
 if (hasEnvConfig || hasManualConfig) {
   try {
@@ -28,7 +32,10 @@ if (hasEnvConfig || hasManualConfig) {
 }
 
 export async function initCloudSync() {
-  if (!db || !auth) return;
+  if (!db || !auth) {
+    resolveSignedIn(false);
+    return;
+  }
 
   try {
     if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
@@ -40,9 +47,11 @@ export async function initCloudSync() {
     }
   } catch (err) {
     console.error("Auth error:", err);
+    resolveSignedIn(false);
     return;
   }
 
+  resolveSignedIn(Boolean(currentUser));
   if (!currentUser) return;
 
   // Read the email switches once now, so forms don't wait for them later.
@@ -63,7 +72,9 @@ export async function initCloudSync() {
     }
   });
 
-  await loadMemberSession();
+  // The saved login and the books load side by side: the shelf doesn't wait
+  // for the login lookup (My page's own lists catch up when it arrives).
+  const sessionLoaded = loadMemberSession();
 
   const booksCol = collection(db, "artifacts", appId, "public", "data", "books");
 
@@ -85,6 +96,8 @@ export async function initCloudSync() {
       console.error("Books listener error:", err);
     }
   );
+
+  await sessionLoaded;
 }
 
 export function dataCol(...segs) {

@@ -649,6 +649,28 @@ function myStats() {
   };
 }
 
+// Activity cards: the details ("1 sent · 2 received") stay out of sight. Hover
+// the number on a computer, or tap it on a phone, to see them; a tap
+// elsewhere or Escape closes them.
+function closeStatDetails(except = null) {
+  document.querySelectorAll(".my-stat.is-open").forEach((card) => {
+    if (card === except) return;
+    card.classList.remove("is-open");
+    card.querySelector(".my-stat-value")?.setAttribute("aria-expanded", "false");
+  });
+}
+document.addEventListener("click", (e) => {
+  const btn = e.target instanceof Element ? e.target.closest(".my-stat-value") : null;
+  const card = btn?.closest(".my-stat") || null;
+  closeStatDetails(card);
+  if (!card) return;
+  const open = card.classList.toggle("is-open");
+  btn.setAttribute("aria-expanded", String(open));
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeStatDetails();
+});
+
 // "1 sent · 2 received": each half in its own piece, so on a phone they sit on
 // two lines (the "·" is hidden there) instead of breaking in the middle.
 function splitStatLine(el, value) {

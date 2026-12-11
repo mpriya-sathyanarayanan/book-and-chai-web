@@ -50,6 +50,16 @@ describe("My page activity cards", () => {
     expect(text("my-stat-requests-split")).toBe("1 sent · 1 received");
     expect(text("my-stat-swaps")).toBe("1");
     expect(text("my-stat-swaps-split")).toBe("0 given · 1 received");
+    // The details are tucked away until the number is tapped; a second tap or Escape closes them.
+    const reqBtn = document.querySelector('[aria-controls="my-stat-requests-split"]') as HTMLButtonElement;
+    expect(reqBtn.getAttribute("aria-expanded")).toBe("false");
+    reqBtn.click();
+    expect(reqBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(reqBtn.closest(".my-stat")!.classList.contains("is-open")).toBe(true);
+    (document.querySelector('[aria-controls="my-stat-swaps-split"]') as HTMLButtonElement).click();
+    expect(reqBtn.getAttribute("aria-expanded")).toBe("false");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(document.querySelectorAll(".my-stat.is-open")).toHaveLength(0);
   });
 
   it("show the owner's side of the same activity", async () => {

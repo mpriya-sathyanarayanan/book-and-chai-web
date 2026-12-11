@@ -94,6 +94,13 @@ function write(op: "set" | "update", path: string, data: Record<string, unknown>
   const existing = fake.store.get(path);
   // Like the real rules: member_emails can only be created, never overwritten.
   if (op === "set" && existing && collectionOf(path) === "member_emails") throw denied();
+  // Like the real rules: a login (member_sessions) is saved only for a real
+  // member whose email matches the directory.
+  if (collectionOf(path) === "member_sessions") {
+    const dir = fake.store.get(`${DATA}/member_directory/${data.memberId}`);
+    const hash = createHash("sha256").update(String(data.email || "").trim().toLowerCase()).digest("hex");
+    if (!dir || dir.emailHash !== hash) throw denied();
+  }
   if (op === "update" && !existing) {
     const err = new Error("No document to update") as Error & { code: string };
     err.code = "not-found";
