@@ -70,6 +70,19 @@ const UrlFetchApp = {
       const uid = auth.startsWith("Bearer x.") ? JSON.parse(Buffer.from(auth.split(".")[1], "base64url").toString()).user_id : "";
       if (!m || m[1] !== uid) return response(403, { error: "denied" });
     }
+    // documents:commit with field transforms (the email counter's increments).
+    if (url.endsWith(":commit")) {
+      for (const w of JSON.parse(opts.payload!).writes) {
+        const path = w.transform.document.split("/documents/")[1];
+        const d: Doc = { ...(db.get(path) || {}) };
+        for (const t of w.transform.fieldTransforms) {
+          if (t.increment) d[t.fieldPath] = Number(d[t.fieldPath] || 0) + Number(t.increment.integerValue);
+          else d[t.fieldPath] = iso();
+        }
+        db.set(path, d);
+      }
+      return response(200, {});
+    }
     if (rest.endsWith(":runQuery")) {
       const q = JSON.parse(opts.payload!).structuredQuery;
       // The query's parent: the data root, or a document (e.g. books/<id>).
@@ -535,5 +548,34 @@ describe("Contact form", () => {
     expect(run(visitor("u-v", { email: "not-an-email" }))).toEqual({ ok: false, error: "bad_request" });
     expect(run({ ...visitor("u-v"), idToken: "junk" })).toEqual({ ok: false, error: "not_logged_in" });
     expect(sent).toHaveLength(0);
+  });
+});
+
+describe("Emails sent per day (email_counts)", () => {
+  const day = new Date().toISOString().slice(0, 10).replace(/-/g, ""); // the stand-in formatDate
+  const counts = () => store.get(`${DATA}/email_counts/${day}`);
+
+  it("counts every email, its recipients and its kind, in that site's database", () => {
+    const KENJI = { id: "BC-KENJ-004", email: "kenji@example.com" };
+    put(`member_directory/${KENJI.id}`, { memberId: KENJI.id, name: "Kenji", emailHash: createHash("sha256").update(KENJI.email).digest("hex"), createdAt: Date.now() });
+    run({ action: "welcome", idToken: token("u-new"), memberId: KENJI.id, email: KENJI.email });
+    run({ action: "request", idToken: token("u-varun"), requestId: "r1" });
+    expect(sent).toHaveLength(2);
+    expect(sent[0]).not.toHaveProperty("kind"); // not passed to Gmail
+    // The welcome email has 2 recipients (the member and the circle copy).
+    expect(counts()).toMatchObject({ emails: 2, recipients: 3, "kinds.welcome": 1, "kinds.request": 1 });
+    expect(testStore.size).toBe(0);
+  });
+
+  it("a duplicate that isn't sent isn't counted", () => {
+    run({ action: "request", idToken: token("u-varun"), requestId: "r1" });
+    run({ action: "request", idToken: token("u-varun"), requestId: "r1" });
+    expect(counts()).toMatchObject({ emails: 1, recipients: 1 });
+  });
+
+  it("tells the organizer how much of Gmail's daily allowance is left; nobody else", () => {
+    const adminToken = `x.${Buffer.from(JSON.stringify({ aud: "book-and-chai", user_id: "admin", admin: true })).toString("base64url")}.sig`;
+    expect(run({ action: "quota", idToken: adminToken })).toEqual({ ok: true, remaining: 100 });
+    expect(run({ action: "quota", idToken: token("u-varun") })).toEqual({ ok: false, error: "not_admin" });
   });
 });

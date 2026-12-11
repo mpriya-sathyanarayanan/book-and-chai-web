@@ -109,6 +109,23 @@
       <ul id="followup-list" class="mt-3 divide-y divide-[#e4e6ee] text-xs"></ul>
     </div>
 
+    <!-- Emails sent on a day (counted by the mail helper), with a date picker -->
+    <section id="emailcount-panel" class="bc-card p-5" aria-labelledby="emailcount-heading">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="emailcount-heading" class="text-sm font-semibold text-[#121a2e]">Emails sent <span id="emailcount-site" class="tab-count"></span></h2>
+        <label class="flex items-center gap-2 text-[11px] text-[#5f6577]">Day (Japan time)
+          <input id="emailcount-date" type="date" class="px-2 py-1 rounded border border-[#e4e6ee] text-xs text-[#121a2e]">
+        </label>
+      </div>
+      <div class="mt-3 flex flex-wrap items-end gap-x-8 gap-y-2">
+        <p><span id="emailcount-emails" class="font-editorial text-4xl">–</span> <span class="text-xs text-[#5f6577]">emails</span></p>
+        <p><span id="emailcount-recipients" class="font-editorial text-2xl">–</span> <span class="text-xs text-[#5f6577]">recipients</span></p>
+        <p id="emailcount-quota" class="text-xs text-[#5f6577]"></p>
+      </div>
+      <ul id="emailcount-kinds" class="mt-3 flex flex-wrap gap-2 text-[11px]"></ul>
+      <p id="emailcount-note" class="text-[11px] text-[#5f6577] mt-2">Counted by the mail helper for this site. Gmail's daily allowance (about 100) counts recipients: a welcome email is 2 (the member and the circle copy). The allowance is shared by the real and the test site.</p>
+    </section>
+
     <!-- Email switches: turn each email on or off, for production and test -->
     <details id="emailsw-panel" class="bc-card p-5">
       <summary class="text-sm font-semibold text-[#121a2e] cursor-pointer">Email switches <span id="emailsw-summary" class="tab-count"></span></summary>

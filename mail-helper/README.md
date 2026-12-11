@@ -22,6 +22,11 @@ only sends each email once, and only right after the thing really happened:
   (`CONFIG.CONTACT_PER_SENDER`, `CONFIG.CONTACT_PER_DAY`). Visitors get no
   copy, so nobody can use the form to email someone else's address.
 
+Every email is counted per day (Japan time) in `email_counts/{yyyyMMdd}` of its
+site's database (`emails`, `recipients`, and `kinds.<kind>`), and the organizer's
+admin page can ask for Gmail's remaining daily allowance (`quota`). The admin
+page's **Emails sent** panel shows both, with a date picker.
+
 All emails share one design (logo, heading, saffron details box, divider,
 footer note): `emailShell()`, `emailHtml()` and `welcomeHtml()` in `Code.js`.
 The logo is the site's `email-logo.png`.

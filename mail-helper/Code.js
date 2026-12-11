@@ -11,6 +11,8 @@
 //                  Available again; emails its waitlist (not the owner).
 //   - "available_admin": the organizer fixed a book's status to Available on
 //                  the admin page; emails its waitlist.
+//   - "quota":     the organizer's admin page asks how many emails Gmail still
+//                  allows today (shared by both sites).
 //   - "welcome":   someone just joined; emails them their Member ID (copy to
 //                  the circle inbox). Only to the address whose hash is in
 //                  the new member_directory entry, once, within minutes.
@@ -18,6 +20,8 @@
 //                  the sender when they're a logged-in member (their own
 //                  address from their login). Visitors who aren't members can
 //                  use it too, so it has daily limits (CONFIG.CONTACT_*).
+// Every email is counted per day (Japan time) in email_counts/{yyyyMMdd} of
+// its site's database, by kind, for the admin page's "Emails sent" panel.
 // It checks the caller's member login, and reads the database itself to see
 // that the thing really just happened, so it can't be used to email anyone
 // else or to send the same email twice.
@@ -66,7 +70,7 @@ var CONFIG = {
     "books", "book_contacts", "members", "member_directory", "member_emails",
     "requests", "owner_requests", "request_contacts", "request_cancels",
     "confirmations", "checkin_notes", "my_reports", "reports", "report_marks",
-    "waitlist_marks", "favorites", "deletions", "chats", "meta"
+    "waitlist_marks", "favorites", "deletions", "chats", "meta", "email_counts"
   ]
 };
 
@@ -113,6 +117,10 @@ function handle(body) {
   if (body.action === "available_admin") {
     if (!isAdminToken(body.idToken)) return { ok: false, error: "not_admin" };
     return sendAvailableAgainAdmin(String(body.bookId || ""));
+  }
+  if (body.action === "quota") {
+    if (!isAdminToken(body.idToken)) return { ok: false, error: "not_admin" };
+    return { ok: true, remaining: MailApp.getRemainingDailyQuota() };
   }
   // Joining and the Contact form: the caller may not be a logged-in member.
   if (body.action === "welcome") return sendWelcome(body.idToken, String(body.memberId || ""), String(body.email || ""));
@@ -185,10 +193,49 @@ function tokenUid(idToken) {
   return String(p.user_id || p.sub || "");
 }
 
-// Every email goes out through here, so test emails are marked.
+// Every email goes out through here, so test emails are marked and every
+// email is counted. mail.kind (not sent) names it for the count.
 function sendMail(mail) {
+  var kind = mail.kind || "other";
+  delete mail.kind;
   mail.subject = SUBJECT_PREFIX + mail.subject;
   MailApp.sendEmail(mail);
+  countEmail(kind, mail);
+}
+
+// email_counts/{yyyyMMdd} (Japan time) in this site's database: emails,
+// recipients (what Gmail's daily quota counts: To, Cc and Bcc) and emails per
+// kind. Atomic increments, so two sends at once both count. Best effort: a
+// failed count never stops an email.
+var COUNT_KINDS = ["welcome", "contact", "contact_copy", "request", "waitlist", "available", "chat_digest", "other"];
+function countEmail(kind, mail) {
+  try {
+    var recipients = [mail.to, mail.cc, mail.bcc].join(",").split(",").filter(function (a) { return a.trim(); }).length;
+    var name = "projects/" + PROJECT_ID + "/databases/(default)/documents/" + DATA + "/email_counts/" + dayKey();
+    var inc = function (field, n) { return { fieldPath: field, increment: { integerValue: String(n) } }; };
+    var res = UrlFetchApp.fetch(FS + ":commit", {
+      method: "post",
+      contentType: "application/json",
+      headers: adminHeaders(),
+      payload: JSON.stringify({
+        writes: [{
+          transform: {
+            document: name,
+            fieldTransforms: [
+              inc("emails", 1),
+              inc("recipients", recipients),
+              inc("kinds." + (COUNT_KINDS.indexOf(kind) >= 0 ? kind : "other"), 1),
+              { fieldPath: "updatedAt", setToServerValue: "REQUEST_TIME" }
+            ]
+          }
+        }]
+      }),
+      muteHttpExceptions: true
+    });
+    if (res.getResponseCode() !== 200) console.error("Email count not saved: " + res.getResponseCode() + " " + res.getContentText());
+  } catch (err) {
+    console.error("Email count not saved: " + err);
+  }
 }
 
 // Reserve delivery keys atomically before sending. Release only this call's
@@ -237,6 +284,7 @@ function sendWelcome(idToken, memberId, email) {
   if (!isFresh(dir.createdAt)) return { ok: false, error: "too_late" };
   var name = String(dir.name || "reader");
   var sent = sendOnce(["welcome_" + memberId], {
+    kind: "welcome",
     to: email,
     bcc: CONFIG.CIRCLE_EMAIL,
     subject: "Welcome to Book & Chai \u2014 Your Member Invite ID: " + memberId,
@@ -266,6 +314,7 @@ function sendContact(body) {
   var subject = "Contact: " + topic + " \u2014 from " + name;
   if (MailApp.getRemainingDailyQuota() < 1) return { ok: false, error: "server" };
   sendMail({
+    kind: "contact",
     to: CONFIG.CIRCLE_EMAIL,
     replyTo: email,
     subject: "Book & Chai: " + subject,
@@ -279,6 +328,7 @@ function sendContact(body) {
     var text = function (v, fallback) { return String(v || fallback).slice(0, 300); };
     try {
       sendMail({
+        kind: "contact_copy",
         to: email,
         subject: "Book & Chai: " + text(c.subject, "Copy of your message"),
         name: "Book & Chai",
@@ -339,6 +389,7 @@ function sendRequestAlert(member, requestId) {
   var isRequest = r.type !== "Waitlist";
   var rows = [["Book", title], ["Requested by", name], ["Handoff", r.handoff], ["Station / City", r.station]];
   var mail = {
+    kind: isRequest ? "request" : "waitlist",
     to: holder.email,
     subject: isRequest ? 'Book & Chai: New request for "' + title + '"' : "Book & Chai: Waitlist: " + name + ' is waiting for "' + title + '"',
     name: "Book & Chai",
@@ -422,6 +473,7 @@ function emailWaitlist(bookId, book, skip, delivery) {
     if (skip.indexOf(who) >= 0 || r.type !== "Waitlist" || r.cancelledAt || !isEmail(r.requesterContact)) return;
     var recipient = sha256(String(r.requesterContact).trim().toLowerCase());
     if (sendOnce([delivery + "_waitlist_" + recipient], {
+      kind: "available",
       to: String(r.requesterContact),
       subject: 'Book & Chai: "' + title + '" is available again',
       name: "Book & Chai",
@@ -515,6 +567,7 @@ function chatDigestForProject() {
   Object.keys(byEmail).forEach(function (email) {
     var items = byEmail[email];
     if (!sendOnce(["chatdigest_" + dayKey() + "_" + sha256(email)], {
+      kind: "chat_digest",
       to: email,
       subject: "Book & Chai: you have new messages",
       name: "Book & Chai",

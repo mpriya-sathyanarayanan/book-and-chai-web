@@ -9,11 +9,13 @@
 //   reports.ts      follow-up panel, report conversations, status fixes
 //   actions.ts      edit, delete and undo
 //   testTools.ts    test books and clearing the test database
+//   emailCounts.ts  the Emails sent panel (emails per day, Gmail allowance)
 // Each module registers its own click handlers when it is imported.
 import "./admin.css";
 import { signInWithPopup, signOut, onAuthStateChanged } from "firebase/auth";
 import { switchAdminDb } from "./environments";
 import { setupEmailSwitches } from "./adminEmailSwitches";
+import { setupEmailCounts } from "./admin/emailCounts";
 import { auth, db, provider, ADMIN_EMAIL, APP_ID, DB_ENV, esc } from "./admin/context";
 import { startListeners, stopListeners } from "./admin/listeners";
 import { switchTab, getActiveTab } from "./admin/table";
@@ -57,6 +59,7 @@ document.getElementById("signin-btn").addEventListener("click", async () => {
 
 document.getElementById("signout-btn").addEventListener("click", () => signOut(auth));
 
+const emailCounts = setupEmailCounts();
 const emailSwitches = setupEmailSwitches({ dbEnv: DB_ENV, db, auth, provider, adminEmail: ADMIN_EMAIL, appId: APP_ID, esc });
 
 onAuthStateChanged(auth, async (user) => {
@@ -88,4 +91,5 @@ onAuthStateChanged(auth, async (user) => {
   switchTab(getActiveTab());
   startListeners();
   emailSwitches.start();
+  emailCounts.start();
 });

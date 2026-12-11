@@ -428,6 +428,17 @@ describe("mail helper log", () => {
   });
 });
 
+describe("emails sent per day (email_counts)", () => {
+  it("only the organizer reads them; nobody writes them from a browser", async () => {
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), D, "email_counts", "20261211"), { emails: 3, recipients: 4 }));
+    const v = as("v"); await login(v, "v", VARUN);
+    await assertFails(getDoc(doc(v, D, "email_counts", "20261211")));
+    await assertFails(setDoc(doc(v, D, "email_counts", "20261211"), { emails: 0 }));
+    await assertSucceeds(getDoc(doc(admin(), D, "email_counts", "20261211")));
+    await assertFails(setDoc(doc(admin(), D, "email_counts", "20261211"), { emails: 0 }));
+  });
+});
+
 describe("no other member's Member ID can be read anywhere", () => {
   it("a logged-in member reading everything they're allowed to sees only their own ID", async () => {
     const AIKO = { id: "BC-AIKO-003", email: "aiko@example.com", name: "Aiko" };

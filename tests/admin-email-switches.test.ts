@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { EMAIL_OFF_NOTE, EMAIL_SWITCHES } from "../src/emailSwitchList";
 import { fake, settle } from "./site";
+import { todayInJapan } from "../src/admin/emailCounts";
 
 const SWITCHES = "artifacts/book-and-chai-japan/public/data/meta/email_switches";
 const adminHtml = readFileSync(resolve(__dirname, "../admin.html"), "utf8");
@@ -17,6 +18,9 @@ describe("Admin page: Email switches panel", () => {
     fake.store.set("artifacts/book-and-chai-japan/public/data/members/BC-KENJ-003", {
       memberId: "BC-KENJ-003", name: "Kenji", email: "kenji@example.com",
       welcomeEmailSent: false, welcomeEmailError: EMAIL_OFF_NOTE, createdAt: 1
+    });
+    fake.store.set(`artifacts/book-and-chai-japan/public/data/email_counts/${todayInJapan().replace(/-/g, "")}`, {
+      emails: 3, recipients: 4, kinds: { welcome: 1, request: 2 }
     });
     fake.adminUser = { uid: "admin", email: "circle@example.com", getIdToken: async () => "t" };
     await import("../src/admin.ts");
@@ -48,5 +52,26 @@ describe("Admin page: Email switches panel", () => {
     const table = document.getElementById("table-body")?.textContent || "";
     expect(table).toContain("Email off");
     expect(table).not.toContain("Email failed");
+  });
+
+  it("Emails sent: today by default, with the count by kind and Gmail's allowance left", () => {
+    const input = document.getElementById("emailcount-date") as HTMLInputElement;
+    expect(input.value).toBe(todayInJapan());
+    expect(input.max).toBe(todayInJapan());
+    expect(document.getElementById("emailcount-emails")?.textContent).toBe("3");
+    expect(document.getElementById("emailcount-recipients")?.textContent).toBe("4");
+    expect(document.getElementById("emailcount-kinds")?.textContent).toContain("Welcome: 1");
+    expect(document.getElementById("emailcount-kinds")?.textContent).toContain("Request alert: 2");
+    expect(document.getElementById("emailcount-quota")?.textContent).toBe("Gmail allowance left today: 97 (both sites)");
+  });
+
+  it("Emails sent: another day from the date picker", async () => {
+    const input = document.getElementById("emailcount-date") as HTMLInputElement;
+    input.value = "2026-12-01";
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(document.getElementById("emailcount-emails")?.textContent).toBe("0");
+    expect(document.getElementById("emailcount-kinds")?.textContent).toContain("No emails sent on this day.");
+    expect(document.getElementById("emailcount-quota")?.textContent).toBe("");
   });
 });

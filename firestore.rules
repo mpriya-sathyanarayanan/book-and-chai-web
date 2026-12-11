@@ -414,6 +414,13 @@ service cloud.firestore {
       allow list: if isAdmin();
     }
 
+    // ---------- emails sent per day (admin page: Emails sent) ----------
+    // email_counts/{yyyyMMdd}, Japan time: written only by the mail helper
+    // (as the project owner, which the rules don't limit); only the organizer reads.
+    match /artifacts/book-and-chai-japan/public/data/email_counts/{day} {
+      allow read: if isAdmin();
+    }
+
     // ---------- members (private, admin-only reads) ----------
     match /artifacts/book-and-chai-japan/public/data/members/{memberId} {
       // The organizer: Undo in Deleted Members.
