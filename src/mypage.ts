@@ -31,7 +31,7 @@ import { openRequestModal } from "./requests";
 import { bookById, pagerHtml, renderBooks } from "./shelf";
 import { appState } from "./state";
 import { MY_PAGE_PATH, showSiteRoute } from "./siteRoutes";
-import { afterMessagesRender, canMessageOwner, conversationButtonHtml, myChatIdFor, openConversation, renderMessagesPanel, unreadChatCount } from "./chat";
+import { afterMessagesRender, canMessageOwner, conversationButtonHtml, deletedByMe, myChatIdFor, openConversation, renderMessagesPanel, unreadChatCount } from "./chat";
 import { applyStatusChange } from "./status";
 import { openModal, showToast } from "./ui";
 import {
@@ -358,10 +358,10 @@ export function contactedAtFor(bookId, req) {
 }
 
 // Request for my book: message the requester (Conversations).
-function requestNotificationActions(n, message = "") {
+function requestNotificationActions(n, message = "", after = "") {
   const book = n.book;
   const req = n.request;
-  const onlyMessage = message ? `<div class="flex flex-wrap items-center gap-2">${message}</div>` : "";
+  const onlyMessage = message || after ? `<div class="flex flex-wrap items-center gap-2">${message}${after}</div>` : "";
   // Only while the book is still mine (a Pass Along book I passed on isn't).
   if (n.kind !== "request" || !book || !req || !memberData.bookIds.has(String(book.id))) return onlyMessage;
   const latest = latestRequestFor(book.id);
@@ -372,11 +372,12 @@ function requestNotificationActions(n, message = "") {
   const contactedAt = contactedAtFor(book.id, req);
   if (contactedAt) {
     return `<p class="text-[11px] text-ink mt-2">✓ ${escapeHtml(fillTemplate(t("my_contacted_done"), { name: req.requesterName || t("member_fallback"), when: timeAgo(contactedAt) }))}</p>
-      <div class="flex flex-wrap items-center gap-3 mt-1.5">${message}${openBook}</div>`;
+      <div class="flex flex-wrap items-center gap-3 mt-1.5">${message}${openBook}${after}</div>`;
   }
   return `<div class="flex flex-wrap items-center gap-3 mt-2">
       ${message}
       ${openBook}
+      ${after}
     </div>`;
 }
 
@@ -388,13 +389,13 @@ function messageBtnHtml(req) {
   const chat = memberData.chats.get(String(req.id));
   return conversationButtonHtml("owner", req.id, chat);
 }
-function statusNotificationActions(n, message = "") {
+function statusNotificationActions(n, message = "", after = "") {
   const book = n.book;
-  const onlyMessage = message ? `<div class="flex flex-wrap items-center gap-2">${message}</div>` : "";
+  const onlyMessage = message || after ? `<div class="flex flex-wrap items-center gap-2">${message}${after}</div>` : "";
   if (!book || !memberData.bookIds.has(String(book.id))) return onlyMessage;
   const id = String(book.id);
   if (n.kind === "handover_check") {
-    return `<div class="book-actions mt-2">${myActionBtn("handed-over", id, "my_btn_handed_over", true)}${myActionBtn("fell-through", id, "my_btn_fell_through")}${message}</div>`;
+    return `<div class="book-actions mt-2">${myActionBtn("handed-over", id, "my_btn_handed_over", true)}${myActionBtn("fell-through", id, "my_btn_fell_through")}${message}${after}</div>`;
   }
   return onlyMessage;
 }
@@ -404,24 +405,34 @@ function statusNotificationActions(n, message = "") {
 // The chat icon on a notification, whenever its conversation can be opened:
 // still open (I may write), or finished but with messages to read.
 function notifChatBtn(n) {
+  // A chat I deleted, with nothing said since: no icon (it comes back with a new message).
+  const chatOf = String(n.request && !n.own ? n.request.id : n.requestId || "");
+  if (chatOf && deletedByMe(memberData.chats.get(chatOf))) return "";
   if (n.request && !n.own) {
     // About my book: the chat with this requester.
     const req = n.request;
     const chat = memberData.chats.get(String(req.id));
     const open = !req.cancelledAt && n.book && memberData.bookIds.has(String(n.book.id));
-    return chat || open ? conversationButtonHtml("owner", req.id, chat) : "";
+    return chat || open ? conversationButtonHtml("owner", req.id, chat, "", "chat_icon") : "";
   }
   // About a book I asked for: my chat with its owner.
   const requestId = String(n.requestId || "");
   if (!requestId) return "";
   const chat = memberData.chats.get(requestId);
   return chat || (requestId === myChatIdFor(n.bookId) && n.book && canMessageOwner(n.book))
-    ? conversationButtonHtml("request", n.bookId, chat, requestId)
+    ? conversationButtonHtml("request", n.bookId, chat, requestId, "chat_icon")
     : "";
 }
 
 function notificationActions(n) {
   const message = notifChatBtn(n);
+  // About my book: the requester's card in Requests (incoming requests are listed there).
+  if (n.request && !n.own) {
+    const toRequests = notifIconBtn(`data-my-action="my-req" data-book-id="${escapeHtml(String(n.bookId))}" data-request-id="${escapeHtml(String(n.request.id))}"`, "my_tab_requests", REQUESTS_ICON);
+    if (n.kind === "request") return requestNotificationActions(n, message, toRequests);
+    if (n.kind === "handover_check") return statusNotificationActions(n, message, toRequests);
+    return `<div class="flex flex-wrap items-center gap-2">${message}${toRequests}</div>`;
+  }
   if (n.kind === "request") return requestNotificationActions(n, message);
   if (n.kind === "handover_check") return statusNotificationActions(n, message);
   if (!n.kind.startsWith("my_") || !n.book) return message ? `<div class="flex flex-wrap items-center gap-2">${message}</div>` : "";

@@ -116,6 +116,9 @@ describe("Notifications search and filters", () => {
     expect(titles()).toHaveLength(4);
     // Every one of them can open its conversation: each has the chat icon.
     expect(document.querySelectorAll("#my-panel .my-notif .conversation-btn")).toHaveLength(4);
+    // …named "Chat" on hover, and each has a way into Requests too.
+    expect(document.querySelector("#my-panel .my-notif .conversation-btn")?.getAttribute("aria-label")).toBe("Chat");
+    expect(document.querySelectorAll('#my-panel .my-notif [data-my-action="my-req"]')).toHaveLength(4);
 
     filter("waitlist");
     expect(titles()).toEqual([`${PRIYA.name} joined the waitlist for “Ikigai”`]);
@@ -176,5 +179,38 @@ describe("Notifications keep the chat icon while a conversation exists", () => {
     await settle();
     // Requested, handed over and returned: each keeps the way into the chat.
     expect(icons()).toBe(3);
+  });
+});
+
+describe("Notifications after I delete a conversation", () => {
+  beforeEach(loadSite);
+  const icons = () => document.querySelectorAll('#my-panel .my-notif [data-request-id="r1"].conversation-btn').length;
+
+  it("a finished request: no chat icon once I deleted its conversation", async () => {
+    seedActivity();
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Available", lastEvent: "returned", lastEventAt: t0 + 4000 });
+    putDoc(pathOf("books", "lend-1/events/e4"), { type: "returned", at: t0 + 4000 });
+    putDoc(pathOf("chats", "r1"), { bookId: "lend-1", bookTitle: "The Psychology of Money", memberName: VARUN.name, lastFrom: "owner", lastAt: t0 + 3000, messages: [{ from: "owner", text: "Hi", at: t0 + 3000 }], memberHiddenAt: t0 + 5000 });
+    await logIn(VARUN);
+    tab("notifications");
+    await settle();
+    expect(icons()).toBe(0);
+  });
+
+  it("a request still open: no icon either, until a new message comes", async () => {
+    seedActivity();
+    putDoc(pathOf("chats", "r1"), { bookId: "lend-1", bookTitle: "The Psychology of Money", memberName: VARUN.name, lastFrom: "owner", lastAt: t0 + 3000, messages: [{ from: "owner", text: "Hi", at: t0 + 3000 }], memberHiddenAt: t0 + 5000 });
+    await logIn(VARUN);
+    tab("notifications");
+    await settle();
+    expect(icons()).toBe(0);
+
+    // The owner writes again: the chat and its icon come back.
+    putDoc(pathOf("chats", "r1"), { ...fake.store.get(pathOf("chats", "r1")), lastAt: t0 + 6000, messages: [{ from: "owner", text: "Hi", at: t0 + 3000 }, { from: "owner", text: "Still on for Saturday?", at: t0 + 6000 }] });
+    await settle();
+    tab("books");
+    tab("notifications");
+    await settle();
+    expect(icons()).toBeGreaterThan(0);
   });
 });
