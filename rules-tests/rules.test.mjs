@@ -987,6 +987,10 @@ describe("chats", () => {
     await assertFails(add(v, "owner"));
     await assertFails(updateDoc(doc(v, D, "chats", "r1"), { messages: [], lastAt: serverTimestamp(), lastFrom: "member" }));
     await assertFails(add(v, "member", "x".repeat(1001)));
+    // Only "I've returned it" carries a kind; "status" messages are no longer sent.
+    const addKind = (kind) => updateDoc(doc(v, D, "chats", "r1"), { messages: arrayUnion({ from: "member", text: "Kind", at: Date.now(), kind }), lastAt: serverTimestamp(), lastFrom: "member" });
+    await assertFails(addKind("status"));
+    await assertSucceeds(addKind("returned"));
     const p = as("p"); await login(p, "p", PRIYA);
     await assertSucceeds(add(p, "owner"));
     await assertSucceeds(updateDoc(doc(p, D, "chats", "r1"), { ownerSeenAt: serverTimestamp() }));

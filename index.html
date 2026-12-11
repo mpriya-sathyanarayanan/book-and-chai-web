@@ -341,6 +341,23 @@
         </div>
         <p id="my-page-loading" class="mt-4 text-sepia" role="status" data-i18n="my_loading">Loading…</p>
         <div id="my-page-content" class="my-page-box hidden mt-5">
+          <ul class="my-stats" aria-label="Your activity" data-i18n-aria-label="my_stats_aria">
+            <li class="my-stat">
+              <span class="my-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5v-2z"/><path d="M8 7h7"/></svg></span>
+              <p class="my-stat-label" data-i18n="my_stat_shared">Books shared</p>
+              <p class="my-stat-value"><span id="my-stat-shared" class="my-stat-num">0</span> <span class="my-stat-unit" data-i18n="my_stat_shared_unit">books</span></p>
+            </li>
+            <li class="my-stat">
+              <span class="my-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></span>
+              <p class="my-stat-label" data-i18n="my_stat_incoming">Incoming requests</p>
+              <p class="my-stat-value"><span id="my-stat-incoming" class="my-stat-num">0</span> <span class="my-stat-unit" data-i18n="my_stat_incoming_unit">active</span></p>
+            </li>
+            <li class="my-stat">
+              <span class="my-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg></span>
+              <p class="my-stat-label" data-i18n="my_stat_swaps">Completed swaps</p>
+              <p class="my-stat-value"><span id="my-stat-swaps" class="my-stat-num">0</span> <span class="my-stat-unit" data-i18n="my_stat_swaps_unit">swaps</span></p>
+            </li>
+          </ul>
           <div class="my-tabs mt-5" role="tablist">
             <button type="button" role="tab" data-my-tab="notifications" class="cursor-pointer"><span data-i18n="my_tab_notifications">Notifications</span> <span id="my-notif-count" class="member-badge hidden">0</span></button>
             <button type="button" role="tab" data-my-tab="books" class="cursor-pointer"><span data-i18n="my_tab_books">My books</span> <span id="my-books-count" class="my-tab-count hidden">0</span></button>

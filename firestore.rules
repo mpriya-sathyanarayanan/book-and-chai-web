@@ -824,8 +824,7 @@ service cloud.firestore {
         return m is map && m.keys().hasOnly(['from', 'text', 'at', 'kind'])
           && m.from == role && m.text is string && m.text.size() > 0 && m.text.size() <= 1000
           && m.at is int
-          // 'status' is still accepted from the site before this release; removed next.
-          && (!('kind' in m) || m.kind in ['status', 'returned']);
+          && (!('kind' in m) || m.kind == 'returned');
       }
       function seenKey(role) {
         return role == 'member' ? 'memberSeenAt' : 'ownerSeenAt';
