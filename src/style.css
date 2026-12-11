@@ -1175,3 +1175,59 @@ html[lang="ja"] .my-page-greeting { font-family: "Newsreader", "Noto Serif JP", 
 
 /* Notification buttons on the right: no extra space above them */
 .my-notif-actions > * { margin-top: 0 !important; }
+
+/* Notifications: the same top bar as Conversations (search, then filters),
+   then the list, in one white card. */
+.notif-box { border: 1px solid var(--bc-line); border-radius: 18px; background: #fff; overflow: hidden; }
+.notif-box > .chat-toolbar { border-bottom: 1px solid var(--bc-line); }
+.notif-box > .notif-note { margin: 0; padding: .7rem 1.1rem 0; }
+.notif-box > .my-notifs { padding: .75rem 1.1rem 1.1rem; margin: 0; }
+.notif-box > .chat-list-empty { border-top: 0; }
+#notif-search:focus, #notif-search:focus-visible { outline: none !important; box-shadow: none !important; }
+
+/* Notifications, inbox style: one card, rows split by thin lines (no cards
+   inside the card). New rows have a saffron dot and a light tint. */
+.notif-box > .notif-note { padding: .65rem 1.25rem; font-size: .75rem; border-bottom: 1px solid var(--bc-line); background: var(--bc-soft); }
+.notif-box > .my-notifs { padding: 0; gap: 0; }
+.notif-box .my-notifs > li.my-notif { position: relative; border: 0; border-radius: 0; box-shadow: none; background: #fff; padding: 1rem 1.25rem 1rem 1.6rem; column-gap: 1rem; }
+.notif-box .my-notifs > li.my-notif + li.my-notif { border-top: 1px solid var(--bc-line); }
+.notif-box .my-notifs > li.my-notif:hover { background: #fafbfd; box-shadow: none; }
+.notif-box .my-notifs > li.my-notif.is-new { background: var(--bc-gold-tint); }
+.notif-box .my-notifs > li.my-notif.is-new::before { content: ""; position: absolute; left: .65rem; top: 50%; width: .45rem; height: .45rem; margin-top: -.225rem; border-radius: 999px; background: var(--bc-gold); }
+.notif-box .my-notif-icon { width: 2.25rem; height: 2.25rem; border-radius: 999px; align-self: center; background: var(--bc-green-tint); color: var(--bc-green); }
+.notif-box .my-notif.is-new .my-notif-icon { background: var(--bc-gold); color: var(--bc-ink); }
+.notif-box .my-notif-icon svg { width: 1rem; height: 1rem; }
+.notif-box .my-notif .my-notif-title { font-size: .88rem; font-weight: 500; color: var(--bc-ink); }
+.notif-box .my-notif.is-new .my-notif-title { font-weight: 700; }
+/* The dot and tint show "New"; the word stays for screen readers */
+.notif-box .my-notif .my-new { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.notif-box .my-notif-time { margin-top: .15rem; font-size: .74rem; color: var(--bc-muted); }
+.notif-box .my-notif-note { margin-top: .2rem; font-size: .78rem; color: var(--bc-ink); }
+/* Actions: the same small pill for every button and link */
+.notif-box .my-notif-actions { gap: .4rem; }
+.notif-box .my-notif-actions :is(a, button) { display: inline-flex; align-items: center; gap: .35rem; min-height: 2rem; padding: .3rem .8rem; border: 1px solid var(--bc-line) !important; border-radius: 999px; background: #fff !important; color: var(--bc-ink) !important; font-size: .78rem; font-weight: 600; text-decoration: none; white-space: nowrap; box-shadow: none; transition: background-color .15s, color .15s, border-color .15s; }
+.notif-box .my-notif-actions :is(a, button) svg { width: .9rem; height: .9rem; }
+.notif-box .my-notif-actions :is(a, button):hover { background: var(--bc-green) !important; border-color: var(--bc-green) !important; color: #fff !important; }
+/* Search box: one thin blue line when selected */
+.chat-search:focus-within { box-shadow: none; border-color: var(--bc-green); }
+@media (max-width: 640px) {
+  .notif-box .my-notifs > li.my-notif { padding: .9rem 1rem .9rem 1.4rem; }
+  .notif-box .my-notifs > li.my-notif.is-new::before { left: .55rem; top: 1.6rem; margin-top: 0; }
+}
+/* Notification buttons look like "Open in Requests →": navy outline pill,
+   navy text, filled navy on hover. The conversation button is a round
+   chat icon (its words stay for screen readers and as a tooltip). */
+.notif-box .my-notif-actions :is(a, button) { border-color: var(--bc-green) !important; color: var(--bc-green) !important; padding: .3rem .85rem; font-size: .76rem; }
+.notif-box .my-notif-actions :is(a, button):hover, .notif-box .my-notif-actions :is(a, button):focus-visible { background: var(--bc-green) !important; color: #fff !important; }
+.notif-box .my-notif-actions .conversation-btn { position: relative; width: 2rem; height: 2rem; min-height: 2rem; padding: 0; justify-content: center; }
+.notif-box .my-notif-actions .conversation-btn > span:not(.chat-dot) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.notif-box .my-notif-actions .conversation-btn .chat-dot { position: absolute; top: -.1rem; right: -.1rem; margin: 0; }
+
+/* Notifications: round icon buttons (Conversation, My books, Requests), all
+   the same size, navy outline; the name shows on hover. */
+.notif-box .my-notif-actions .notif-icon-btn, .notif-box .my-notif-actions .conversation-btn { position: relative; display: inline-grid; place-items: center; width: 2.1rem; height: 2.1rem; min-height: 0; padding: 0; border-radius: 999px; }
+.notif-box .my-notif-actions .notif-icon-btn svg, .notif-box .my-notif-actions .conversation-btn svg { width: 1rem; height: 1rem; }
+/* A name bubble on hover / keyboard focus */
+.notif-box .my-notif-actions :is(.notif-icon-btn, .conversation-btn)::after { content: attr(aria-label); position: absolute; bottom: calc(100% + .4rem); left: 50%; transform: translateX(-50%); padding: .25rem .55rem; border-radius: 6px; background: var(--bc-green-dark); color: #fff; font-size: .7rem; font-weight: 600; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s; z-index: 5; }
+.notif-box .my-notif-actions :is(.notif-icon-btn, .conversation-btn):is(:hover, :focus-visible)::after { opacity: 1; }
+.notif-box .my-notifs-scroll { overflow: visible; }

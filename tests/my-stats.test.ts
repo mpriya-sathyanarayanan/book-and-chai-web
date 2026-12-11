@@ -99,3 +99,82 @@ describe("My page tab badges", () => {
     expect(isHidden("my-notif-count")).toBe(false);
   });
 });
+
+describe("Notifications search and filters", () => {
+  beforeEach(loadSite);
+
+  const titles = () => [...document.querySelectorAll("#my-panel .my-notif-title")].map((el) => el.textContent);
+  const filter = (name: string) =>
+    document.querySelector(`[data-notif-filter="${name}"]`)!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+  it("filter by kind, and search by book title", async () => {
+    seedActivity();
+    await logIn(VARUN);
+    tab("notifications");
+    await settle();
+    // Varun: Priya's request and waitlist place on his book; his own request and its handover.
+    expect(titles()).toHaveLength(4);
+    // Every one of them can open its conversation: each has the chat icon.
+    expect(document.querySelectorAll("#my-panel .my-notif .conversation-btn")).toHaveLength(4);
+
+    filter("waitlist");
+    expect(titles()).toEqual([`${PRIYA.name} joined the waitlist for “Ikigai”`]);
+    expect(document.querySelector('[data-notif-filter="waitlist"]')?.getAttribute("aria-pressed")).toBe("true");
+
+    filter("handovers");
+    expect(titles()).toEqual(["“The Psychology of Money” was marked as handed over"]);
+
+    filter("requests");
+    expect(titles()).toHaveLength(2);
+    expect(titles().every((x) => /requested/.test(x!))).toBe(true);
+
+    filter("all");
+    const box = document.getElementById("notif-search") as HTMLInputElement;
+    box.focus();
+    box.value = "psychology";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(titles()).toHaveLength(2);
+    expect(document.activeElement?.id).toBe("notif-search");
+
+    // My own name finds nothing: only the other member's name counts.
+    const own = document.getElementById("notif-search") as HTMLInputElement;
+    own.value = VARUN.name.toLowerCase();
+    own.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(titles()).toHaveLength(0);
+    const other = document.getElementById("notif-search") as HTMLInputElement;
+    other.value = PRIYA.name.toLowerCase();
+    other.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(titles()).toHaveLength(4);
+
+    const again = document.getElementById("notif-search") as HTMLInputElement;
+    again.value = "nothing like this";
+    again.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(titles()).toHaveLength(0);
+    expect(document.querySelector("#my-panel .chat-list-empty")?.textContent).toContain("No notifications match your search.");
+  });
+});
+
+describe("Notifications keep the chat icon while a conversation exists", () => {
+  beforeEach(loadSite);
+
+  it("a returned book: the icon stays when there are messages, and goes when there are none", async () => {
+    seedActivity();
+    // Priya's Lend book came back: Varun's request is finished.
+    putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Available", lastEvent: "returned", lastEventAt: t0 + 4000 });
+    putDoc(pathOf("books", "lend-1/events/e4"), { type: "returned", at: t0 + 4000 });
+    const icons = () => document.querySelectorAll('#my-panel .my-notif [data-request-id="r1"].conversation-btn').length;
+
+    await logIn(VARUN);
+    tab("notifications");
+    await settle();
+    expect(icons()).toBe(0); // finished, nothing said: nothing to open
+
+    putDoc(pathOf("chats", "r1"), { bookId: "lend-1", bookTitle: "The Psychology of Money", memberName: VARUN.name, lastFrom: "owner", lastAt: t0 + 3000, messages: [{ from: "owner", text: "See you at the station", at: t0 + 3000 }] });
+    await settle();
+    tab("books");
+    tab("notifications");
+    await settle();
+    // Requested, handed over and returned: each keeps the way into the chat.
+    expect(icons()).toBe(3);
+  });
+});

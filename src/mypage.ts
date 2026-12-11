@@ -31,7 +31,7 @@ import { openRequestModal } from "./requests";
 import { bookById, pagerHtml, renderBooks } from "./shelf";
 import { appState } from "./state";
 import { MY_PAGE_PATH, showSiteRoute } from "./siteRoutes";
-import { afterMessagesRender, conversationButtonHtml, myChatIdFor, openConversation, renderMessagesPanel, unreadChatCount } from "./chat";
+import { afterMessagesRender, canMessageOwner, conversationButtonHtml, myChatIdFor, openConversation, renderMessagesPanel, unreadChatCount } from "./chat";
 import { applyStatusChange } from "./status";
 import { openModal, showToast } from "./ui";
 import {
@@ -358,55 +358,78 @@ export function contactedAtFor(bookId, req) {
 }
 
 // Request for my book: message the requester (Conversations).
-function requestNotificationActions(n) {
+function requestNotificationActions(n, message = "") {
   const book = n.book;
   const req = n.request;
+  const onlyMessage = message ? `<div class="flex flex-wrap items-center gap-2">${message}</div>` : "";
   // Only while the book is still mine (a Pass Along book I passed on isn't).
-  if (n.kind !== "request" || !book || !req || !memberData.bookIds.has(String(book.id))) return "";
+  if (n.kind !== "request" || !book || !req || !memberData.bookIds.has(String(book.id))) return onlyMessage;
   const latest = latestRequestFor(book.id);
-  if (book.status !== "Requested" || !latest || latest.id !== req.id) return "";
+  if (book.status !== "Requested" || !latest || latest.id !== req.id) return onlyMessage;
   const id = escapeHtml(String(book.id));
   // Open the book in My books, where it can be marked handed over.
-  const openBook = `<button type="button" data-my-action="open-my-book" data-book-id="${id}" class="book-btn-link cursor-pointer">${escapeHtml(t("my_open_in_books"))} →</button>`;
+  const openBook = notifIconBtn(`data-my-action="open-my-book" data-book-id="${id}"`, "my_tab_books", BOOK_ICON);
   const contactedAt = contactedAtFor(book.id, req);
   if (contactedAt) {
     return `<p class="text-[11px] text-ink mt-2">✓ ${escapeHtml(fillTemplate(t("my_contacted_done"), { name: req.requesterName || t("member_fallback"), when: timeAgo(contactedAt) }))}</p>
-      <div class="flex flex-wrap items-center gap-3 mt-1.5">${messageBtnHtml(req)}${openBook}</div>`;
+      <div class="flex flex-wrap items-center gap-3 mt-1.5">${message}${openBook}</div>`;
   }
   return `<div class="flex flex-wrap items-center gap-3 mt-2">
-      ${messageBtnHtml(req)}
+      ${message}
       ${openBook}
     </div>`;
 }
 
 // The conversation about this request (empty until someone writes).
+
+// "Did you hand it over?" (after messaging the requester) and status checks a member asked
+// for: buttons that update the book and its history.
 function messageBtnHtml(req) {
   const chat = memberData.chats.get(String(req.id));
   return conversationButtonHtml("owner", req.id, chat);
 }
-
-// "Did you hand it over?" (after messaging the requester) and status checks a member asked
-// for: buttons that update the book and its history.
-function statusNotificationActions(n) {
+function statusNotificationActions(n, message = "") {
   const book = n.book;
-  if (!book || !memberData.bookIds.has(String(book.id))) return "";
+  const onlyMessage = message ? `<div class="flex flex-wrap items-center gap-2">${message}</div>` : "";
+  if (!book || !memberData.bookIds.has(String(book.id))) return onlyMessage;
   const id = String(book.id);
   if (n.kind === "handover_check") {
-    return `<div class="book-actions mt-2">${myActionBtn("handed-over", id, "my_btn_handed_over", true)}${myActionBtn("fell-through", id, "my_btn_fell_through")}</div>`;
+    return `<div class="book-actions mt-2">${myActionBtn("handed-over", id, "my_btn_handed_over", true)}${myActionBtn("fell-through", id, "my_btn_fell_through")}${message}</div>`;
   }
-  return "";
+  return onlyMessage;
 }
 
 // Books I asked for: a link to their progress, and for a Pass Along book I
 // received, the button to pass it on (I then hold it).
+// The chat icon on a notification, whenever its conversation can be opened:
+// still open (I may write), or finished but with messages to read.
+function notifChatBtn(n) {
+  if (n.request && !n.own) {
+    // About my book: the chat with this requester.
+    const req = n.request;
+    const chat = memberData.chats.get(String(req.id));
+    const open = !req.cancelledAt && n.book && memberData.bookIds.has(String(n.book.id));
+    return chat || open ? conversationButtonHtml("owner", req.id, chat) : "";
+  }
+  // About a book I asked for: my chat with its owner.
+  const requestId = String(n.requestId || "");
+  if (!requestId) return "";
+  const chat = memberData.chats.get(requestId);
+  return chat || (requestId === myChatIdFor(n.bookId) && n.book && canMessageOwner(n.book))
+    ? conversationButtonHtml("request", n.bookId, chat, requestId)
+    : "";
+}
+
 function notificationActions(n) {
-  if (n.kind === "request") return requestNotificationActions(n);
-  if (n.kind === "handover_check") return statusNotificationActions(n);
-  if (!n.kind.startsWith("my_") || !n.book) return "";
-  const progress = `<button type="button" data-my-action="my-req" data-book-id="${escapeHtml(n.bookId)}" data-request-id="${escapeHtml(String(n.requestId || ""))}" class="book-btn-secondary my-progress-btn cursor-pointer">${escapeHtml(t("progress_btn"))} →</button>`;
+  const message = notifChatBtn(n);
+  if (n.kind === "request") return requestNotificationActions(n, message);
+  if (n.kind === "handover_check") return statusNotificationActions(n, message);
+  if (!n.kind.startsWith("my_") || !n.book) return message ? `<div class="flex flex-wrap items-center gap-2">${message}</div>` : "";
+  const progress = notifIconBtn(`data-my-action="my-req" data-book-id="${escapeHtml(n.bookId)}" data-request-id="${escapeHtml(String(n.requestId || ""))}"`, "my_tab_requests", REQUESTS_ICON);
   if (n.kind === "my_waitlist_available" && n.book.status === "Available") {
     return `<div class="flex flex-wrap items-center gap-2">
         ${myActionBtn("request-now", n.bookId, "my_btn_request_now", true)}
+        ${message}
         ${progress}
       </div>`;
   }
@@ -417,12 +440,67 @@ function notificationActions(n) {
       : "";
   return `<div class="flex flex-wrap items-center gap-2">
       ${passOn}
+      ${message}
       ${progress}
     </div>`;
 }
 
+// Notification buttons that open a My page tab: the tab's own icon, its name
+// on hover (and for screen readers).
+const tabIcon = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const BOOK_ICON = tabIcon('<path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5v-2z"/><path d="M8 7h7"/>');
+const REQUESTS_ICON = tabIcon('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>');
+function notifIconBtn(attrs, labelKey, icon) {
+  const label = escapeHtml(t(labelKey));
+  return `<button type="button" ${attrs} class="notif-icon-btn cursor-pointer" aria-label="${label}">${icon}</button>`;
+}
+
 // Notifications: each one has a bell icon.
 const BELL_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`;
+
+// Filters above the notifications: All, Unread, and three kinds.
+const NOTIF_KINDS = {
+  requests: new Set(["request", "request_cancelled", "my_request", "my_available"]),
+  handovers: new Set(["handover_check", "my_handed_over", "my_returned"]),
+  waitlist: new Set(["waitlist", "my_waitlist", "my_waitlist_available", "my_waitlist_missed"])
+};
+const notifIsNew = (n) => isNewNotification(n, appState.notifSeenBefore);
+export const NOTIF_FILTERS = {
+  all: () => true,
+  unread: notifIsNew,
+  requests: (n) => NOTIF_KINDS.requests.has(n.kind),
+  handovers: (n) => NOTIF_KINDS.handovers.has(n.kind),
+  waitlist: (n) => NOTIF_KINDS.waitlist.has(n.kind)
+};
+const notifFilter = () => (NOTIF_FILTERS[appState.notifFilter] ? appState.notifFilter : "all");
+
+function notifTitle(n) {
+  return fillTemplate(t(`my_notif_${n.kind}`), { name: n.request?.requesterName || t("member_fallback"), title: n.title || "", owner: n.book?.owner || "" });
+}
+
+// Search: the book title and the other member in it (the requester on my
+// books, the owner on books I asked for), never my own name.
+function notifMatches(n, q) {
+  if (!q) return true;
+  // Notifications about my books carry the request (its requester); the
+  // ones about books I asked for name the owner.
+  const other = n.request && !n.own ? n.request.requesterName : n.book?.owner;
+  return [n.title, other].filter(Boolean).join(" ").toLowerCase().includes(q);
+}
+
+function notifToolbarHtml(items, filter) {
+  const unread = items.filter(notifIsNew).length;
+  const label = escapeHtml(t("my_notif_search"));
+  return `<div class="chat-toolbar notif-toolbar">
+      <label class="chat-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="notif-search" type="search" autocomplete="off" value="${escapeHtml(appState.notifSearch || "")}" placeholder="${label}" aria-label="${label}" />
+      </label>
+      <div class="chat-filters" role="group" aria-label="${escapeHtml(t("my_notif_filters"))}">${Object.keys(NOTIF_FILTERS)
+        .map((f) => `<button type="button" data-notif-filter="${f}" aria-pressed="${f === filter}" class="chat-filter${f === filter ? " is-active" : ""} cursor-pointer">${escapeHtml(t(`my_notif_filter_${f}`))}${f === "unread" && unread ? ` <span class="chat-filter-count">${unread}</span>` : ""}</button>`)
+        .join("")}</div>
+    </div>`;
+}
 
 function renderNotificationsPanel() {
   const items = myNotifications();
@@ -431,15 +509,22 @@ function renderNotificationsPanel() {
   const notifIds = new Set(items.map((n) => String(n.bookId)));
   ensureEvents(myBooks().filter((b) => b.status === "Requested" || notifIds.has(String(b.id))), renderMyPage);
   if (!items.length) return `<div class="my-empty"><p>${escapeHtml(t("my_notif_empty"))}</p></div>`;
-  // All notifications, newest first, in their own scroll area so the tabs stay in view.
-  return `<p class="my-panel-note"><span>${escapeHtml(t("my_notif_email_note"))}</span><span>${escapeHtml(fillTemplate(t("my_notif_count"), { n: String(items.length) }))}</span></p><ul class="my-notifs my-notifs-scroll" tabindex="0" aria-label="${escapeHtml(t("my_tab_notifications"))}">${items
+  const filter = notifFilter();
+  const q = (appState.notifSearch || "").trim().toLowerCase();
+  const shown = items.filter(NOTIF_FILTERS[filter]).filter((n) => notifMatches(n, q));
+  const emptyKey = q ? "my_notif_search_none" : `my_notif_empty_${filter}`;
+  // Search and filters on top; the notifications, newest first, in their own
+  // scroll area so the tabs stay in view.
+  return `<div class="notif-box">${notifToolbarHtml(items, filter)}
+    <p class="my-panel-note notif-note"><span>${escapeHtml(t("my_notif_email_note"))}</span><span>${escapeHtml(fillTemplate(t("my_notif_count"), { n: String(shown.length) }))}</span></p>
+    ${shown.length ? `<ul class="my-notifs my-notifs-scroll" data-notif-list="${filter}" tabindex="0" aria-label="${escapeHtml(t("my_tab_notifications"))}">${shown
     .map((n) => {
-      const isNew = isNewNotification(n, appState.notifSeenBefore);
-      const title = fillTemplate(t(`my_notif_${n.kind}`), { name: n.request?.requesterName || t("member_fallback"), title: n.title || "", owner: n.book?.owner || "" });
+      const isNew = notifIsNew(n);
+      const title = notifTitle(n);
       const r = n.followUp ? null : n.request;
-      const details = r
-        ? `<p class="text-[11px] text-sepia mt-0.5">${[handoffLabel(r.handoff), r.station].filter(Boolean).map((x) => escapeHtml(x)).join(" · ")}</p>`
-        : "";
+      // One quiet line under the title: handoff, station, then the time.
+      const meta = [...(r ? [handoffLabel(r.handoff), r.station] : [])].filter(Boolean).map((x) => escapeHtml(x));
+      const time = `<span title="${escapeHtml(exactTime(n.at))}">${escapeHtml(timeAgo(n.at))}</span>`;
       const actions = notificationActions(n);
       return `<li class="my-notif${isNew ? " is-new" : ""}">
           <span class="my-notif-icon" aria-hidden="true">${BELL_ICON}</span>
@@ -448,14 +533,24 @@ function renderNotificationsPanel() {
               <p class="my-notif-title">${escapeHtml(title)}</p>
               ${isNew ? `<span class="my-new">${escapeHtml(t("my_notif_new"))}</span>` : ""}
             </div>
-            ${details}
-            ${n.note ? `<p class="text-[11px] text-ink mt-0.5">“${escapeHtml(n.note)}”</p>` : ""}
-            <p class="my-notif-time" title="${escapeHtml(exactTime(n.at))}">${escapeHtml(timeAgo(n.at))}</p>
+            ${n.note ? `<p class="my-notif-note">“${escapeHtml(n.note)}”</p>` : ""}
+            <p class="my-notif-time">${[...meta, time].join(" · ")}</p>
           </div>
           ${actions ? `<div class="my-notif-actions">${actions}</div>` : ""}
         </li>`;
     })
-    .join("")}</ul>`;
+    .join("")}</ul>` : `<div class="chat-list-empty"><p>${escapeHtml(t(emptyKey))}</p></div>`}</div>`;
+}
+
+/** Notifications → a filter chip, or typing in Search. */
+export function onNotifFilter(filter) {
+  if (!NOTIF_FILTERS[filter]) return;
+  appState.notifFilter = filter;
+  renderMyPage();
+}
+export function onNotifSearch(value) {
+  appState.notifSearch = value;
+  renderMyPage();
 }
 
 // The three numbers above the tabs: what the member has done, all time.
@@ -585,7 +680,7 @@ export function renderMyPage() {
   }
   const hadFocus = document.activeElement?.id === "chat-text";
   // A live update while typing in Conversations → Search keeps the cursor there.
-  const search = document.activeElement?.id === "chat-search" ? document.activeElement : null;
+  const search = ["chat-search", "notif-search"].includes(document.activeElement?.id) ? document.activeElement : null;
   const searchPos = search?.selectionStart ?? null;
   panel.innerHTML =
     appState.myTab === "messages" ? renderMessagesPanel()
@@ -595,7 +690,7 @@ export function renderMyPage() {
   focusedMyCard()?.classList.add("is-focus");
   if (appState.myTab === "messages") afterMessagesRender(hadFocus);
   if (search) {
-    const box = document.getElementById("chat-search");
+    const box = document.getElementById(search.id);
     box?.focus();
     if (searchPos != null) box?.setSelectionRange?.(searchPos, searchPos);
   }
