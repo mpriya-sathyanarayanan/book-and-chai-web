@@ -1006,6 +1006,12 @@ describe("chats", () => {
     await assertFails(updateDoc(doc(v, D, "chats", "r1"), { ownerArchivedAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(v, D, "chats", "r1"), { memberArchivedAt: 5 }));
     await assertSucceeds(updateDoc(doc(v, D, "chats", "r1"), { memberArchivedAt: deleteField() }));
+    // Star: each side for itself, at server time, and off again.
+    await assertSucceeds(updateDoc(doc(v, D, "chats", "r1"), { memberStarredAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(v, D, "chats", "r1"), { ownerStarredAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(v, D, "chats", "r1"), { memberStarredAt: 5 }));
+    await assertSucceeds(updateDoc(doc(v, D, "chats", "r1"), { memberStarredAt: deleteField() }));
+    await assertSucceeds(updateDoc(doc(p, D, "chats", "r1"), { ownerStarredAt: serverTimestamp() }));
     // The owner stamps it once, with their own key.
     await assertFails(updateDoc(doc(p, D, "chats", "r1"), { ownerKey: key(VARUN.id) }));
     await assertSucceeds(updateDoc(doc(p, D, "chats", "r1"), { ownerKey: key(PRIYA.id) }));

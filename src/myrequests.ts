@@ -265,7 +265,7 @@ function requestCardHtml({ r, book }, { requestDetails, showStatus, progress, en
     <details class="my-card my-request-card" data-my-req="${escapeHtml(String(r.bookId))}" data-request-id="${escapeHtml(requestId)}"${expanded ? " open" : ""}>
       <summary class="my-request-summary">
         ${myBookHead({ title: r.bookTitle, tier: r.tier, ...book }, { showWaitlist: false, showStatus })}
-        ${historyStatus ? `<span class="my-request-history-status${r.cancelledAt ? " is-cancelled" : ""} text-xs font-semibold text-ink">${escapeHtml(t(historyStatus))}</span>` : ""}
+        ${historyStatus ? `<span class="my-request-history-status${r.cancelledAt ? " is-cancelled" : ""}${ended === "done" ? " is-done" : ended === "progress" ? " is-progress" : ""}">${escapeHtml(t(historyStatus))}</span>` : ""}
       </summary>
       ${notice ? `<p class="text-xs text-forest mt-1.5 leading-relaxed">${escapeHtml(notice)}</p>` : ""}
       ${progress ? `<div class="mt-3">${progress}</div>` : ""}

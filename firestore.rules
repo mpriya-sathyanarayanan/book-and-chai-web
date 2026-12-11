@@ -837,6 +837,10 @@ service cloud.firestore {
       function archiveKey(role) {
         return role == 'member' ? 'memberArchivedAt' : 'ownerArchivedAt';
       }
+      // "Star": that side's own mark; removing it unstars.
+      function starKey(role) {
+        return role == 'member' ? 'memberStarredAt' : 'ownerStarredAt';
+      }
       function chatUpdateOk(role) {
         let before = resource.data.messages;
         let after = request.resource.data.messages;
@@ -845,6 +849,8 @@ service cloud.firestore {
           || (changed.hasOnly([hiddenKey(role)]) && request.resource.data[hiddenKey(role)] == request.time)
           || (changed.hasOnly([archiveKey(role)])
               && (!(archiveKey(role) in request.resource.data) || request.resource.data[archiveKey(role)] == request.time))
+          || (changed.hasOnly([starKey(role)])
+              && (!(starKey(role) in request.resource.data) || request.resource.data[starKey(role)] == request.time))
           // The owner stamps the chat as theirs once (see isChatOwner).
           || (role == 'owner' && changed.hasOnly(['ownerKey'])
               && !('ownerKey' in resource.data)

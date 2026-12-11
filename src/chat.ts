@@ -81,6 +81,17 @@ function archivedAt(chat) {
   return toMillisOrNull(chat[archiveKey(chat)]) ?? 0;
 }
 const isArchived = (chat) => archivedAt(chat) > 0 && lastAtOf(chat) <= archivedAt(chat);
+// Starred: my own mark, kept until I remove it (a new message doesn't clear it).
+const starKey = (chat) => (chatRole(chat) === "member" ? "memberStarredAt" : "ownerStarredAt");
+// What I just chose here (true / false), so the star changes at once. Kept
+// per side: the owner and the requester of a chat may share a device.
+const starredHere = new Map(); // "<starKey>:<chat id>" -> true / false
+const starHereKey = (chat) => `${starKey(chat)}:${chat.id}`;
+const isStarred = (chat) => {
+  if (!chat) return false;
+  if (starredHere.has(starHereKey(chat))) return starredHere.get(starHereKey(chat));
+  return (toMillisOrNull(chat[starKey(chat)]) ?? 0) > 0;
+};
 const visibleMessages = (chat) => {
   const since = hiddenAt(chat);
   return since ? (chat?.messages || []).filter((m) => m.at > since) : chat?.messages || [];
@@ -113,10 +124,13 @@ function myChatFor(bookId) {
   return memberData.chats.get(myChatIdFor(bookId));
 }
 
-/** I may message this book's owner: I requested it or I'm on its waitlist. */
+/**
+ * I may message this book's owner: my request or waitlist place on it is
+ * still open. Not after it's finished (that chat is closed; it stays in
+ * Conversations).
+ */
 export function canMessageOwner(book) {
   if (!book || !currentMember || isMyBook(book)) return false;
-  if (myChatFor(book.id)) return true;
   return ["live", "with_me", "waiting"].includes(myRequestOn(book));
 }
 
@@ -143,6 +157,12 @@ export function openChatAbout(bookId) {
 }
 
 export function conversationButtonHtml(source, id, chat, requestId = "") {
+  // A finished request with nothing said has nothing to open: no button.
+  const chatId = source === "owner" ? String(id) : source === "request" ? String(requestId || myChatIdFor(id)) : myChatIdFor(id);
+  if (chatId && !visibleMessages(chat).length) {
+    const ctx = chatContext(chatId);
+    if (chatClosed(ctx.chat || { id: chatId, bookId: ctx.bookId, memberName: ctx.memberName })) return "";
+  }
   const unread = isUnread(chat);
   const label = t("chat_start");
   const action = {
@@ -150,9 +170,15 @@ export function conversationButtonHtml(source, id, chat, requestId = "") {
     request: 'data-my-action="chat"',
     owner: 'data-my-action="owner-chat"'
   }[source];
+  const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+  const dot = unread ? `<span class="chat-dot" aria-label="${escapeHtml(t("chat_new"))}"></span>` : "";
+  // On a shelf card: a round icon beside Share, so the card's buttons stay on one line.
+  if (source === "shelf") {
+    return `<button type="button" ${action} data-book-id="${escapeHtml(String(id))}" class="book-btn-chat conversation-btn cursor-pointer" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${icon}${dot}</button>`;
+  }
   return `<button type="button" ${action} data-book-id="${escapeHtml(String(id))}"${requestId ? ` data-request-id="${escapeHtml(requestId)}"` : ""} class="book-btn-secondary conversation-btn cursor-pointer">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-    <span>${escapeHtml(label)}</span>${unread ? `<span class="chat-dot" aria-label="${escapeHtml(t("chat_new"))}"></span>` : ""}
+    ${icon}
+    <span>${escapeHtml(label)}</span>${dot}
   </button>`;
 }
 
@@ -301,30 +327,68 @@ function chatStateChip(chat) {
   return `<span class="chat-state chat-state-${last.key}">${escapeHtml(t(`chat_state_${last.key}`))}</span>`;
 }
 
+// The other member's first letter, for the round picture beside their name.
+function initialOf(name) {
+  return escapeHtml((String(name || "").trim()[0] || "?").toUpperCase());
+}
+
 function chatRowHtml(c) {
   const book = bookById(c.bookId);
   const last = c.messages?.[c.messages.length - 1];
   const unread = isUnread(c);
   const mine = last && last.from === chatRole(c);
   const archived = isArchived(c);
-  return `<li class="chat-item"><div class="chat-item-main"><button type="button" data-chat-open="${escapeHtml(c.id)}" class="chat-row${unread ? " is-unread" : ""} cursor-pointer">
-      <span class="chat-row-title">${escapeHtml(book?.title || c.bookTitle || "")}</span>
-      <span class="chat-row-who">${escapeHtml(fillTemplate(t(chatRole(c) === "member" ? "chat_with_owner" : "chat_with_member"), { name: otherName(c, book) }))} ${chatStateChip(c)}</span>
-      <span class="chat-row-last">${mine ? `${escapeHtml(t("chat_you"))}: ` : ""}${escapeHtml(last?.text || "")}</span>
-      <span class="chat-row-time">${escapeHtml(timeAgo(lastAtOf(c)))}${unread ? ` <span class="chat-dot" aria-label="${escapeHtml(t("chat_new"))}"></span>` : ""}</span>
-    </button><div class="chat-actions">${deleteChatHtml(c.id)}${archiveChatHtml(c.id, archived)}</div></div>${confirmingDelete === String(c.id) ? deleteConfirmHtml(c.id) : ""}</li>`;
+  const name = otherName(c, book);
+  return `<li class="chat-item"><div class="chat-item-main"><button type="button" data-chat-open="${escapeHtml(c.id)}" class="chat-row${unread ? " is-unread" : ""}${String(c.id) === String(appState.openChatId) ? " is-active" : ""} cursor-pointer">
+      <span class="chat-avatar" aria-hidden="true">${initialOf(name)}</span>
+      <span class="chat-row-body">
+        <span class="chat-row-top">
+          <span class="chat-row-name">${escapeHtml(name)}</span>
+          <span class="chat-row-time">${unread ? `<span class="chat-dot" aria-label="${escapeHtml(t("chat_new"))}"></span>` : ""}${escapeHtml(timeAgo(lastAtOf(c)))}</span>
+        </span>
+        <span class="chat-row-title">${escapeHtml(book?.title || c.bookTitle || "")}${chatStateChip(c)}</span>
+        <span class="chat-row-last">${mine ? `${escapeHtml(t("chat_you"))}: ` : ""}${escapeHtml(last?.text || "")}</span>
+      </span>
+    </button><div class="chat-actions">${starChatHtml(c.id, isStarred(c))}${archiveChatHtml(c.id, archived)}${deleteChatHtml(c.id)}</div></div>${confirmingDelete === String(c.id) ? deleteConfirmHtml(c.id) : ""}</li>`;
+}
+
+// Filters above the list: Inbox (not archived), Unread, Starred, Archived.
+export const CHAT_FILTERS = {
+  inbox: (c) => !isArchived(c),
+  // The open chat stays listed while I read it (reading marks it read).
+  unread: (c) => isUnread(c) || String(c.id) === String(appState.openChatId),
+  starred: (c) => isStarred(c),
+  archived: (c) => isArchived(c)
+};
+
+function chatFiltersHtml(chats, filter) {
+  const unread = chats.filter(isUnread).length;
+  return `<div class="chat-filters" role="group" aria-label="${escapeHtml(t("chat_filters"))}">${Object.keys(CHAT_FILTERS)
+    .map((f) => `<button type="button" data-chat-filter="${f}" aria-pressed="${f === filter}" class="chat-filter${f === filter ? " is-active" : ""} cursor-pointer">${escapeHtml(t(`chat_filter_${f}`))}${f === "unread" && unread ? ` <span class="chat-filter-count">${unread}</span>` : ""}</button>`)
+    .join("")}</div>`;
+}
+
+const visibleChats = () => [...memberData.chats.values()].filter((c) => !isHidden(c)).sort((a, b) => lastAtOf(b) - lastAtOf(a));
+const currentFilter = () => (CHAT_FILTERS[appState.chatFilter] ? appState.chatFilter : "inbox");
+
+// Search: the other member's name, the book's title or any message I can see.
+function matchesSearch(c, q) {
+  if (!q) return true;
+  const book = bookById(c.bookId);
+  const text = [otherName(c, book), book?.title || c.bookTitle || "", ...visibleMessages(c).map((m) => m.text)].join(" ").toLowerCase();
+  return text.includes(q);
 }
 
 function chatListHtml() {
-  const chats = [...memberData.chats.values()].filter((c) => !isHidden(c)).sort((a, b) => lastAtOf(b) - lastAtOf(a));
+  const chats = visibleChats();
   if (!chats.length) return `<div class="my-empty"><p>${escapeHtml(t("chat_empty"))}</p></div>`;
-  const active = chats.filter((c) => !isArchived(c));
-  const archived = chats.filter(isArchived);
-  return `${active.length ? `<ul class="chat-list">${active.map(chatRowHtml).join("")}</ul>` : `<div class="my-empty"><p>${escapeHtml(t("chat_all_archived"))}</p></div>`}
-    ${archived.length ? `<details class="chat-archived"${appState.chatArchivedOpen ? " open" : ""}>
-      <summary data-chat-archived-toggle class="cursor-pointer">${escapeHtml(fillTemplate(t("chat_archived"), { n: archived.length }))}</summary>
-      <ul class="chat-list">${archived.map(chatRowHtml).join("")}</ul>
-    </details>` : ""}`;
+  const filter = currentFilter();
+  const q = (appState.chatSearch || "").trim().toLowerCase();
+  const shown = chats.filter(CHAT_FILTERS[filter]).filter((c) => matchesSearch(c, q));
+  const emptyKey = q ? "chat_search_none" : filter === "inbox" ? "chat_all_archived" : `chat_empty_${filter}`;
+  return shown.length
+    ? `<ul class="chat-list" data-chat-list="${filter}">${shown.map(chatRowHtml).join("")}</ul>`
+    : `<div class="chat-list-empty"><p>${escapeHtml(t(emptyKey))}</p></div>`;
 }
 
 // Where this request stands, at the top of the conversation: the same steps
@@ -391,6 +455,29 @@ function bubbleHtml(m, role, round, name, showName, seen) {
     </div>
     ${seen ? `<span class="chat-seen">${escapeHtml(t("chat_seen"))}</span>` : ""}
   </div>`;
+}
+
+function starChatHtml(id, starred) {
+  const label = t(starred ? "chat_unstar" : "chat_star");
+  return `<button type="button" data-chat-star="${escapeHtml(id)}" data-starred="${starred ? "1" : ""}" class="chat-action chat-star${starred ? " is-on" : ""} cursor-pointer" aria-label="${escapeHtml(label)}" aria-pressed="${starred}" title="${escapeHtml(label)}">
+      <svg viewBox="0 0 24 24" fill="${starred ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/></svg>
+    </button>`;
+}
+
+/** Star a chat (or remove the star): my own mark, the other member doesn't see it. */
+async function starChat(id, star, rerender) {
+  const chat = memberData.chats.get(String(id));
+  if (!chat) return;
+  starredHere.set(starHereKey(chat), star);
+  rerender();
+  try {
+    await withTimeout(updateDoc(chatRef(id), { [starKey(chat)]: star ? serverTimestamp() : deleteField() }));
+  } catch (err) {
+    console.error("Chat star error:", err?.code, err?.message, err);
+    starredHere.set(starHereKey(chat), !star);
+    rerender();
+    showToast(t("chat_title"), saveErrorText(err));
+  }
 }
 
 function archiveChatHtml(id, archived) {
@@ -477,22 +564,26 @@ function threadHtml(id) {
     <button type="button" data-chat-back class="chat-back cursor-pointer">← ${escapeHtml(t("chat_all"))}</button>
     <div class="chat-thread" data-chat-id="${escapeHtml(id)}">
       <div class="chat-head">
-        <h4 class="book-title">${escapeHtml(book?.title || chat?.bookTitle || "")}</h4>
-        <p class="text-xs text-sepia mt-0.5">${escapeHtml(fillTemplate(t(role === "member" ? "chat_with_owner" : "chat_with_member"), { name: who }))} · <button type="button" data-my-action="my-req" data-request-id="${escapeHtml(id)}" data-book-id="${escapeHtml(bookId)}" class="book-btn-link cursor-pointer">${escapeHtml(t("chat_open_request"))} →</button></p>
+        <span class="chat-avatar chat-avatar-lg" aria-hidden="true">${initialOf(who)}</span>
+        <div class="chat-head-body">
+        <h4 class="chat-head-name">${escapeHtml(who)}</h4>
+        <p class="chat-head-book"><span class="chat-head-title">${escapeHtml(book?.title || chat?.bookTitle || "")}</span></p>
         ${handover ? `<p class="chat-handover">${escapeHtml(fillTemplate(t("chat_handover"), { details: handover }))}</p>` : ""}
+        </div>
+        <button type="button" data-my-action="my-req" data-request-id="${escapeHtml(id)}" data-book-id="${escapeHtml(bookId)}" class="chat-open-req cursor-pointer">${escapeHtml(t("chat_open_request"))} →</button>
       </div>
       ${chatProgressHtml(chat || { id, bookId, memberName })}
       <div class="chat-messages" id="chat-messages">
-        ${timelineHtml(chat || { id, bookId, memberName }, messages, role, who)}
+        ${timelineHtml(chat || { id, bookId, memberName }, messages, role, who, closed)}
       </div>
       ${closed
         ? `<p class="chat-closed">${escapeHtml(t("chat_closed"))}</p>`
         : `<form class="chat-compose" data-chat-form="${escapeHtml(id)}">
-        <textarea id="chat-text" rows="3" maxlength="${CHAT_MAX}" required class="chat-input" placeholder="${escapeHtml(t("chat_placeholder"))}">${escapeHtml(draft)}</textarea>
-        <div class="flex items-center justify-end gap-3 mt-2">
-          <span class="chat-count${draft.length >= COUNT_FROM ? "" : " hidden"}" id="chat-count">${draft.length} / ${CHAT_MAX}</span>
-          <button type="submit" class="book-btn-primary cursor-pointer">${escapeHtml(t("chat_send"))}</button>
+        <div class="chat-compose-row">
+          <textarea id="chat-text" rows="1" maxlength="${CHAT_MAX}" required class="chat-input" placeholder="${escapeHtml(t("chat_placeholder"))}">${escapeHtml(draft)}</textarea>
+          <button type="submit" class="chat-send cursor-pointer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg><span>${escapeHtml(t("chat_send"))}</span></button>
         </div>
+        <span class="chat-count${draft.length >= COUNT_FROM ? "" : " hidden"}" id="chat-count">${draft.length} / ${CHAT_MAX}</span>
       </form>`}
     </div>
   </div>`;
@@ -500,10 +591,12 @@ function threadHtml(id) {
 
 // Messages and what happened with the book, in time order.
 const SKEW_MS = 10 * 60 * 1000;
-function timelineHtml(chat, messages, role, who) {
+function timelineHtml(chat, messages, role, who, closed = false) {
   const events = chatEvents(chat);
   const hintKey = role === "member" ? "chat_start_hint" : "chat_start_hint_owner";
-  if (!messages.length && !events.length) return `<p class="text-xs text-sepia">${escapeHtml(t(hintKey))}</p>`;
+  // No "say hello" once the chat is closed.
+  const hintHtml = closed ? "" : `<p class="text-xs text-sepia">${escapeHtml(t(hintKey))}</p>`;
+  if (!messages.length && !events.length) return hintHtml;
   const round = chatRound(chat);
   // Messages carry the sender's device time, the steps the server's: a few
   // seconds apart can put "returned the book" above the "I've returned it"
@@ -543,23 +636,41 @@ function timelineHtml(chat, messages, role, who) {
     }
     return html;
   });
-  const hint = !messages.length ? `<p class="text-xs text-sepia">${escapeHtml(t(hintKey))}</p>` : "";
-  return out.join("") + hint;
+  return out.join("") + (!messages.length ? hintHtml : "");
 }
 
 export function renderMessagesPanel() {
   // The books' histories give the steps shown in the chats.
   ensureEvents([...memberData.chats.values()].map((c) => bookById(c.bookId)).filter(Boolean), renderMyPage);
   const id = appState.openChatId;
-  if (!id) return chatListHtml();
-  return threadHtml(id);
+  const chats = visibleChats();
+  if (!id && !chats.length) return chatListHtml();
+  // Like a messaging site: one bar across the top (search, then filters), then two
+  // panes, the list on the left and the open conversation on the right. On
+  // phones only one pane shows at a time (CSS): the list, or the open
+  // conversation with its back button.
+  return `<div class="chat-layout${id ? " has-open" : ""}">
+    <div class="chat-toolbar">
+      <label class="chat-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="chat-search" type="search" autocomplete="off" value="${escapeHtml(appState.chatSearch || "")}" placeholder="${escapeHtml(t("chat_search"))}" aria-label="${escapeHtml(t("chat_search"))}" />
+      </label>
+      ${chatFiltersHtml(chats, currentFilter())}
+    </div>
+    <div class="chat-pane-list">
+      ${chatListHtml()}
+    </div>
+    <div class="chat-pane-thread">
+      ${id ? threadHtml(id) : `<div class="chat-pick"><p>${escapeHtml(t("chat_pick"))}</p></div>`}
+    </div>
+  </div>`;
 }
 
 // The reply box grows with what is typed (up to a limit), and shows how many
 // characters are left near the end.
 function fitInput(ta) {
   if (!ta) return;
-  // Empty, it keeps its 3 rows so the placeholder fits.
+  // Empty, it stays one line high; it grows as you type.
   ta.style.height = "auto";
   if (ta.value) ta.style.height = `${Math.min(ta.scrollHeight + 2, INPUT_MAX_PX)}px`;
   const count = document.getElementById("chat-count");
@@ -606,10 +717,16 @@ export function initChat(rerender) {
       archiveChat(arch.dataset.chatArchive, !arch.dataset.archived, rerender);
       return;
     }
-    const toggle = e.target.closest("[data-chat-archived-toggle]");
-    if (toggle) {
-      // Remember whether the Archived group is open across re-renders.
-      appState.chatArchivedOpen = !toggle.parentElement.open;
+    const filter = e.target.closest("[data-chat-filter]");
+    if (filter) {
+      appState.chatFilter = filter.dataset.chatFilter;
+      confirmingDelete = "";
+      rerender();
+      return;
+    }
+    const star = e.target.closest("[data-chat-star]");
+    if (star) {
+      starChat(star.dataset.chatStar, !star.dataset.starred, rerender);
       return;
     }
     const del = e.target.closest("[data-chat-delete]");
@@ -640,6 +757,16 @@ export function initChat(rerender) {
     e.target.closest("[data-chat-form]")?.requestSubmit();
   });
   modal.addEventListener("input", (e) => {
+    if (e.target.id === "chat-search") {
+      // Redraw the list as I type, keeping the cursor in the search box.
+      appState.chatSearch = e.target.value;
+      const pos = e.target.selectionStart;
+      rerender();
+      const box = document.getElementById("chat-search");
+      box?.focus();
+      box?.setSelectionRange?.(pos, pos);
+      return;
+    }
     if (e.target.id !== "chat-text") return;
     const form = e.target.closest("[data-chat-form]");
     if (form) drafts.set(form.dataset.chatForm, e.target.value);

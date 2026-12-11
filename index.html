@@ -329,10 +329,16 @@
     <section id="my-page" class="hidden section" aria-labelledby="my-page-title">
       <div class="wrap">
         <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-          <h1 id="my-page-title" tabindex="-1" class="section-title" data-i18n="nav_my_page">My page</h1>
+          <div class="min-w-0">
+            <p class="eyebrow" data-i18n="nav_my_page">My page</p>
+            <h1 id="my-page-title" tabindex="-1" class="section-title my-page-greeting break-words">
+              <span id="my-greeting-fallback" data-i18n="nav_my_page">My page</span>
+              <span id="my-greeting" class="hidden"></span>
+            </h1>
+            <p class="my-page-sub" data-i18n="my_page_sub">Your books, requests and swaps in one place.</p>
+          </div>
           <div id="my-page-identity" class="hidden ml-auto min-w-0 max-w-full text-right">
-            <p id="my-name" class="break-words text-base font-semibold text-ink"></p>
-            <p class="my-id-line mt-1 text-xs text-sepia"><span data-i18n="my_member_id">Member ID</span>: <span id="my-id" class="break-all text-ink"></span></p>
+            <p class="my-id-line text-xs text-sepia"><span data-i18n="my_member_id">Member ID</span>: <span id="my-id" class="break-all text-ink"></span></p>
             <p class="mt-2 text-xs text-sepia">
               <span data-i18n="my_account_help">Need help with your account details?</span>
               <button type="button" data-nav="contact" data-i18n="nav_contact_us" class="font-semibold text-ink underline underline-offset-2 cursor-pointer">Contact us</button>
@@ -346,23 +352,26 @@
               <span class="my-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5v-2z"/><path d="M8 7h7"/></svg></span>
               <p class="my-stat-label" data-i18n="my_stat_shared">Books shared</p>
               <p class="my-stat-value"><span id="my-stat-shared" class="my-stat-num">0</span> <span class="my-stat-unit" data-i18n="my_stat_shared_unit">books</span></p>
+              <p class="my-stat-split" data-i18n="my_stat_shared_note">Yours right now</p>
             </li>
             <li class="my-stat">
               <span class="my-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></span>
-              <p class="my-stat-label" data-i18n="my_stat_incoming">Incoming requests</p>
-              <p class="my-stat-value"><span id="my-stat-incoming" class="my-stat-num">0</span> <span class="my-stat-unit" data-i18n="my_stat_incoming_unit">active</span></p>
+              <p class="my-stat-label" data-i18n="my_stat_requests">Requests</p>
+              <p class="my-stat-value"><span id="my-stat-requests" class="my-stat-num">0</span> <span class="my-stat-unit" data-i18n="my_stat_requests_unit">total</span></p>
+              <p id="my-stat-requests-split" class="my-stat-split"></p>
             </li>
             <li class="my-stat">
               <span class="my-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg></span>
-              <p class="my-stat-label" data-i18n="my_stat_swaps">Completed swaps</p>
-              <p class="my-stat-value"><span id="my-stat-swaps" class="my-stat-num">0</span> <span class="my-stat-unit" data-i18n="my_stat_swaps_unit">swaps</span></p>
+              <p class="my-stat-label" data-i18n="my_stat_swaps">Swaps</p>
+              <p class="my-stat-value"><span id="my-stat-swaps" class="my-stat-num">0</span> <span class="my-stat-unit" data-i18n="my_stat_swaps_unit">total</span></p>
+              <p id="my-stat-swaps-split" class="my-stat-split"></p>
             </li>
           </ul>
           <div class="my-tabs mt-5" role="tablist">
-            <button type="button" role="tab" data-my-tab="notifications" class="cursor-pointer"><span data-i18n="my_tab_notifications">Notifications</span> <span id="my-notif-count" class="member-badge hidden">0</span></button>
-            <button type="button" role="tab" data-my-tab="books" class="cursor-pointer"><span data-i18n="my_tab_books">My books</span> <span id="my-books-count" class="my-tab-count hidden">0</span></button>
-            <button type="button" role="tab" data-my-tab="requests" class="cursor-pointer"><span data-i18n="my_tab_requests">My request</span> <span id="my-req-count" class="my-tab-count hidden">0</span></button>
-            <button type="button" role="tab" data-my-tab="messages" class="cursor-pointer"><span data-i18n="my_tab_messages">Conversations</span> <span id="my-msg-count" class="member-badge hidden">0</span></button>
+            <button type="button" role="tab" data-my-tab="notifications" class="cursor-pointer"><svg class="my-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span data-i18n="my_tab_notifications">Notifications</span> <span id="my-notif-count" class="member-badge hidden">0</span></button>
+            <button type="button" role="tab" data-my-tab="books" class="cursor-pointer"><svg class="my-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5v-2z"/><path d="M8 7h7"/></svg><span data-i18n="my_tab_books">My books</span> <span id="my-books-count" class="my-tab-count hidden">0</span></button>
+            <button type="button" role="tab" data-my-tab="requests" class="cursor-pointer"><svg class="my-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg><span data-i18n="my_tab_requests">Requests</span> <span id="my-req-count" class="my-tab-count hidden">0</span></button>
+            <button type="button" role="tab" data-my-tab="messages" class="cursor-pointer"><svg class="my-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span data-i18n="my_tab_messages">Conversations</span> <span id="my-msg-count" class="member-badge hidden">0</span></button>
           </div>
           <div id="my-panel" class="mt-4" role="tabpanel" tabindex="-1"></div>
         </div>

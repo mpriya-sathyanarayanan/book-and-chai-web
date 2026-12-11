@@ -94,7 +94,7 @@ export function setupEmailSwitches({ dbEnv, db, auth, provider, adminEmail, appI
     } else if (env !== dbEnv) {
       tools = `<div class="mt-1"><button type="button" class="sw-all" data-sw-connect="${env}">Connect</button></div>`;
     }
-    const err = c.error ? `<div class="mt-1 text-[10px] font-normal normal-case tracking-normal text-[#b4532f] max-w-[180px] mx-auto">${esc(c.error)}</div>` : "";
+    const err = c.error ? `<div class="mt-1 text-[10px] font-normal normal-case tracking-normal text-[#8a5a00] max-w-[180px] mx-auto">${esc(c.error)}</div>` : "";
     return `<th class="py-2.5 px-3 text-center"><a href="${SITE_URLS[env]}" target="_blank" rel="noopener" class="hover:underline">${LABEL[env]}</a>${here}${tools}${err}</th>`;
   }
 

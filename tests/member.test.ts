@@ -871,7 +871,7 @@ describe("Waitlist count and actionable notifications", () => {
     click(msgBtn);
     await settle();
     expect(document.querySelector("[data-my-tab].is-active")?.getAttribute("data-my-tab")).toBe("messages");
-    expect(document.querySelector(".chat-thread")?.textContent).toContain("With Varun");
+    expect(document.querySelector(".chat-thread .chat-head-name")?.textContent).toBe("Varun");
     const ta = document.getElementById("chat-text") as HTMLTextAreaElement;
     ta.value = "Hi Varun! Shibuya on Saturday at 11?";
     document.querySelector("[data-chat-form]")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -1412,7 +1412,7 @@ describe("Notifications list", () => {
     const list = document.querySelector("#my-panel .my-notifs-scroll");
     expect(list).not.toBeNull();
     expect(list?.querySelectorAll("li")).toHaveLength(12);
-    expect(panel()).toContain("(12 in all, newest first)");
+    expect(panel()).toContain("12 · newest first");
     expect(list?.querySelector("li")?.textContent).toContain("Reader 12"); // newest first
   });
 });

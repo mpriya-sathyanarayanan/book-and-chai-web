@@ -23,10 +23,10 @@ export const COVER_PALETTES = [
 ];
 
 // Covers without an Open Library picture use the tier colour, matching
-// the Pass Along (indigo) and Lend (terracotta) labels. The stored coverBg
+// the Pass Along (indigo) and Lend (saffron) labels. The stored coverBg
 // value is no longer used for display.
 const COVER_PASS = "bg-gradient-to-br from-[#2C3D66] via-[#1E2A4A] to-[#121A2E]";
-const COVER_LEND = "bg-gradient-to-br from-[#C56A45] via-[#B4532F] to-[#6E2E18]";
+const COVER_LEND = "bg-gradient-to-br from-[#C99420] via-[#A87410] to-[#6B4600]";
 
 // The organizer's test books are stored as "[TEST] Title" (so the admin page
 // can find and remove them), but the site shows just "Title": it reads
@@ -309,12 +309,11 @@ export function renderBooks() {
       const actionsHtml = passedAlong
         ? `<p class="book-passed-note">${escapeHtml(t(withMe ? "card_passed_with_you" : "card_passed_note"))}</p>`
         : `${primaryAction}
+            ${canMessageOwner(book) ? messageOwnerButtonHtml("shelf", book.id) : ""}
             <button data-book-action="share" data-book-id="${safeId}" class="book-btn-share cursor-pointer" title="${escapeHtml(t("share_card_btn"))}" aria-label="${escapeHtml(t("share_card_btn"))}: ${escapeHtml(book.title)}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg>
             </button>
-            ${canMessageOwner(book)
-              ? messageOwnerButtonHtml("shelf", book.id)
-              : ""}`;
+`;
 
       return `
         <article data-book-card="${safeId}" class="book-card${isShared ? " is-shared" : ""}${isMine ? " is-mine" : ""}${passedAlong && !withMe ? " is-passed" : ""}">

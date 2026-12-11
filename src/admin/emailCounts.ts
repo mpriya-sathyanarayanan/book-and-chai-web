@@ -67,7 +67,7 @@ export async function showEmailCounts(day) {
   if (kinds) {
     const byKind = data?.kinds || {};
     kinds.innerHTML = failed
-      ? `<li class="text-[#b4532f]">Couldn't read the counts. Try ↻ Refresh.</li>`
+      ? `<li class="text-[#8a5a00]">Couldn't read the counts. Try ↻ Refresh.</li>`
       : Object.keys(KIND_LABELS)
           .filter((k) => byKind[k])
           .map((k) => `<li class="px-2 py-0.5 rounded-full bg-[#eceff6] text-[#1e2a4a]">${esc(KIND_LABELS[k])}: <b>${esc(String(byKind[k]))}</b></li>`)

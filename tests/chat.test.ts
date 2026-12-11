@@ -104,7 +104,9 @@ describe("Chat with the owner", () => {
     await settle();
     const button = document.querySelector('[data-book-action="chat"][data-book-id="lend-1"].conversation-btn');
     expect(button?.querySelector("svg")).not.toBeNull();
-    expect(button?.textContent).toContain("Start a conversation");
+    // A round icon beside Share, named for screen readers and on hover.
+    expect(button?.getAttribute("aria-label")).toBe("Start a conversation");
+    expect(button?.nextElementSibling?.getAttribute("data-book-action")).toBe("share");
   });
 
   it("the member's first message starts the chat; the owner sees it as new, reads it and replies", async () => {
@@ -133,7 +135,7 @@ describe("Chat with the owner", () => {
     expect(document.getElementById("my-msg-count")?.textContent).toBe("1");
     const row = chatRow();
     expect(row?.classList.contains("is-unread")).toBe(true);
-    expect(row?.textContent).toContain("With Varun");
+    expect(row?.querySelector(".chat-row-name")?.textContent).toBe("Varun");
     fake.writes = [];
     click(row);
     await settle();
@@ -274,17 +276,25 @@ describe("Chat with the owner", () => {
     putDoc(thread, saved);
     (window as any).openMyPage("messages");
     await settle();
-    const archivedRow = () => document.querySelector(`.chat-archived [data-chat-open="${id}"]`);
+    const filter = (name: string) => click(document.querySelector(`[data-chat-filter="${name}"]`));
+    const archivedRow = () => {
+      filter("archived");
+      return document.querySelector(`[data-chat-list="archived"] [data-chat-open="${id}"]`);
+    };
+    const inboxRow = () => {
+      filter("inbox");
+      return document.querySelector(`[data-chat-list="inbox"] [data-chat-open="${id}"]`);
+    };
     click(document.querySelector(`[data-chat-archive="${id}"]`));
     await settle();
     expect(writesTo("chats").some((w) => "memberArchivedAt" in (w.data as object))).toBe(true);
+    expect(inboxRow()).toBeNull();
     expect(archivedRow()).not.toBeNull();
-    expect(document.querySelector(".chat-archived summary")?.textContent).toContain("Archived (1)");
 
-    click(document.querySelector(`.chat-archived [data-chat-archive="${id}"]`));
+    click(document.querySelector(`[data-chat-list="archived"] [data-chat-archive="${id}"]`));
     await settle();
     expect(archivedRow()).toBeNull();
-    expect(document.querySelector(`[data-chat-open="${id}"]`)).not.toBeNull();
+    expect(inboxRow()).not.toBeNull();
 
     // Archived again, then the owner writes: it comes back with the message.
     click(document.querySelector(`[data-chat-archive="${id}"]`));
@@ -294,11 +304,43 @@ describe("Chat with the owner", () => {
     putDoc(thread, { ...fake.store.get(thread), lastAt: later, messages: [...saved.messages, { from: "owner", text: "New message", at: later }] });
     await settle();
     expect(archivedRow()).toBeNull();
-    expect(document.querySelector(`[data-chat-open="${id}"]`)?.textContent).toContain("New message");
+    expect(inboxRow()?.textContent).toContain("New message");
     // Archiving keeps the messages.
     click(document.querySelector(`[data-chat-open="${id}"]`));
     await settle();
     expect([...document.querySelectorAll(".chat-text")].map((n) => n.textContent)).toEqual(["Old message", "New message"]);
+  });
+
+  it("Star keeps a chat under Starred (mine only); Unread lists only unread chats", async () => {
+    await logIn(VARUN);
+    const id = "to-star";
+    const at = Date.now() - 60000;
+    putRequest(id, { bookId: "lend-1", bookTitle: "The Psychology of Money", requesterMemberId: VARUN.id, requesterName: VARUN.name, type: "Request", createdAt: at - 60000 });
+    putDoc(pathOf("chats", id), { bookId: "lend-1", bookTitle: "The Psychology of Money", memberName: VARUN.name, lastFrom: "owner", lastAt: at, messages: [{ from: "owner", text: "Hello", at }] });
+    (window as any).openMyPage("messages");
+    await settle();
+    const filter = (name: string) => click(document.querySelector(`[data-chat-filter="${name}"]`));
+    const rowIn = (name: string) => document.querySelector(`[data-chat-list="${name}"] [data-chat-open="${id}"]`);
+
+    // Not read yet: it's under Unread, with a count on the filter.
+    expect(document.querySelector('[data-chat-filter="unread"] .chat-filter-count')?.textContent).toBe("1");
+    filter("unread");
+    expect(rowIn("unread")).not.toBeNull();
+
+    filter("starred");
+    expect(rowIn("starred")).toBeNull();
+    filter("inbox");
+    click(document.querySelector(`[data-chat-star="${id}"]`));
+    await settle();
+    expect(writesTo("chats").some((w) => "memberStarredAt" in (w.data as object))).toBe(true);
+    filter("starred");
+    expect(rowIn("starred")).not.toBeNull();
+    expect(document.querySelector(`[data-chat-star="${id}"]`)?.getAttribute("aria-pressed")).toBe("true");
+
+    // Star off again.
+    click(document.querySelector(`[data-chat-star="${id}"]`));
+    await settle();
+    expect(rowIn("starred")).toBeNull();
   });
 
   it("an empty message sends nothing", async () => {
@@ -414,6 +456,73 @@ describe("Returning a borrowed Lend book", () => {
     click(document.querySelector('#my-panel [data-my-action="returned"][data-book-id="lend-1"]'));
     await settle();
     expect(writesTo("books")[0].data).toMatchObject({ status: "Available", availableAt: { __serverTimestamp: true } });
+  });
+});
+
+describe("Finished requests", () => {
+  beforeEach(loadSite);
+
+  it("a returned book with nothing said shows no conversation button on the shelf or the request card", async () => {
+    await logIn(VARUN);
+    await requestAsVarun();
+    await settle();
+    // While the request is open, the shelf offers the conversation.
+    expect(document.querySelector('[data-book-action="chat"][data-book-id="lend-1"]')).not.toBeNull();
+    await logIn(PRIYA);
+    (window as any).openMyPage("books");
+    click(document.querySelector('#my-panel [data-my-action="handed-over"][data-book-id="lend-1"]'));
+    await settle();
+    (window as any).openMyPage("books");
+    click(document.querySelector('#my-panel [data-my-action="returned"][data-book-id="lend-1"]'));
+    await settle();
+
+    await logIn(VARUN);
+    await settle();
+    expect(document.querySelector('[data-book-action="chat"][data-book-id="lend-1"]')).toBeNull();
+    (window as any).openMyPage("requests");
+    await settle();
+    expect(document.querySelector('#my-panel [data-my-req="lend-1"]')).not.toBeNull();
+    expect(document.querySelector('#my-panel [data-my-req="lend-1"] .conversation-btn')).toBeNull();
+  });
+
+  it("a finished request keeps its conversation button while there are messages, until I delete the chat", async () => {
+    await logIn(VARUN);
+    await requestAsVarun();
+    await settle();
+    click(document.querySelector('[data-book-action="chat"][data-book-id="lend-1"]'));
+    await settle();
+    await send("See you at the station.");
+    const id = chatPath()!.split("/").pop()!;
+    await logIn(PRIYA);
+    (window as any).openMyPage("books");
+    click(document.querySelector('#my-panel [data-my-action="handed-over"][data-book-id="lend-1"]'));
+    await settle();
+    (window as any).openMyPage("books");
+    click(document.querySelector('#my-panel [data-my-action="returned"][data-book-id="lend-1"]'));
+    await settle();
+
+    // The steps get real server times (the fake leaves placeholders).
+    const t0 = Date.now() - 60000;
+    writesTo("events").forEach((w, i) => putDoc(w.path, { type: (w.data as { type: string }).type, at: t0 + i * 1000 }));
+    await logIn(VARUN);
+    (window as any).openMyPage("requests");
+    await settle();
+    const button = () => document.querySelector('#my-panel [data-my-req="lend-1"] .conversation-btn');
+    expect(button()).not.toBeNull();
+    click(button());
+    await settle();
+    expect(document.querySelector(".chat-text")?.textContent).toBe("See you at the station.");
+    expect(document.querySelector("[data-chat-form]")).toBeNull(); // read only
+
+    // Deleted from my list: the card has nothing left to open.
+    click(document.querySelector("[data-chat-back]"));
+    await settle();
+    click(document.querySelector(`[data-chat-delete="${id}"]`));
+    click(document.querySelector("[data-chat-delete-yes]"));
+    await settle();
+    (window as any).openMyPage("requests");
+    await settle();
+    expect(button()).toBeNull();
   });
 });
 

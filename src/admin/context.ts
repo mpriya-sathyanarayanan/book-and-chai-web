@@ -74,7 +74,7 @@ export function emailStatusBadge(sentFlag, errText) {
     const titleAttr = errText ? ` title="${esc(errText)}"` : "";
     emailBadge = `<span${titleAttr} class="badge-failed inline-block px-2 py-0.5 rounded-full text-[10px] font-medium">Email failed</span>`;
     if (errText) {
-      emailBadge += `<div class="text-[10px] text-[#b4532f] mt-0.5 max-w-[180px] truncate" title="${esc(errText)}">${esc(errText)}</div>`;
+      emailBadge += `<div class="text-[10px] text-[#8a5a00] mt-0.5 max-w-[180px] truncate" title="${esc(errText)}">${esc(errText)}</div>`;
     }
   } else {
     emailBadge = `<span class="badge-unknown inline-block px-2 py-0.5 rounded-full text-[10px] font-medium">Pre-log entry</span>`;
