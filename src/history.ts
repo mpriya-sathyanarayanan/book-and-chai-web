@@ -183,11 +183,15 @@ export function myRoundProgress(book, reqAt) {
   const passAlong = book.tier === "pass-along";
   const starts = events.filter((e) => e.at <= reqAt && ["listed", "returned", "passed_along"].includes(e.type));
   const listedAt = starts.length ? starts[starts.length - 1].at : book.createdAt ? toMillis(book.createdAt) : null;
+  let endedBy = null;
   let handed = null;
   let finished = null;
   for (const e of events) {
     if (e.at <= reqAt) continue;
-    if (!handed && (e.type === "available" || e.type === "cancelled" || e.type === "requested")) break; // fell through / someone else
+    if (!handed && (e.type === "available" || e.type === "cancelled" || e.type === "requested")) {
+      endedBy = e.type; // fell through / cancelled / someone else
+      break;
+    }
     if (!handed && e.type === "handed_over") handed = e.at;
     else if (handed && (e.type === "returned" || e.type === "passed_along")) {
       finished = e.at;
@@ -209,6 +213,7 @@ export function myRoundProgress(book, reqAt) {
   const outcome = !historyLoaded(book.id) ? "loading" : passAlong ? (handed ? "passed" : "ended") : finished ? "returned" : "ended";
   return {
     outcome,
+    endedBy,
     at: passAlong ? handed : finished,
     html: `<ol class="progress-steps" aria-label="${escapeHtml(t("progress_title"))}">${items}</ol>`
   };
