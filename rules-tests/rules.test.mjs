@@ -991,6 +991,17 @@ describe("chats", () => {
     await assertSucceeds(add(p, "owner"));
     await assertSucceeds(updateDoc(doc(p, D, "chats", "r1"), { ownerSeenAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(p, D, "chats", "r1"), { memberSeenAt: serverTimestamp() }));
+    // Delete conversation: each side hides it for itself only, at server time.
+    await assertSucceeds(updateDoc(doc(p, D, "chats", "r1"), { ownerHiddenAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(p, D, "chats", "r1"), { memberHiddenAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(p, D, "chats", "r1"), { ownerHiddenAt: 1 }));
+    await assertSucceeds(updateDoc(doc(v, D, "chats", "r1"), { memberHiddenAt: serverTimestamp() }));
+    await assertFails(deleteDoc(doc(v, D, "chats", "r1")));
+    // Archive: each side for itself, and back again.
+    await assertSucceeds(updateDoc(doc(v, D, "chats", "r1"), { memberArchivedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(v, D, "chats", "r1"), { ownerArchivedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(v, D, "chats", "r1"), { memberArchivedAt: 5 }));
+    await assertSucceeds(updateDoc(doc(v, D, "chats", "r1"), { memberArchivedAt: deleteField() }));
     // The owner stamps it once, with their own key.
     await assertFails(updateDoc(doc(p, D, "chats", "r1"), { ownerKey: key(VARUN.id) }));
     await assertSucceeds(updateDoc(doc(p, D, "chats", "r1"), { ownerKey: key(PRIYA.id) }));

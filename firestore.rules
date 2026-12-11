@@ -824,16 +824,28 @@ service cloud.firestore {
         return m is map && m.keys().hasOnly(['from', 'text', 'at', 'kind'])
           && m.from == role && m.text is string && m.text.size() > 0 && m.text.size() <= 1000
           && m.at is int
+          // 'status' is still accepted from the site before this release; removed next.
           && (!('kind' in m) || m.kind in ['status', 'returned']);
       }
       function seenKey(role) {
         return role == 'member' ? 'memberSeenAt' : 'ownerSeenAt';
+      }
+      // "Delete conversation" hides the chat for that side only.
+      function hiddenKey(role) {
+        return role == 'member' ? 'memberHiddenAt' : 'ownerHiddenAt';
+      }
+      // "Archive" moves it to that side's Archived group; removing it moves it back.
+      function archiveKey(role) {
+        return role == 'member' ? 'memberArchivedAt' : 'ownerArchivedAt';
       }
       function chatUpdateOk(role) {
         let before = resource.data.messages;
         let after = request.resource.data.messages;
         let changed = request.resource.data.diff(resource.data).affectedKeys();
         return (changed.hasOnly([seenKey(role)]) && request.resource.data[seenKey(role)] == request.time)
+          || (changed.hasOnly([hiddenKey(role)]) && request.resource.data[hiddenKey(role)] == request.time)
+          || (changed.hasOnly([archiveKey(role)])
+              && (!(archiveKey(role) in request.resource.data) || request.resource.data[archiveKey(role)] == request.time))
           // The owner stamps the chat as theirs once (see isChatOwner).
           || (role == 'owner' && changed.hasOnly(['ownerKey'])
               && !('ownerKey' in resource.data)

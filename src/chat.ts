@@ -3,16 +3,16 @@
 // between the member who asked for a book (or joined its waitlist) and the
 // book's owner. Either of them may write first. chats/{requestId}; it holds
 // the requester's name but never their Member ID (the owner can read the
-// chat). Only those two can read it, not the organizer. "The status looks
-// wrong" and "I've returned it" are messages here too. No emails.
+// chat). Only those two can read it, not the organizer. "I've returned it"
+// is a message here too. Once the round is over the chat is read-only.
 
-import { arrayUnion, doc, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
+import { arrayUnion, deleteField, doc, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 import { appId } from "./config";
 import { emailKey } from "./emailKey";
 import { db } from "./firebase";
-import { t } from "./i18n";
+import { currentLang, handoffLabel, t } from "./i18n";
 import { requireLogin, renderMemberNav } from "./login";
-import { contactedAtFor, latestRequestFor, myBorrowing, renderMyPage, statusLabel } from "./mypage";
+import { contactedAtFor, latestRequestFor, myBorrowing, renderMyPage } from "./mypage";
 import { currentMember, memberData } from "./member";
 import { myRequestOn } from "./myrequests";
 import { bookById, isMyBook } from "./shelf";
@@ -23,6 +23,8 @@ import { showToast } from "./ui";
 import { escapeHtml, exactTime, fillTemplate, isOffline, saveErrorText, timeAgo, toMillis, toMillisOrNull, withTimeout } from "./util";
 
 export const CHAT_MAX = 1000; // characters per message
+const COUNT_FROM = 800; // show "n / 1000" from here
+const INPUT_MAX_PX = 200; // the reply box grows with the text up to this
 
 const chatRef = (id) => doc(db, "artifacts", appId, "public", "data", "chats", String(id));
 const reqAt = (r) => toMillisOrNull(r.requestedAt) ?? toMillisOrNull(r.createdAt) ?? (Number(r.createdAt) || 0);
@@ -56,10 +58,38 @@ const lastAtOf = (chat) => toMillisOrNull(chat.lastAt) ?? chat.messages?.[chat.m
 // When I opened each chat on this device (the saved time arrives later).
 const seenHere = new Map();
 
+// "Delete conversation" only hides it for me: the chat stays saved and the
+// other member keeps it. memberHiddenAt / ownerHiddenAt is when I deleted
+// it; the messages before then stay hidden for me. A new message brings the
+// chat back to my list.
+const hiddenHere = new Map(); // chat id -> when I deleted it on this device
+function hiddenAt(chat) {
+  if (!chat) return 0;
+  const saved = toMillisOrNull(chatRole(chat) === "member" ? chat.memberHiddenAt : chat.ownerHiddenAt) ?? 0;
+  return Math.max(saved, hiddenHere.get(String(chat.id)) || 0);
+}
+const isHidden = (chat) => hiddenAt(chat) > 0 && lastAtOf(chat) <= hiddenAt(chat);
+
+// "Archive" moves the chat to the Archived group at the bottom of my list,
+// messages and all; "Move back" undoes it. A new message brings it back too,
+// so a handover message is never missed. memberArchivedAt / ownerArchivedAt.
+const archivedHere = new Map(); // chat id -> when I archived it here (0: moved back)
+const archiveKey = (chat) => (chatRole(chat) === "member" ? "memberArchivedAt" : "ownerArchivedAt");
+function archivedAt(chat) {
+  if (!chat) return 0;
+  if (archivedHere.has(String(chat.id))) return archivedHere.get(String(chat.id));
+  return toMillisOrNull(chat[archiveKey(chat)]) ?? 0;
+}
+const isArchived = (chat) => archivedAt(chat) > 0 && lastAtOf(chat) <= archivedAt(chat);
+const visibleMessages = (chat) => {
+  const since = hiddenAt(chat);
+  return since ? (chat?.messages || []).filter((m) => m.at > since) : chat?.messages || [];
+};
+
 /** New messages from the other member that I haven't opened yet. */
 export function isUnread(chat) {
   const role = chatRole(chat);
-  if (!chat?.lastFrom || chat.lastFrom === role) return false;
+  if (!chat?.lastFrom || chat.lastFrom === role || isHidden(chat)) return false;
   const seen = Math.max(toMillisOrNull(role === "member" ? chat.memberSeenAt : chat.ownerSeenAt) ?? 0, seenHere.get(String(chat.id)) || 0);
   return lastAtOf(chat) > seen;
 }
@@ -271,23 +301,30 @@ function chatStateChip(chat) {
   return `<span class="chat-state chat-state-${last.key}">${escapeHtml(t(`chat_state_${last.key}`))}</span>`;
 }
 
+function chatRowHtml(c) {
+  const book = bookById(c.bookId);
+  const last = c.messages?.[c.messages.length - 1];
+  const unread = isUnread(c);
+  const mine = last && last.from === chatRole(c);
+  const archived = isArchived(c);
+  return `<li class="chat-item"><div class="chat-item-main"><button type="button" data-chat-open="${escapeHtml(c.id)}" class="chat-row${unread ? " is-unread" : ""} cursor-pointer">
+      <span class="chat-row-title">${escapeHtml(book?.title || c.bookTitle || "")}</span>
+      <span class="chat-row-who">${escapeHtml(fillTemplate(t(chatRole(c) === "member" ? "chat_with_owner" : "chat_with_member"), { name: otherName(c, book) }))} ${chatStateChip(c)}</span>
+      <span class="chat-row-last">${mine ? `${escapeHtml(t("chat_you"))}: ` : ""}${escapeHtml(last?.text || "")}</span>
+      <span class="chat-row-time">${escapeHtml(timeAgo(lastAtOf(c)))}${unread ? ` <span class="chat-dot" aria-label="${escapeHtml(t("chat_new"))}"></span>` : ""}</span>
+    </button><div class="chat-actions">${deleteChatHtml(c.id)}${archiveChatHtml(c.id, archived)}</div></div>${confirmingDelete === String(c.id) ? deleteConfirmHtml(c.id) : ""}</li>`;
+}
+
 function chatListHtml() {
-  const chats = [...memberData.chats.values()].sort((a, b) => lastAtOf(b) - lastAtOf(a));
+  const chats = [...memberData.chats.values()].filter((c) => !isHidden(c)).sort((a, b) => lastAtOf(b) - lastAtOf(a));
   if (!chats.length) return `<div class="my-empty"><p>${escapeHtml(t("chat_empty"))}</p></div>`;
-  return `<ul class="chat-list">${chats
-    .map((c) => {
-      const book = bookById(c.bookId);
-      const last = c.messages?.[c.messages.length - 1];
-      const unread = isUnread(c);
-      const mine = last && last.from === chatRole(c);
-      return `<li><button type="button" data-chat-open="${escapeHtml(c.id)}" class="chat-row${unread ? " is-unread" : ""} cursor-pointer">
-          <span class="chat-row-title">${escapeHtml(book?.title || c.bookTitle || "")}</span>
-          <span class="chat-row-who">${escapeHtml(fillTemplate(t(chatRole(c) === "member" ? "chat_with_owner" : "chat_with_member"), { name: otherName(c, book) }))} ${chatStateChip(c)}</span>
-          <span class="chat-row-last">${mine ? `${escapeHtml(t("chat_you"))}: ` : ""}${escapeHtml(last?.text || "")}</span>
-          <span class="chat-row-time">${escapeHtml(timeAgo(lastAtOf(c)))}${unread ? ` <span class="chat-dot" aria-label="${escapeHtml(t("chat_new"))}"></span>` : ""}</span>
-        </button></li>`;
-    })
-    .join("")}</ul>`;
+  const active = chats.filter((c) => !isArchived(c));
+  const archived = chats.filter(isArchived);
+  return `${active.length ? `<ul class="chat-list">${active.map(chatRowHtml).join("")}</ul>` : `<div class="my-empty"><p>${escapeHtml(t("chat_all_archived"))}</p></div>`}
+    ${archived.length ? `<details class="chat-archived"${appState.chatArchivedOpen ? " open" : ""}>
+      <summary data-chat-archived-toggle class="cursor-pointer">${escapeHtml(fillTemplate(t("chat_archived"), { n: archived.length }))}</summary>
+      <ul class="chat-list">${archived.map(chatRowHtml).join("")}</ul>
+    </details>` : ""}`;
 }
 
 // Where this request stands, at the top of the conversation: the same steps
@@ -316,45 +353,154 @@ function returnedNoteHtml(m, role, round) {
   return `<span class="chat-msg-note">${escapeHtml(fillTemplate(t("chat_returned_waiting"), { name: book.owner || t("member_fallback") }))}</span>`;
 }
 
-function bubbleHtml(m, role, round) {
+// Links in a message open in a new tab (a map pin for the meeting spot).
+// The text is escaped first; only http(s) addresses become links.
+const URL_RE = /\bhttps?:\/\/[^\s<>"']+/g;
+export function linkify(text) {
+  return escapeHtml(text).replace(URL_RE, (url) => {
+    const trail = url.match(/[.,;:!?)\]]+$/)?.[0] || "";
+    const href = trail ? url.slice(0, -trail.length) : url;
+    return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="chat-link">${href}</a>${trail}`;
+  });
+}
+
+const dayKey = (ms) => new Date(ms).toDateString();
+const clockTime = (ms) => new Date(ms).toLocaleTimeString(currentLang === "ja" ? "ja-JP" : "en-GB", { hour: "2-digit", minute: "2-digit" });
+// "Today", "Yesterday", or the date ("10 Dec", with the year if not this year).
+function dayLabel(ms) {
+  const d = new Date(ms);
+  const now = new Date();
+  if (dayKey(ms) === now.toDateString()) return t("chat_today");
+  if (dayKey(ms) === new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toDateString()) return t("chat_yesterday");
+  return d.toLocaleDateString(currentLang === "ja" ? "ja-JP" : "en-GB", { day: "numeric", month: "short", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
+}
+
+// One message: mine on the right, theirs on the left. The writer's name goes
+// above the first of their messages in a row; the time is inside. The logo's
+// two colours tell who wrote it: saffron for the requester, indigo for the owner.
+function bubbleHtml(m, role, round, name, showName, seen) {
   const mine = m.from === role;
   const tag = m.kind === "status" ? t("chat_tag_status") : m.kind === "returned" ? t("chat_tag_returned") : "";
-  return `<div class="chat-msg ${mine ? "is-mine" : "is-theirs"}">
+  return `<div class="chat-msg-row ${mine ? "is-mine" : "is-theirs"}${showName ? "" : " is-cont"}">
+    ${showName ? `<span class="chat-msg-who">${escapeHtml(name)}</span>` : ""}
+    <div class="chat-msg ${mine ? "is-mine" : "is-theirs"} ${m.from === "owner" ? "is-owner" : "is-requester"}">
       ${tag ? `<span class="chat-tag">${escapeHtml(tag)}</span>` : ""}
-      <p class="chat-text">${escapeHtml(m.text)}</p>
-      <span class="chat-time" title="${escapeHtml(exactTime(m.at))}">${escapeHtml(timeAgo(m.at))}</span>
+      <p class="chat-text">${linkify(m.text)}</p>
       ${m.kind === "returned" ? returnedNoteHtml(m, role, round) : ""}
+      <span class="chat-time" title="${escapeHtml(exactTime(m.at))}">${escapeHtml(clockTime(m.at))}</span>
+    </div>
+    ${seen ? `<span class="chat-seen">${escapeHtml(t("chat_seen"))}</span>` : ""}
+  </div>`;
+}
+
+function archiveChatHtml(id, archived) {
+  const label = t(archived ? "chat_unarchive" : "chat_archive");
+  const icon = archived
+    ? '<path d="M3 7h18"/><path d="M5 7v12h14V7"/><path d="M12 17v-6"/><path d="M9 14l3-3 3 3"/>'
+    : '<path d="M3 7h18"/><path d="M5 7v12h14V7"/><path d="M10 11h4"/>';
+  return `<button type="button" data-chat-archive="${escapeHtml(id)}" data-archived="${archived ? "1" : ""}" class="chat-action chat-archive cursor-pointer" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>
+    </button>`;
+}
+
+/** Archive a chat (or move it back). Its messages stay as they are. */
+async function archiveChat(id, archive, rerender) {
+  const chat = memberData.chats.get(String(id));
+  if (!chat) return;
+  try {
+    await withTimeout(updateDoc(chatRef(id), { [archiveKey(chat)]: archive ? serverTimestamp() : deleteField() }));
+    archivedHere.set(String(id), archive ? Math.max(Date.now(), lastAtOf(chat)) : 0);
+    rerender();
+    showToast(t("chat_title"), t(archive ? "chat_archived_done" : "chat_unarchived_done"));
+  } catch (err) {
+    console.error("Chat archive error:", err?.code, err?.message, err);
+    showToast(t("chat_title"), saveErrorText(err));
+  }
+}
+
+// Delete, beside each chat in the list, asks once more in place before hiding it.
+let confirmingDelete = "";
+function deleteChatHtml(id) {
+  return `<button type="button" data-chat-delete="${escapeHtml(id)}" class="chat-action chat-delete cursor-pointer" aria-label="${escapeHtml(t("chat_delete"))}" title="${escapeHtml(t("chat_delete"))}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+    </button>`;
+}
+function deleteConfirmHtml(id) {
+  return `<div class="chat-delete-confirm">
+      <p>${escapeHtml(t("chat_delete_ask"))}</p>
+      <div class="flex gap-2 mt-2">
+        <button type="button" data-chat-delete-yes="${escapeHtml(id)}" class="book-btn-primary cursor-pointer">${escapeHtml(t("chat_delete_yes"))}</button>
+        <button type="button" data-chat-delete-no class="book-btn-secondary cursor-pointer">${escapeHtml(t("my_delete_cancel"))}</button>
+      </div>
     </div>`;
+}
+
+/** Hide this chat from my list (it stays saved; the other member keeps it). */
+async function deleteChat(id, rerender) {
+  const chat = memberData.chats.get(String(id));
+  if (!chat) return;
+  const key = chatRole(chat) === "member" ? "memberHiddenAt" : "ownerHiddenAt";
+  try {
+    await withTimeout(updateDoc(chatRef(id), { [key]: serverTimestamp() }));
+    hiddenHere.set(String(id), Math.max(Date.now(), lastAtOf(chat)));
+    confirmingDelete = "";
+    appState.openChatId = "";
+    renderMemberNav();
+    rerender();
+    showToast(t("chat_title"), t("chat_deleted"));
+  } catch (err) {
+    console.error("Chat delete error:", err?.code, err?.message, err);
+    showToast(t("chat_title"), saveErrorText(err));
+  }
+}
+
+// The round is over: returned, passed on, ended without a handover, or the
+// member left the waitlist. The chat stays readable but takes no new messages.
+function chatClosed(chat) {
+  const { book, request, at } = chatRound(chat);
+  if (request?.type === "Waitlist") return Boolean(toMillisOrNull(request.cancelledAt));
+  if (!book || !at) return false;
+  const s = roundSteps(book, at);
+  return Boolean(s.finishedAt || s.endedAt);
 }
 
 function threadHtml(id) {
   const { chat, role, bookId, memberName } = chatContext(id);
   const book = bookById(bookId);
   const who = role === "member" ? myRequest(id)?.owner || book?.owner || t("member_fallback") : memberName || t("member_fallback");
-  const messages = chat?.messages || [];
+  const messages = visibleMessages(chat);
+  const request = chatContext(id).request;
+  const handover = request && request.type !== "Waitlist" ? [handoffLabel(request.handoff), request.station].filter(Boolean).join(" · ") : "";
+  const closed = chatClosed(chat || { id, bookId, memberName });
+  const draft = drafts.get(id) || "";
   return `<div class="chat-view">
     <button type="button" data-chat-back class="chat-back cursor-pointer">← ${escapeHtml(t("chat_all"))}</button>
     <div class="chat-thread" data-chat-id="${escapeHtml(id)}">
       <div class="chat-head">
         <h4 class="book-title">${escapeHtml(book?.title || chat?.bookTitle || "")}</h4>
         <p class="text-xs text-sepia mt-0.5">${escapeHtml(fillTemplate(t(role === "member" ? "chat_with_owner" : "chat_with_member"), { name: who }))} · <button type="button" data-my-action="my-req" data-request-id="${escapeHtml(id)}" data-book-id="${escapeHtml(bookId)}" class="book-btn-link cursor-pointer">${escapeHtml(t("chat_open_request"))} →</button></p>
+        ${handover ? `<p class="chat-handover">${escapeHtml(fillTemplate(t("chat_handover"), { details: handover }))}</p>` : ""}
       </div>
       ${chatProgressHtml(chat || { id, bookId, memberName })}
       <div class="chat-messages" id="chat-messages">
-        ${timelineHtml(chat || { id, bookId, memberName }, messages, role)}
+        ${timelineHtml(chat || { id, bookId, memberName }, messages, role, who)}
       </div>
-      <form class="chat-compose" data-chat-form="${escapeHtml(id)}">
-        ${role === "member" && book ? `<button type="button" data-chat-status="${escapeHtml(id)}" class="chat-chip cursor-pointer">${escapeHtml(t("chat_status_chip"))}</button>` : ""}
-        <textarea id="chat-text" rows="2" maxlength="${CHAT_MAX}" required class="w-full px-3 py-2 rounded-sm border border-hairline bg-white text-sm text-ink focus:outline-none focus:border-ink" placeholder="${escapeHtml(t("chat_placeholder"))}">${escapeHtml(drafts.get(id) || "")}</textarea>
-        <div class="flex justify-end mt-2"><button type="submit" class="book-btn-primary cursor-pointer">${escapeHtml(t("chat_send"))}</button></div>
-      </form>
+      ${closed
+        ? `<p class="chat-closed">${escapeHtml(t("chat_closed"))}</p>`
+        : `<form class="chat-compose" data-chat-form="${escapeHtml(id)}">
+        <textarea id="chat-text" rows="3" maxlength="${CHAT_MAX}" required class="chat-input" placeholder="${escapeHtml(t("chat_placeholder"))}">${escapeHtml(draft)}</textarea>
+        <div class="flex items-center justify-end gap-3 mt-2">
+          <span class="chat-count${draft.length >= COUNT_FROM ? "" : " hidden"}" id="chat-count">${draft.length} / ${CHAT_MAX}</span>
+          <button type="submit" class="book-btn-primary cursor-pointer">${escapeHtml(t("chat_send"))}</button>
+        </div>
+      </form>`}
     </div>
   </div>`;
 }
 
 // Messages and what happened with the book, in time order.
 const SKEW_MS = 10 * 60 * 1000;
-function timelineHtml(chat, messages, role) {
+function timelineHtml(chat, messages, role, who) {
   const events = chatEvents(chat);
   const hintKey = role === "member" ? "chat_start_hint" : "chat_start_hint_owner";
   if (!messages.length && !events.length) return `<p class="text-xs text-sepia">${escapeHtml(t(hintKey))}</p>`;
@@ -368,12 +514,37 @@ function timelineHtml(chat, messages, role) {
     const before = returnMsgs.filter((at) => at > e.at && at - e.at < SKEW_MS);
     return before.length ? Math.max(...before) + 1 : e.at;
   };
+  // "Seen" under my latest message, once the other member opened the chat after it.
+  const theirSeen = toMillisOrNull(role === "member" ? chat.ownerSeenAt : chat.memberSeenAt) ?? 0;
+  const myLast = [...messages].reverse().find((m) => m.from === role);
+  const seenMsg = myLast && theirSeen >= myLast.at ? myLast : null;
+  const me = currentMember?.name || t("member_fallback");
   const items = [
-    ...messages.map((m) => ({ at: m.at, html: bubbleHtml(m, role, round) })),
-    ...events.map((e) => ({ at: sortAt(e), html: `<p class="chat-event chat-event-${e.key}"><span>${escapeHtml(e.text)}</span> · <span title="${escapeHtml(exactTime(e.at))}">${escapeHtml(timeAgo(e.at))}</span></p>` }))
+    ...messages.map((m) => ({ at: m.at, msg: m })),
+    ...events.map((e) => ({ at: sortAt(e), html: `<p class="chat-event chat-event-${e.key}"><span>${escapeHtml(e.text)}</span> · <span title="${escapeHtml(exactTime(e.at))}">${escapeHtml(clockTime(e.at))}</span></p>` }))
   ].sort((a, b) => a.at - b.at);
+  // A line for each new day; the name only on the first message of a run.
+  let day = "";
+  let prev = null;
+  const out = items.map((x) => {
+    let html = "";
+    if (dayKey(x.at) !== day) {
+      day = dayKey(x.at);
+      prev = null;
+      html += `<p class="chat-day"><span>${escapeHtml(dayLabel(x.at))}</span></p>`;
+    }
+    if (x.msg) {
+      const m = x.msg;
+      html += bubbleHtml(m, role, round, m.from === role ? me : who, prev?.from !== m.from, m === seenMsg);
+      prev = m;
+    } else {
+      html += x.html;
+      prev = null;
+    }
+    return html;
+  });
   const hint = !messages.length ? `<p class="text-xs text-sepia">${escapeHtml(t(hintKey))}</p>` : "";
-  return items.map((x) => x.html).join("") + hint;
+  return out.join("") + hint;
 }
 
 export function renderMessagesPanel() {
@@ -384,10 +555,25 @@ export function renderMessagesPanel() {
   return threadHtml(id);
 }
 
+// The reply box grows with what is typed (up to a limit), and shows how many
+// characters are left near the end.
+function fitInput(ta) {
+  if (!ta) return;
+  // Empty, it keeps its 3 rows so the placeholder fits.
+  ta.style.height = "auto";
+  if (ta.value) ta.style.height = `${Math.min(ta.scrollHeight + 2, INPUT_MAX_PX)}px`;
+  const count = document.getElementById("chat-count");
+  if (count) {
+    count.textContent = `${ta.value.length} / ${CHAT_MAX}`;
+    count.classList.toggle("hidden", ta.value.length < COUNT_FROM);
+  }
+}
+
 /** After the panel is drawn: scroll the thread to its end, mark it read, keep typing focus. */
 export function afterMessagesRender(hadFocus) {
   const id = appState.openChatId;
   if (!id) return;
+  fitInput(document.getElementById("chat-text"));
   const box = document.getElementById("chat-messages");
   if (box) box.scrollTop = box.scrollHeight;
   markSeen(memberData.chats.get(id));
@@ -410,26 +596,55 @@ export function initChat(rerender) {
     }
     if (e.target.closest("[data-chat-back]")) {
       appState.openChatId = "";
+      confirmingDelete = "";
       rerender();
       return;
     }
-    const status = e.target.closest("[data-chat-status]");
-    if (status) {
-      const book = bookById(chatContext(status.dataset.chatStatus).bookId);
-      const ta = document.getElementById("chat-text");
-      if (ta && book) {
-        ta.value = fillTemplate(t("chat_status_prefill"), { status: statusLabel(book.status) });
-        ta.dataset.kind = "status";
-        drafts.set(status.dataset.chatStatus, ta.value);
-        ta.focus();
-      }
+    const arch = e.target.closest("[data-chat-archive]");
+    if (arch) {
+      arch.disabled = true;
+      archiveChat(arch.dataset.chatArchive, !arch.dataset.archived, rerender);
+      return;
     }
+    const toggle = e.target.closest("[data-chat-archived-toggle]");
+    if (toggle) {
+      // Remember whether the Archived group is open across re-renders.
+      appState.chatArchivedOpen = !toggle.parentElement.open;
+      return;
+    }
+    const del = e.target.closest("[data-chat-delete]");
+    if (del) {
+      confirmingDelete = del.dataset.chatDelete;
+      rerender();
+      return;
+    }
+    if (e.target.closest("[data-chat-delete-no]")) {
+      confirmingDelete = "";
+      rerender();
+      return;
+    }
+    const yes = e.target.closest("[data-chat-delete-yes]");
+    if (yes) {
+      yes.disabled = true;
+      deleteChat(yes.dataset.chatDeleteYes, rerender);
+      return;
+    }
+  });
+  // Enter sends, Shift+Enter starts a new line. Not while a Japanese (IME)
+  // word is still being chosen, and not on phones, where Enter adds a line.
+  modal.addEventListener("keydown", (e) => {
+    if (e.target.id !== "chat-text" || e.key !== "Enter" || e.shiftKey) return;
+    if (e.isComposing || e.keyCode === 229) return;
+    if (window.matchMedia?.("(pointer: coarse)").matches) return;
+    e.preventDefault();
+    e.target.closest("[data-chat-form]")?.requestSubmit();
   });
   modal.addEventListener("input", (e) => {
     if (e.target.id !== "chat-text") return;
     const form = e.target.closest("[data-chat-form]");
     if (form) drafts.set(form.dataset.chatForm, e.target.value);
     if (!e.target.value) delete e.target.dataset.kind;
+    fitInput(e.target);
   });
   modal.addEventListener("submit", async (e) => {
     const form = e.target.closest("[data-chat-form]");

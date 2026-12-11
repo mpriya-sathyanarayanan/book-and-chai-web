@@ -3,8 +3,8 @@ import { fake, fill, loadSite, PRIYA, putRequest, settle, submit, VARUN, writesT
 import { pathOf, putDoc } from "./fakes";
 
 // My page → Messages: a member who requested a book (or joined its waitlist)
-// chats with its owner. "The status looks wrong" and "I've returned it" are
-// messages in that chat. Only the two of them can read it.
+// chats with its owner. "I've returned it" is a
+// message in that chat. Only the two of them can read it.
 
 async function logIn(who: { id: string; email: string }) {
   (window as any).openModal("login-modal");
@@ -156,20 +156,149 @@ describe("Chat with the owner", () => {
     expect(chatRow()?.textContent).toContain("east exit");
   });
 
-  it("'The status looks wrong?' starts a message about the status", async () => {
+  it("Enter sends; Shift+Enter and a Japanese word being typed do not", async () => {
     await logIn(VARUN);
     await requestAsVarun();
     await settle();
     click(document.querySelector('[data-book-action="chat"][data-book-id="lend-1"]'));
     await settle();
-    click(document.querySelector("[data-chat-status]"));
     const ta = document.getElementById("chat-text") as HTMLTextAreaElement;
-    expect(ta.value).toContain("Requested");
-    ta.value += "you said it's already with me?";
-    document.querySelector("[data-chat-form]")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    const press = (init: KeyboardEventInit) => ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init }));
+    ta.value = "Hello";
+    press({ shiftKey: true });
+    press({ isComposing: true });
     await settle();
-    expect(chat().messages[0]).toMatchObject({ from: "member", kind: "status" });
-    expect(document.querySelector(".chat-msg .chat-tag")?.textContent).toContain("About the status");
+    expect(chatPath()).toBeUndefined();
+    press({});
+    await settle();
+    expect(chat().messages.map((m) => m.text)).toEqual(["Hello"]);
+  });
+
+  it("shows a thread like a chat app: date lines, the name once per run, Seen, links and the handover", async () => {
+    await logIn(VARUN);
+    const id = "styled";
+    const at = Date.now();
+    putRequest(id, {
+      bookId: "lend-1", bookTitle: "The Psychology of Money", requesterMemberId: VARUN.id, requesterName: VARUN.name,
+      type: "Request", createdAt: at - 7200000, handoff: "Local Station Handoff (Free)", station: "Shibuya"
+    });
+    putDoc(pathOf("chats", id), {
+      bookId: "lend-1", bookTitle: "The Psychology of Money", memberName: VARUN.name, lastFrom: "member", lastAt: at,
+      ownerSeenAt: at + 1000,
+      messages: [
+        { from: "owner", text: "Hi!", at: at - 3000 },
+        { from: "owner", text: "Meet here: https://maps.example.com/x?a=1&b=2.", at: at - 2000 },
+        { from: "member", text: "Great, see you.", at }
+      ]
+    });
+    (window as any).openMyPage("messages");
+    await settle();
+    click(document.querySelector(`[data-chat-open="${id}"]`));
+    await settle();
+    expect(document.querySelector(".chat-day")?.textContent).toContain("Today");
+    expect([...document.querySelectorAll(".chat-msg-who")].map((n) => n.textContent)).toEqual([PRIYA.name, VARUN.name]);
+    const link = document.querySelector(".chat-link") as HTMLAnchorElement;
+    expect(link.getAttribute("href")).toBe("https://maps.example.com/x?a=1&b=2");
+    expect(link.target).toBe("_blank");
+    expect(link.rel).toContain("noopener");
+    expect(document.querySelectorAll(".chat-seen")).toHaveLength(1);
+    expect(document.querySelector(".chat-msg-row.is-mine .chat-seen")?.textContent).toBe("Seen");
+    expect(document.querySelector(".chat-handover")?.textContent).toContain("Shibuya");
+  });
+
+  it("does not turn other text into links", async () => {
+    const { linkify } = await import("../src/chat");
+    expect(linkify('<b>hi</b> javascript:alert(1) www.example.com')).not.toContain("<a");
+    expect(linkify('<b>hi</b>')).toBe("&lt;b&gt;hi&lt;/b&gt;");
+  });
+
+  it("closes the conversation once the request is over, keeping it readable", async () => {
+    await logIn(VARUN);
+    const id = "left-waitlist";
+    const at = Date.now();
+    putRequest(id, {
+      bookId: "lend-1", bookTitle: "The Psychology of Money", requesterMemberId: VARUN.id, requesterName: VARUN.name,
+      type: "Waitlist", createdAt: at - 7200000, cancelledAt: at - 1000
+    });
+    putDoc(pathOf("chats", id), {
+      bookId: "lend-1", bookTitle: "The Psychology of Money", memberName: VARUN.name, lastFrom: "member", lastAt: at - 5000,
+      messages: [{ from: "member", text: "Still keen when it's free.", at: at - 5000 }]
+    });
+    (window as any).openMyPage("messages");
+    await settle();
+    click(document.querySelector(`[data-chat-open="${id}"]`));
+    await settle();
+    expect(document.querySelector(".chat-msg")?.textContent).toContain("Still keen");
+    expect(document.querySelector("[data-chat-form]")).toBeNull();
+    expect(document.querySelector(".chat-closed")?.textContent).toContain("closed");
+  });
+
+  it("Delete (in the conversation list) hides it for me only; it stays saved and comes back with a new message", async () => {
+    await logIn(VARUN);
+    const id = "to-delete";
+    const at = Date.now() - 60000;
+    putRequest(id, { bookId: "lend-1", bookTitle: "The Psychology of Money", requesterMemberId: VARUN.id, requesterName: VARUN.name, type: "Request", createdAt: at - 60000 });
+    const thread = pathOf("chats", id);
+    const saved = { bookId: "lend-1", bookTitle: "The Psychology of Money", memberName: VARUN.name, lastFrom: "owner", lastAt: at, messages: [{ from: "owner", text: "Old message", at }] };
+    putDoc(thread, saved);
+    (window as any).openMyPage("messages");
+    await settle();
+    click(document.querySelector(`[data-chat-delete="${id}"]`));
+    expect(document.querySelector(".chat-delete-confirm")?.textContent).toContain("keeps their copy");
+    click(document.querySelector("[data-chat-delete-yes]"));
+    await settle();
+    expect(writesTo("chats").some((w) => "memberHiddenAt" in (w.data as object))).toBe(true);
+    expect(fake.store.get(thread)?.messages).toHaveLength(1); // still saved
+    expect(document.querySelector(`[data-chat-open="${id}"]`)).toBeNull();
+
+    // A new message from the owner brings it back, without the old one.
+    const hidAt = Date.now();
+    const later = hidAt + 5000;
+    putDoc(thread, { ...saved, memberHiddenAt: hidAt, lastAt: later, messages: [...saved.messages, { from: "owner", text: "New message", at: later }] });
+    await settle();
+    const row = document.querySelector(`[data-chat-open="${id}"]`);
+    expect(row?.textContent).toContain("New message");
+    click(row);
+    await settle();
+    const texts = [...document.querySelectorAll(".chat-text")].map((n) => n.textContent);
+    expect(texts).toEqual(["New message"]);
+  });
+
+  it("Archive moves a chat to the Archived group and back; a new message brings it back too", async () => {
+    await logIn(VARUN);
+    const id = "to-archive";
+    const at = Date.now() - 60000;
+    putRequest(id, { bookId: "lend-1", bookTitle: "The Psychology of Money", requesterMemberId: VARUN.id, requesterName: VARUN.name, type: "Request", createdAt: at - 60000 });
+    const thread = pathOf("chats", id);
+    const saved = { bookId: "lend-1", bookTitle: "The Psychology of Money", memberName: VARUN.name, lastFrom: "owner", lastAt: at, messages: [{ from: "owner", text: "Old message", at }] };
+    putDoc(thread, saved);
+    (window as any).openMyPage("messages");
+    await settle();
+    const archivedRow = () => document.querySelector(`.chat-archived [data-chat-open="${id}"]`);
+    click(document.querySelector(`[data-chat-archive="${id}"]`));
+    await settle();
+    expect(writesTo("chats").some((w) => "memberArchivedAt" in (w.data as object))).toBe(true);
+    expect(archivedRow()).not.toBeNull();
+    expect(document.querySelector(".chat-archived summary")?.textContent).toContain("Archived (1)");
+
+    click(document.querySelector(`.chat-archived [data-chat-archive="${id}"]`));
+    await settle();
+    expect(archivedRow()).toBeNull();
+    expect(document.querySelector(`[data-chat-open="${id}"]`)).not.toBeNull();
+
+    // Archived again, then the owner writes: it comes back with the message.
+    click(document.querySelector(`[data-chat-archive="${id}"]`));
+    await settle();
+    expect(archivedRow()).not.toBeNull();
+    const later = Date.now() + 5000;
+    putDoc(thread, { ...fake.store.get(thread), lastAt: later, messages: [...saved.messages, { from: "owner", text: "New message", at: later }] });
+    await settle();
+    expect(archivedRow()).toBeNull();
+    expect(document.querySelector(`[data-chat-open="${id}"]`)?.textContent).toContain("New message");
+    // Archiving keeps the messages.
+    click(document.querySelector(`[data-chat-open="${id}"]`));
+    await settle();
+    expect([...document.querySelectorAll(".chat-text")].map((n) => n.textContent)).toEqual(["Old message", "New message"]);
   });
 
   it("an empty message sends nothing", async () => {
