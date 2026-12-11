@@ -133,6 +133,7 @@ describe("Chat with the owner", () => {
     (window as any).openMyPage("messages");
     await settle();
     expect(document.getElementById("my-msg-count")?.textContent).toBe("1");
+    expect(document.querySelector('[data-my-tab="messages"]')?.classList.contains("has-new")).toBe(true);
     const row = chatRow();
     expect(row?.classList.contains("is-unread")).toBe(true);
     expect(row?.querySelector(".chat-row-name")?.textContent).toBe("Varun");
@@ -141,6 +142,7 @@ describe("Chat with the owner", () => {
     await settle();
     expect(writesTo("chats").some((w) => "ownerSeenAt" in (w.data as object))).toBe(true);
     expect(document.getElementById("my-msg-count")?.classList.contains("hidden")).toBe(true);
+    expect(document.querySelector('[data-my-tab="messages"]')?.classList.contains("has-new")).toBe(false);
     await send("Saturday works. See you at the east exit.");
     expect(chat().messages.map((m) => m.from)).toEqual(["member", "owner"]);
     expect(chat().lastFrom).toBe("owner");
