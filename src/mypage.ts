@@ -11,7 +11,8 @@ import {
   eventCache,
   eventStamp,
   openProgressModal,
-  progressStepsHtml
+  progressStepsHtml,
+  roundSteps
 } from "./history";
 import { handoffLabel, t } from "./i18n";
 import { renderMemberNav } from "./login";
@@ -403,7 +404,7 @@ function notificationActions(n) {
   if (!n.kind.startsWith("my_") || !n.book) return "";
   const progress = `<button type="button" data-my-action="my-req" data-book-id="${escapeHtml(n.bookId)}" data-request-id="${escapeHtml(String(n.requestId || ""))}" class="book-btn-secondary my-progress-btn cursor-pointer">${escapeHtml(t("progress_btn"))} →</button>`;
   if (n.kind === "my_waitlist_available" && n.book.status === "Available") {
-    return `<div class="flex flex-wrap items-center gap-3 mt-2">
+    return `<div class="flex flex-wrap items-center gap-2">
         ${myActionBtn("request-now", n.bookId, "my_btn_request_now", true)}
         ${progress}
       </div>`;
@@ -413,11 +414,28 @@ function notificationActions(n) {
     latestForBook?.kind === n.kind && latestForBook?.at === n.at && n.kind === "my_handed_over" && n.book.tier === "pass-along" && n.book.status === "Borrowed" && handedToMe(n.book)
       ? myActionBtn("pass-on", n.bookId, "my_btn_pass_on", true)
       : "";
-  return `<div class="flex flex-wrap items-center gap-3 mt-2">
+  return `<div class="flex flex-wrap items-center gap-2">
       ${passOn}
       ${progress}
     </div>`;
 }
+
+// Notifications: a small icon per kind of update.
+function notifTone(kind) {
+  if (/returned|available|resolved|fixed|closed/.test(kind)) return "done";
+  if (/handed_over|handover/.test(kind)) return "handoff";
+  if (/waitlist/.test(kind)) return "wait";
+  if (/report|checkin/.test(kind)) return "message";
+  return "request";
+}
+const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const NOTIF_ICONS = {
+  done: svg('<path d="M20 6 9 17l-5-5"/>'),
+  handoff: svg('<path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>'),
+  wait: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  message: svg('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
+  request: svg('<path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5v-2z"/><path d="M8 7h7"/>')
+};
 
 function renderNotificationsPanel() {
   const items = myNotifications();
@@ -435,18 +453,52 @@ function renderNotificationsPanel() {
       const details = r
         ? `<p class="text-[11px] text-sepia mt-0.5">${[handoffLabel(r.handoff), r.station].filter(Boolean).map((x) => escapeHtml(x)).join(" · ")}</p>`
         : "";
-      return `<li class="${isNew ? "is-new" : ""}">
-          <div class="flex items-start justify-between gap-3">
-            <p class="my-notif-title">${escapeHtml(title)}</p>
-            ${isNew ? `<span class="my-new">${escapeHtml(t("my_notif_new"))}</span>` : ""}
+      const tone = notifTone(n.kind);
+      const actions = notificationActions(n);
+      return `<li class="my-notif tone-${tone}${isNew ? " is-new" : ""}">
+          <span class="my-notif-icon" aria-hidden="true">${NOTIF_ICONS[tone]}</span>
+          <div class="my-notif-body">
+            <div class="flex items-start gap-2">
+              <p class="my-notif-title">${escapeHtml(title)}</p>
+              ${isNew ? `<span class="my-new">${escapeHtml(t("my_notif_new"))}</span>` : ""}
+            </div>
+            ${details}
+            ${n.note ? `<p class="text-[11px] text-ink mt-0.5">“${escapeHtml(n.note)}”</p>` : ""}
+            <p class="my-notif-time" title="${escapeHtml(exactTime(n.at))}">${escapeHtml(timeAgo(n.at))}</p>
           </div>
-          ${details}
-          ${n.note ? `<p class="text-[11px] text-ink mt-0.5">“${escapeHtml(n.note)}”</p>` : ""}
-          <p class="text-[11px] text-sepia mt-0.5" title="${escapeHtml(exactTime(n.at))}">${escapeHtml(timeAgo(n.at))}</p>
-          ${notificationActions(n)}
+          ${actions ? `<div class="my-notif-actions">${actions}</div>` : ""}
         </li>`;
     })
     .join("")}</ul>`;
+}
+
+// The three numbers above the tabs. Swaps: handovers of books I listed or
+// held (a Pass Along book counts only once it reached me), plus books that
+// were handed over to me.
+function completedSwaps() {
+  let n = 0;
+  for (const b of myBooks()) {
+    const since = b.tier === "pass-along" ? memberData.holderSince.get(String(b.id)) ?? Infinity : -Infinity;
+    n += cachedEvents(b.id).filter((e) => e.type === "handed_over" && e.at >= since).length;
+  }
+  for (const r of myBorrowing()) {
+    if (r.type === "Waitlist") continue;
+    const book = bookById(r.bookId);
+    if (book && roundSteps(book, reqTime(r)).handedAt) n++;
+  }
+  return n;
+}
+
+function renderMyStats() {
+  const values = {
+    "my-stat-shared": myBooks().length,
+    "my-stat-incoming": myBooks().filter((b) => b.status === "Requested").length,
+    "my-stat-swaps": completedSwaps()
+  };
+  for (const [id, n] of Object.entries(values)) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = memberData.loaded ? String(n) : "–";
+  }
 }
 
 export function renderMyPage() {
@@ -481,6 +533,7 @@ export function renderMyPage() {
     msgBadge.textContent = String(unread);
     msgBadge.classList.toggle("hidden", unread === 0);
   }
+  renderMyStats();
   const tabCounts = { "my-books-count": myBooks().length, "my-req-count": myRequestCardsSorted().length };
   for (const [id, n] of Object.entries(tabCounts)) {
     const el = document.getElementById(id);

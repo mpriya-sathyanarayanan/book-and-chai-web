@@ -857,3 +857,41 @@ details.my-reports > summary > span:first-child { flex: 1; }
 .book-card.is-passed { opacity: .55; filter: grayscale(.6) blur(.4px); }
 .book-card.is-passed:hover { opacity: .8; filter: grayscale(.3); }
 .book-passed-note { font-size: .78rem; color: var(--bc-muted); line-height: 1.4; }
+
+/* ---------- My page: activity stats + notification list ---------- */
+.my-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: .5rem 0 1.75rem; }
+.my-stat { position: relative; background: #fff; border: 1px solid var(--bc-line); border-radius: var(--bc-radius); padding: 1.15rem 1.35rem 1.1rem; box-shadow: var(--bc-shadow-sm); overflow: hidden; }
+.my-stat::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--bc-gold); opacity: .85; }
+.my-stat-icon { position: absolute; top: 1rem; right: 1.1rem; display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 999px; background: var(--bc-gold-tint); color: var(--bc-gold-ink); }
+.my-stat-icon svg { width: 1.05rem; height: 1.05rem; }
+.my-stat-label { font-size: .8rem; font-weight: 600; color: var(--bc-muted); letter-spacing: .01em; padding-right: 2.5rem; }
+.my-stat-value { margin-top: .55rem; display: flex; align-items: baseline; gap: .45rem; }
+.my-stat-num { font-family: "Newsreader", Georgia, serif; font-size: clamp(2.2rem, 4vw, 2.9rem); font-weight: 600; line-height: 1; color: var(--bc-green); font-variant-numeric: lining-nums; }
+.my-stat-unit { font-size: .85rem; color: var(--bc-muted); }
+@media (max-width: 640px) {
+  .my-stats { gap: .5rem; margin-bottom: 1.25rem; }
+  .my-stat { padding: .8rem .75rem .75rem; border-radius: 12px; }
+  .my-stat-icon { display: none; }
+  .my-stat-label { font-size: .68rem; padding-right: 0; line-height: 1.3; }
+  .my-stat-num { font-size: 1.85rem; }
+  .my-stat-unit { font-size: .7rem; }
+}
+
+.my-notifs { gap: .6rem; }
+.my-notifs > li.my-notif { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: .9rem; row-gap: .6rem; padding: .9rem 1rem .9rem .95rem; border-radius: 14px; box-shadow: var(--bc-shadow-sm); transition: border-color .15s, box-shadow .15s; }
+.my-notifs > li.my-notif:hover { border-color: #d3d7e3; box-shadow: var(--bc-shadow); }
+.my-notif-icon { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 12px; background: var(--bc-green-tint); color: var(--bc-green); align-self: start; }
+.my-notif-icon svg { width: 1.15rem; height: 1.15rem; }
+.tone-done .my-notif-icon { background: #e6f2e8; color: #2f6b3a; }
+.tone-handoff .my-notif-icon, .tone-wait .my-notif-icon { background: var(--bc-gold-tint); color: var(--bc-gold-ink); }
+.tone-message .my-notif-icon { background: var(--bc-rust-tint); color: var(--bc-rust); }
+.my-notif .my-notif-title { font-size: .92rem; font-weight: 600; line-height: 1.4; }
+.my-notif-time { margin-top: .2rem; font-size: .75rem; color: var(--bc-muted); }
+.my-notif-actions { justify-self: end; }
+.my-notif .my-progress-btn { min-height: 2rem; padding: .3rem .85rem; font-size: .8rem; border-color: var(--bc-line) !important; background: #fff; color: var(--bc-ink); border-radius: 999px; }
+.my-notif .my-progress-btn:hover { border-color: var(--bc-green) !important; background: var(--bc-green); color: #fff; }
+@media (max-width: 640px) {
+  .my-notifs > li.my-notif { grid-template-columns: auto minmax(0, 1fr); column-gap: .75rem; }
+  .my-notif-icon { width: 2rem; height: 2rem; border-radius: 10px; }
+  .my-notif-actions { grid-column: 2; justify-self: start; }
+}
