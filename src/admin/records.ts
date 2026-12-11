@@ -41,7 +41,7 @@ export function lastActivityCell(b) {
   const ms = lastActivityMs(b);
   const label = b.lastEvent && b.lastEventAt ? ACTIVITY_LABELS[b.lastEvent] || b.lastEvent : "Added";
   const badge = isInactive(b)
-    ? `<span class="mt-1 inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#b4532f]/10 text-[#b4532f] border border-[#b4532f]/30" title="Nothing has happened with this book for ${INACTIVE_DAYS}+ days. Check with the owner that it's still available, then update or remove it.">Inactive ${daysSinceActivity(b)} days</span>`
+    ? `<span class="mt-1 inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#8a5a00]/10 text-[#8a5a00] border border-[#8a5a00]/30" title="Nothing has happened with this book for ${INACTIVE_DAYS}+ days. Check with the owner that it's still available, then update or remove it.">Inactive ${daysSinceActivity(b)} days</span>`
     : "";
   return `<div class="text-[#161b26]">${esc(label)}</div><div class="text-[11px]">${fmtDate(ms)}</div>${badge}`;
 }

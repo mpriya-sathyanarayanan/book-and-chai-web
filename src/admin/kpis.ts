@@ -35,7 +35,7 @@ export function updateKPIs() {
   fuBtn.style.borderColor = open ? "rgba(180,83,47,.55)" : "";
   fuBtn.style.background = open ? "rgba(180,83,47,.06)" : "";
   for (const id of ["kpi-followups-label", "kpi-followups", "kpi-followups-unit", "kpi-followups-hint"]) {
-    document.getElementById(id).style.color = open ? "#b4532f" : "#1e2a4a";
+    document.getElementById(id).style.color = open ? "#8a5a00" : "#1e2a4a";
   }
   set("kpi-followups-hint", open ? "Click to review →" : "All clear ✓");
 

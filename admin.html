@@ -19,7 +19,7 @@
     <form id="admin-edit-form" method="dialog" class="p-6">
       <h3 id="admin-edit-title" class="text-base font-semibold text-[#121a2e]">Edit</h3>
       <div id="admin-edit-fields"></div>
-      <p id="admin-edit-error" class="text-[11px] text-[#b4532f] mt-3" role="alert"></p>
+      <p id="admin-edit-error" class="text-[11px] text-[#8a5a00] mt-3" role="alert"></p>
       <div class="mt-5 flex justify-end gap-2">
         <button type="submit" value="cancel" formnovalidate class="bc-btn-outline px-3.5 py-1.5 text-xs font-medium cursor-pointer">Cancel</button>
         <button type="submit" value="save" class="bc-btn-primary px-3.5 py-1.5 text-xs font-medium cursor-pointer">Save</button>
@@ -63,7 +63,7 @@
         Restricted to <strong class="text-[#161b26]">bookandchai.circle@gmail.com</strong>. Sign in with your circle Google account to view joined members, listed books, borrow requests, email dispatch logs, and handoff confirmations.
       </p>
 
-      <div id="gate-error" class="hidden mt-5 p-3.5 rounded-xl bg-[#b4532f]/10 border border-[#b4532f]/30 text-xs text-[#b4532f] text-left"></div>
+      <div id="gate-error" class="hidden mt-5 p-3.5 rounded-xl bg-[#8a5a00]/10 border border-[#8a5a00]/30 text-xs text-[#8a5a00] text-left"></div>
 
       <button id="signin-btn" class="bc-btn-primary mt-6 w-full py-3 px-5 text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-2.5 cursor-pointer">
         <span>Sign in with Google</span>
@@ -86,8 +86,8 @@
         <p class="mt-1"><span id="kpi-books" class="font-editorial text-4xl text-[#121a2e]">0</span> <span class="text-xs text-[#5f6577]">listed</span></p>
         <p class="text-[11px] text-[#5f6577] mt-1.5"><span id="kpi-available">0</span> available · <span id="kpi-books-out">0</span> requested or borrowed</p>
         <p class="text-[11px] text-[#5f6577]"><span id="kpi-books-total">0</span> added in total · <span id="kpi-books-deleted">0</span> removed</p>
-        <button id="kpi-books-inactive" type="button" class="hidden block text-[11px] text-[#b4532f] font-semibold mt-1 hover:underline cursor-pointer"></button>
-        <button id="kpi-books-orphaned" type="button" class="hidden block text-[11px] text-[#b4532f] font-semibold mt-1 hover:underline cursor-pointer"></button>
+        <button id="kpi-books-inactive" type="button" class="hidden block text-[11px] text-[#8a5a00] font-semibold mt-1 hover:underline cursor-pointer"></button>
+        <button id="kpi-books-orphaned" type="button" class="hidden block text-[11px] text-[#8a5a00] font-semibold mt-1 hover:underline cursor-pointer"></button>
       </div>
       <div class="bc-card p-5">
         <p class="text-xs font-semibold text-[#5f6577]">Requests</p>
@@ -103,8 +103,8 @@
     </div>
 
     <!-- Open follow-ups -->
-    <div id="followup-panel" class="hidden bc-card p-5 border-[#b4532f]/45">
-      <p class="text-sm font-semibold text-[#b4532f]">Needs your attention</p>
+    <div id="followup-panel" class="hidden bc-card p-5 border-[#8a5a00]/45">
+      <p class="text-sm font-semibold text-[#8a5a00]">Needs your attention</p>
       <p class="text-[11px] text-[#5f6577] mt-0.5">A member says a book's status on the shelf isn't right. Check with the owner, fix the status in the Books tab, then mark it resolved.</p>
       <ul id="followup-list" class="mt-3 divide-y divide-[#e4e6ee] text-xs"></ul>
     </div>
@@ -185,15 +185,15 @@
       <p id="tab-description" class="text-xs text-[#5f6577] mb-3"></p>
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div class="flex items-center gap-4 min-h-[34px]">
-          <label id="inactive-filter-wrap" class="hidden items-center gap-1.5 text-xs text-[#b4532f] font-medium whitespace-nowrap cursor-pointer">
-            <input id="inactive-filter" type="checkbox" class="accent-[#b4532f]" /> Inactive 60+ days only
+          <label id="inactive-filter-wrap" class="hidden items-center gap-1.5 text-xs text-[#8a5a00] font-medium whitespace-nowrap cursor-pointer">
+            <input id="inactive-filter" type="checkbox" class="accent-[#8a5a00]" /> Inactive 60+ days only
           </label>
-          <label id="followup-filter-wrap" class="hidden items-center gap-1.5 text-xs text-[#b4532f] font-medium whitespace-nowrap cursor-pointer">
-            <input id="followup-filter" type="checkbox" class="accent-[#b4532f]" /> Follow-ups only
+          <label id="followup-filter-wrap" class="hidden items-center gap-1.5 text-xs text-[#8a5a00] font-medium whitespace-nowrap cursor-pointer">
+            <input id="followup-filter" type="checkbox" class="accent-[#8a5a00]" /> Follow-ups only
           </label>
           <!-- Test only: empty the whole test database (the tooltip says what it does) -->
           <span id="cleartest-panel" class="hidden items-center gap-2">
-            <button id="cleartest-btn" type="button" title="Deletes everything in the TEST database (books, members, requests, conversations, logins, logs). Email switches are kept. Production is never touched. You type CLEAR to confirm." class="px-3.5 py-2 text-xs font-semibold rounded-full bg-[#b4532f] text-white whitespace-nowrap cursor-pointer">Clear test database</button>
+            <button id="cleartest-btn" type="button" title="Deletes everything in the TEST database (books, members, requests, conversations, logins, logs). Email switches are kept. Production is never touched. You type CLEAR to confirm." class="px-3.5 py-2 text-xs font-semibold rounded-full bg-[#8a5a00] text-white whitespace-nowrap cursor-pointer">Clear test database</button>
             <span id="cleartest-status" class="text-[11px] text-[#5f6577]" role="status"></span>
           </span>
         </div>

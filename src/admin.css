@@ -11,7 +11,7 @@
   --bc-line: #e4e6ee;
   --bc-green: #1e2a4a;
   --bc-green-dark: #121a2e;
-  --bc-rust: #b4532f;
+  --bc-rust: #8a5a00; /* two colours: attention items use the saffron ink */
   --bc-shadow: 0 14px 40px rgba(18, 26, 46, 0.07);
 }
 body {
@@ -98,9 +98,9 @@ body {
   border: 1px solid rgba(30, 42, 74, 0.28);
 }
 .badge-failed {
-  background: rgba(180, 83, 47, 0.1);
-  color: #b4532f;
-  border: 1px solid rgba(180, 83, 47, 0.3);
+  background: #fbf3df;
+  color: #8a5a00;
+  border: 1px solid rgba(224, 165, 38, 0.45);
 }
 .badge-unknown {
   background: rgba(95, 101, 119, 0.1);
@@ -109,13 +109,13 @@ body {
 }
 
 /* Test / Production database toggle in the header. Production is shown in
-   terracotta so it's obvious when the page is on real members' data. */
+   saffron so it's obvious when the page is on real members' data. */
 .db-switch { display: inline-flex; padding: 2px; border-radius: 999px; background: #e9ebf2; border: 1px solid #dcdfe8; }
 .db-switch button { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; color: #5f6577; cursor: pointer; }
 .db-switch button.is-active[data-db-env="test"] { background: #1e2a4a; color: #fff; }
-.db-switch button.is-active[data-db-env="production"] { background: #b4532f; color: #fff; }
+.db-switch button.is-active[data-db-env="production"] { background: #e0a526; color: #161b26; }
 .db-switch button:focus-visible { outline: 2px solid #e0a526; outline-offset: 1px; }
-html[data-db-env="production"] header.sticky { box-shadow: inset 0 -3px 0 #b4532f; }
+html[data-db-env="production"] header.sticky { box-shadow: inset 0 -3px 0 #e0a526; }
 html[data-db-env="test"] header.sticky { box-shadow: inset 0 -3px 0 #1e2a4a; }
 
 /* Search: per-tab match counts and "found in" links when a tab has no match */
@@ -137,7 +137,7 @@ html[data-db-env="test"] header.sticky { box-shadow: inset 0 -3px 0 #1e2a4a; }
 .sw-all { font-size: 10px; font-weight: 600; text-transform: none; letter-spacing: 0; padding: 1px 8px; border-radius: 999px; border: 1px solid #dcdfe8; background: #fff; color: #1e2a4a; cursor: pointer; }
 .sw-all:hover { border-color: #1e2a4a; }
 .sw-service { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 10px; font-weight: 600; background: #eceff6; color: #1e2a4a; }
-.sw-mailhelper { background: #f6e6df; color: #b4532f; }
+.sw-mailhelper { background: #fbf3df; color: #8a5a00; }
 .badge-off { background: #eceff6; color: #5f6577; }
 /* Test books: Members dropdown with tick boxes (choose several). */
 .ms-drop { position: relative; }

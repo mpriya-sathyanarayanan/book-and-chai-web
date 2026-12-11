@@ -18,5 +18,6 @@ export const appState = {
   expandedRequestIds: new Set(),
   collapsedBookIds: new Set(),
   openChatId: "", // My page → Messages: the chat that is open ("" = the list)
-  chatArchivedOpen: false // My page → Messages: the Archived group is open
+  chatFilter: "inbox", // My page → Conversations: Inbox, Unread, Starred or Archived
+  chatSearch: "" // My page → Conversations: what's typed in Search
 };

@@ -10,13 +10,14 @@ import {
   ensureEvents,
   eventCache,
   eventStamp,
+  historyLoaded,
   openProgressModal,
   progressStepsHtml,
   roundSteps
 } from "./history";
 import { handoffLabel, t } from "./i18n";
 import { renderMemberNav } from "./login";
-import { currentMember, loadMemberSession, memberData, requesterEmail } from "./member";
+import { currentMember, heldForRequest, loadMemberSession, memberData, requesterEmail } from "./member";
 import { cancelMyRequest, handedToMe, myRequestCardsSorted, renderMyRequestsPanel, tellOwnerReturned } from "./myrequests";
 import {
   getNotifSeen,
@@ -420,22 +421,8 @@ function notificationActions(n) {
     </div>`;
 }
 
-// Notifications: a small icon per kind of update.
-function notifTone(kind) {
-  if (/returned|available|resolved|fixed|closed/.test(kind)) return "done";
-  if (/handed_over|handover/.test(kind)) return "handoff";
-  if (/waitlist/.test(kind)) return "wait";
-  if (/report|checkin/.test(kind)) return "message";
-  return "request";
-}
-const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-const NOTIF_ICONS = {
-  done: svg('<path d="M20 6 9 17l-5-5"/>'),
-  handoff: svg('<path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>'),
-  wait: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
-  message: svg('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
-  request: svg('<path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5v-2z"/><path d="M8 7h7"/>')
-};
+// Notifications: each one has a bell icon.
+const BELL_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`;
 
 function renderNotificationsPanel() {
   const items = myNotifications();
@@ -445,7 +432,7 @@ function renderNotificationsPanel() {
   ensureEvents(myBooks().filter((b) => b.status === "Requested" || notifIds.has(String(b.id))), renderMyPage);
   if (!items.length) return `<div class="my-empty"><p>${escapeHtml(t("my_notif_empty"))}</p></div>`;
   // All notifications, newest first, in their own scroll area so the tabs stay in view.
-  return `<p class="text-[11px] text-sepia mb-3">${escapeHtml(t("my_notif_email_note"))} ${escapeHtml(fillTemplate(t("my_notif_count"), { n: String(items.length) }))}</p><ul class="my-notifs my-notifs-scroll" tabindex="0" aria-label="${escapeHtml(t("my_tab_notifications"))}">${items
+  return `<p class="my-panel-note"><span>${escapeHtml(t("my_notif_email_note"))}</span><span>${escapeHtml(fillTemplate(t("my_notif_count"), { n: String(items.length) }))}</span></p><ul class="my-notifs my-notifs-scroll" tabindex="0" aria-label="${escapeHtml(t("my_tab_notifications"))}">${items
     .map((n) => {
       const isNew = isNewNotification(n, appState.notifSeenBefore);
       const title = fillTemplate(t(`my_notif_${n.kind}`), { name: n.request?.requesterName || t("member_fallback"), title: n.title || "", owner: n.book?.owner || "" });
@@ -453,10 +440,9 @@ function renderNotificationsPanel() {
       const details = r
         ? `<p class="text-[11px] text-sepia mt-0.5">${[handoffLabel(r.handoff), r.station].filter(Boolean).map((x) => escapeHtml(x)).join(" · ")}</p>`
         : "";
-      const tone = notifTone(n.kind);
       const actions = notificationActions(n);
-      return `<li class="my-notif tone-${tone}${isNew ? " is-new" : ""}">
-          <span class="my-notif-icon" aria-hidden="true">${NOTIF_ICONS[tone]}</span>
+      return `<li class="my-notif${isNew ? " is-new" : ""}">
+          <span class="my-notif-icon" aria-hidden="true">${BELL_ICON}</span>
           <div class="my-notif-body">
             <div class="flex items-start gap-2">
               <p class="my-notif-title">${escapeHtml(title)}</p>
@@ -472,32 +458,71 @@ function renderNotificationsPanel() {
     .join("")}</ul>`;
 }
 
-// The three numbers above the tabs. Swaps: handovers of books I listed or
-// held (a Pass Along book counts only once it reached me), plus books that
-// were handed over to me.
-function completedSwaps() {
-  let n = 0;
-  for (const b of myBooks()) {
-    const since = b.tier === "pass-along" ? memberData.holderSince.get(String(b.id)) ?? Infinity : -Infinity;
-    n += cachedEvents(b.id).filter((e) => e.type === "handed_over" && e.at >= since).length;
-  }
-  for (const r of myBorrowing()) {
-    if (r.type === "Waitlist") continue;
-    const book = bookById(r.bookId);
-    if (book && roundSteps(book, reqTime(r)).handedAt) n++;
-  }
-  return n;
+// The three numbers above the tabs: what the member has done, all time.
+//   Requests: requests I sent + requests other members sent me (waitlist
+//     places don't count; cancelled requests still do: they were made).
+//   Swaps: books handed over to me + books I handed over to someone.
+// A request counts as a swap when the book's history shows it was handed
+// over after that request (and before the round ended).
+
+// Requests other members made for books I listed or held at the time.
+function receivedRequests() {
+  const mine = new Set(memberData.myRequests.map((r) => String(r.id)));
+  const byId = new Map();
+  // Live requests on books I hold now; for a Pass Along book only those made
+  // after it reached me (earlier ones went to an earlier holder).
+  for (const r of memberData.ownerRequests) if (heldForRequest(r)) byId.set(String(r.id), r);
+  // Requests made to me for a Pass Along book that has moved on since.
+  for (const r of memberData.pastOwnerRequests) if (!byId.has(String(r.id))) byId.set(String(r.id), r);
+  return [...byId.values()].filter((r) => r.type !== "Waitlist" && !mine.has(String(r.id)));
+}
+
+function sentRequests() {
+  return memberData.myRequests.filter((r) => r.type !== "Waitlist");
+}
+
+const ROUND_STEP_TYPES = new Set(["requested", "handed_over", "returned", "passed_along", "available", "cancelled"]);
+function handedOverAfter(r) {
+  const book = bookById(r.bookId);
+  if (!book) return false;
+  // Not counted until the book's history is here (a guess from its latest
+  // change would come and go once it loads).
+  if (!historyLoaded(book.id)) return false;
+  const at = reqTime(r);
+  if (cachedEvents(book.id).some((e) => e.at > at && ROUND_STEP_TYPES.has(e.type))) return Boolean(roundSteps(book, at).handedAt);
+  // Older books kept no history of the steps: only the latest change is known
+  // (a Borrowed book whose only change since the request is the handover),
+  // the same rule Notifications uses.
+  const changedAt = book.lastEventAt ? toMillisOrNull(book.lastEventAt) : null;
+  return Boolean(changedAt && changedAt > at && book.lastEvent === "borrowed" && book.status === "Borrowed");
+}
+
+function myStats() {
+  const sent = sentRequests();
+  const received = receivedRequests();
+  // Histories of the books these requests are about (some are no longer mine).
+  ensureEvents([...new Set([...sent, ...received].map((r) => String(r.bookId)))].map(bookById).filter(Boolean), renderMyPage);
+  return {
+    shared: myBooks().length,
+    sent: sent.length,
+    received: received.length,
+    swapsIn: sent.filter(handedOverAfter).length,
+    swapsOut: received.filter(handedOverAfter).length
+  };
 }
 
 function renderMyStats() {
-  const values = {
-    "my-stat-shared": myBooks().length,
-    "my-stat-incoming": myBooks().filter((b) => b.status === "Requested").length,
-    "my-stat-swaps": completedSwaps()
+  const s = myStats();
+  const text = {
+    "my-stat-shared": String(s.shared),
+    "my-stat-requests": String(s.sent + s.received),
+    "my-stat-requests-split": fillTemplate(t("my_stat_requests_split"), { sent: String(s.sent), received: String(s.received) }),
+    "my-stat-swaps": String(s.swapsIn + s.swapsOut),
+    "my-stat-swaps-split": fillTemplate(t("my_stat_swaps_split"), { given: String(s.swapsOut), received: String(s.swapsIn) })
   };
-  for (const [id, n] of Object.entries(values)) {
+  for (const [id, value] of Object.entries(text)) {
     const el = document.getElementById(id);
-    if (el) el.textContent = memberData.loaded ? String(n) : "–";
+    if (el) el.textContent = memberData.loaded ? value : id.endsWith("-split") ? "" : "–";
   }
 }
 
@@ -507,15 +532,26 @@ export function renderMyPage() {
   document.getElementById("my-page-identity")?.classList.toggle("hidden", !currentMember);
   document.getElementById("my-page-content")?.classList.toggle("hidden", !currentMember);
   if (!currentMember) {
-    document.getElementById("my-name").textContent = "";
+    document.getElementById("my-greeting").replaceChildren();
+    document.getElementById("my-greeting")?.classList.add("hidden");
+    document.getElementById("my-greeting-fallback")?.classList.remove("hidden");
     document.getElementById("my-id").textContent = "";
     document.getElementById("my-panel").replaceChildren();
     if (appState.memberChecked) syncMyPageRoute();
     return;
   }
-  document.getElementById("my-name").textContent = currentMember.name || currentMember.id;
+  // The name sits in its own span (#my-name) inside the translated sentence.
+  const greeting = document.getElementById("my-greeting");
+  const name = escapeHtml(currentMember.name || currentMember.id);
+  greeting.innerHTML = escapeHtml(t("my_welcome")).replace("{name}", `<span id="my-name">${name}</span>`);
+  // "Welcome back, Varun" once the member is known; "My page" until then.
+  document.getElementById("my-greeting")?.classList.remove("hidden");
+  document.getElementById("my-greeting-fallback")?.classList.add("hidden");
   document.getElementById("my-id").textContent = currentMember.id;
-  const count = myNotifications().filter((n) => isNewNotification(n, appState.notifSeenBefore)).length;
+  // Unread only: notifications that came after I last looked at the tab
+  // (none while I'm looking at it). The "New" labels inside the tab use the
+  // time the page was opened, so they stay while the page is open.
+  const count = appState.myTab === "notifications" && memberData.loaded ? 0 : newNotificationCount();
   document.querySelectorAll("[data-my-tab]").forEach((btn) => {
     const active = btn.dataset.myTab === appState.myTab;
     btn.classList.toggle("is-active", active);
@@ -548,6 +584,9 @@ export function renderMyPage() {
     return;
   }
   const hadFocus = document.activeElement?.id === "chat-text";
+  // A live update while typing in Conversations → Search keeps the cursor there.
+  const search = document.activeElement?.id === "chat-search" ? document.activeElement : null;
+  const searchPos = search?.selectionStart ?? null;
   panel.innerHTML =
     appState.myTab === "messages" ? renderMessagesPanel()
     : appState.myTab === "books" ? renderMyBooksPanel()
@@ -555,6 +594,11 @@ export function renderMyPage() {
     : renderNotificationsPanel();
   focusedMyCard()?.classList.add("is-focus");
   if (appState.myTab === "messages") afterMessagesRender(hadFocus);
+  if (search) {
+    const box = document.getElementById("chat-search");
+    box?.focus();
+    if (searchPos != null) box?.setSelectionRange?.(searchPos, searchPos);
+  }
   if (appState.myTab === "notifications") {
     // Seen: clear the header badge (the "New" labels stay while the page is open).
     setNotifSeen(Date.now());

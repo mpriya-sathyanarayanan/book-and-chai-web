@@ -118,7 +118,7 @@ export function renderTable() {
         <td class="py-3 px-4 text-[#5f6577] whitespace-nowrap">${fmtDate(m.createdAt)}</td>
         <td class="py-3 px-4 text-right whitespace-nowrap">
           <button data-edit="member" data-id="${esc(m.id)}" class="text-[#1e2a4a] hover:underline cursor-pointer">Edit</button>
-          <button data-delete-member="${esc(m.id)}" class="ml-3 text-[#b4532f] hover:underline cursor-pointer">Delete</button>
+          <button data-delete-member="${esc(m.id)}" class="ml-3 text-[#8a5a00] hover:underline cursor-pointer">Delete</button>
         </td>
       </tr>
     `).join("");
@@ -146,7 +146,7 @@ export function renderTable() {
         <td class="py-3 px-4">
           <div>${esc(b.owner)} <span class="text-[11px] text-[#5f6577]">(${esc(b.ownerMemberId || "")})</span>
             ${b.tier === "pass-along" && b.status === "Borrowed" && b.handoverRequestId ? `<span class="ml-1 inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#e0a526]/15 text-[#8a5a00] border border-[#e0a526]/40" title="Handed over, but the reader hasn't opened the site since, so the book is still listed under the previous holder. It moves to the reader as soon as they sign in; their waitlist alerts already go to the reader.">Passed to reader · not yet picked up</span>` : ""}
-            ${hasNoActiveOwner(b) ? `<span class="ml-1 inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#b4532f]/10 text-[#b4532f] border border-[#b4532f]/30" title="This owner is no longer a member, so nobody can update this book from the site. Change its status here or delete it.">Owner removed</span>` : ""}</div>
+            ${hasNoActiveOwner(b) ? `<span class="ml-1 inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#8a5a00]/10 text-[#8a5a00] border border-[#8a5a00]/30" title="This owner is no longer a member, so nobody can update this book from the site. Change its status here or delete it.">Owner removed</span>` : ""}</div>
           <div class="text-[11px] text-[#5f6577]">${esc(b.ownerEmail)}</div>
         </td>
         <td class="py-3 px-4">${esc(b.city)}</td>
@@ -161,7 +161,7 @@ export function renderTable() {
         <td class="py-3 px-4 text-[#5f6577] whitespace-nowrap">${lastActivityCell(b)}</td>
         <td class="py-3 px-4 text-right whitespace-nowrap">
           <button data-edit="book" data-id="${esc(b.id)}" class="text-[#1e2a4a] hover:underline cursor-pointer">Edit</button>
-          <button data-delete-book="${esc(b.id)}" class="ml-3 text-[#b4532f] hover:underline cursor-pointer">Delete</button>
+          <button data-delete-book="${esc(b.id)}" class="ml-3 text-[#8a5a00] hover:underline cursor-pointer">Delete</button>
         </td>
       </tr>
     `).join("");
@@ -181,7 +181,7 @@ export function renderTable() {
     empty.classList.toggle("hidden", rows.length > 0);
     body.innerHTML = rows.map((r) => `
       <tr class="hover:bg-[#f6f7fa]/70">
-        <td class="py-3 px-4 whitespace-nowrap font-medium text-[#1e2a4a]">${esc(r.type || "Request")}${r.cancelledAt ? `<div class="text-[11px] font-normal text-[#b4532f]">${r.type === "Waitlist" ? "Left waitlist" : "Cancelled"} ${esc(fmtDate(r.cancelledAt))}</div>` : ""}</td>
+        <td class="py-3 px-4 whitespace-nowrap font-medium text-[#1e2a4a]">${esc(r.type || "Request")}${r.cancelledAt ? `<div class="text-[11px] font-normal text-[#8a5a00]">${r.type === "Waitlist" ? "Left waitlist" : "Cancelled"} ${esc(fmtDate(r.cancelledAt))}</div>` : ""}</td>
         <td class="py-3 px-4 font-medium">${esc(r.bookTitle)}</td>
         <td class="py-3 px-4">
           <div>${esc(r.requesterName)}</div>
@@ -199,7 +199,7 @@ export function renderTable() {
         <td class="py-3 px-4 text-[#5f6577] whitespace-nowrap">${fmtDate(r.createdAt)}</td>
         <td class="py-3 px-4 text-right whitespace-nowrap">
           <button data-edit="request" data-id="${esc(r.id)}" class="text-[#1e2a4a] hover:underline cursor-pointer">Edit</button>
-          <button data-delete-request="${esc(r.id)}" class="ml-3 text-[#b4532f] hover:underline cursor-pointer">Delete</button>
+          <button data-delete-request="${esc(r.id)}" class="ml-3 text-[#8a5a00] hover:underline cursor-pointer">Delete</button>
         </td>
       </tr>
     `).join("");
@@ -222,7 +222,7 @@ export function renderTable() {
         ? `<span class="text-[#5f6577]">—</span>`
         : c.followUpResolved
         ? `<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#1e2a4a]/10 text-[#1e2a4a] border border-[#1e2a4a]/25" title="Resolved ${esc(fmtDate(c.resolvedAt))}">Resolved</span>`
-        : `<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#b4532f]/12 text-[#b4532f] border border-[#b4532f]/30">Follow up</span>
+        : `<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#8a5a00]/12 text-[#8a5a00] border border-[#8a5a00]/30">Follow up</span>
            <button data-resolve-followup="${esc(c.id)}" class="ml-1.5 text-[11px] text-[#1e2a4a] hover:underline cursor-pointer">Resolve</button>`;
       return `
       <tr class="hover:bg-[#f6f7fa]/70">
@@ -235,7 +235,7 @@ export function renderTable() {
         <td class="py-3 px-4 text-[#5f6577] whitespace-nowrap">${fmtDate(c.confirmedAt)}</td>
         <td class="py-3 px-4 text-right whitespace-nowrap">
           <button data-edit="confirmation" data-id="${esc(c.id)}" class="text-[#1e2a4a] hover:underline cursor-pointer">Edit</button>
-          <button data-delete-confirmation="${esc(c.id)}" class="ml-3 text-[#b4532f] hover:underline cursor-pointer">Delete</button>
+          <button data-delete-confirmation="${esc(c.id)}" class="ml-3 text-[#8a5a00] hover:underline cursor-pointer">Delete</button>
         </td>
       </tr>`;
     }).join("");

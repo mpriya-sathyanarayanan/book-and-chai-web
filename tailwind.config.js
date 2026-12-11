@@ -8,7 +8,7 @@ export default {
         creamAlt: "#F6F7FA",
         ink: "#161B26",
         sepia: "#5F6577",
-        terracotta: "#B4532F",
+        terracotta: "#1E2A4A", // two-colour palette: the old accent name now holds the indigo
         forest: "#1E2A4A",
         hairline: "#E4E6EE"
       },
