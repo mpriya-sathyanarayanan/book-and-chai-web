@@ -1,28 +1,19 @@
 // @ts-nocheck  -- migrated from the single-file site; remove this line and add types gradually
-// Settings read from the environment (.env / GitHub secrets), and EmailJS setup.
+// Settings read from the environment (.env / GitHub secrets).
 
-import emailjs from "@emailjs/browser";
 import { SITE_ENV, firebaseConfigFor } from "./environments";
 
 export const CIRCLE_EMAIL = import.meta.env.VITE_CIRCLE_EMAIL;
 // The circle's mail helper (a Google Apps Script web app run from the circle
-// Gmail, see mail-helper/). It looks up member addresses privately and sends
-// the emails that need someone else's address: request and waitlist alerts
-// to the owner, and "available again" to the waitlist. Browsers never get
-// those addresses. Empty = those emails aren't sent (My page still shows them).
+// Gmail, see mail-helper/). It sends every email: the welcome email, the
+// Contact form, request and waitlist alerts to the owner, and "available
+// again" to the waitlist. It looks up member addresses privately; browsers
+// never get them. Empty = no emails are sent (My page still shows everything).
 export const MAIL_HELPER_URL = import.meta.env.VITE_MAIL_HELPER_URL || "";
 export const STORAGE_LANG_KEY = "book_and_chai_lang_v1";
-export const EMAILJS_PUBLIC_KEY = import.meta.env.VITE_EMAILJS_PUBLIC_KEY;
-export const EMAILJS_SERVICE_ID = import.meta.env.VITE_EMAILJS_SERVICE_ID;
-export const EMAILJS_TEMPLATE_ID = import.meta.env.VITE_EMAILJS_TEMPLATE_ID;
-export const EMAILJS_REQUEST_TEMPLATE_ID = import.meta.env.VITE_EMAILJS_REQUEST_TEMPLATE_ID;
 
 // This build's database: production, or the test project for the test site.
 export const MANUAL_FIREBASE_CONFIG = firebaseConfigFor(SITE_ENV);
-
-if (emailjs && EMAILJS_PUBLIC_KEY) {
-  emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
-}
 
 export const appId = typeof __app_id !== "undefined" ? __app_id : (import.meta.env.VITE_APP_ID || "book-and-chai-japan");
 export const hasEnvConfig = typeof __firebase_config !== "undefined" && __firebase_config;

@@ -30,7 +30,7 @@ describe("Email switches (admin page)", () => {
     fill(newPerson);
     await submit("submitInviteRequest", "#inv-form");
 
-    expect(fake.emails).toHaveLength(0);
+    expect(fake.helperCalls).toHaveLength(0);
     expect(writesTo("members")[0].data).toMatchObject({ welcomeEmailSent: false, welcomeEmailError: EMAIL_OFF_NOTE });
   });
 
@@ -59,7 +59,6 @@ describe("Email switches (admin page)", () => {
     expect(text("req-sent-badge")).toBe("Request Logged");
     expect(text("req-sent-hint")).toContain("Conversations on My page");
     expect(text("req-sent-status")).toContain("Request sent for");
-    expect(fake.emails).toHaveLength(0);
     expect(text("req-sent-box")).not.toContain("Turned off in admin");
     expect(text("req-sent-box")).not.toContain("check your inbox");
   });
@@ -69,7 +68,7 @@ describe("Email switches (admin page)", () => {
     fill(newPerson);
     await submit("submitInviteRequest", "#inv-form");
 
-    expect(fake.emails).toHaveLength(1);
+    expect(fake.helperEmails.map((e) => e.kind)).toEqual(["welcome"]);
   });
 
   it("Contact form: nothing is sent when switched off, and the visitor is told", async () => {
@@ -77,7 +76,7 @@ describe("Email switches (admin page)", () => {
     fill({ "contact-name": "Aiko", "contact-email": "aiko@example.com", "contact-message": "Hi" });
     await submit("submitContactForm", 'form[onsubmit^="submitContactForm"]');
 
-    expect(fake.emails).toHaveLength(0);
+    expect(fake.helperCalls).toHaveLength(0);
     expect(document.getElementById("toast-container")?.textContent).toContain("Not sent");
   });
 });

@@ -1,6 +1,7 @@
-// In-memory stand-ins for Firebase (app, auth, Firestore), EmailJS and fetch.
+// In-memory stand-ins for Firebase (app, auth, Firestore), the mail helper and fetch.
 // tests/setup.ts wires them in with vi.mock, so src/main.ts runs unchanged.
 import { vi } from "vitest";
+import { createHash } from "node:crypto";
 
 export type Write = { op: "set" | "update"; path: string; data: Record<string, unknown> };
 
@@ -16,11 +17,12 @@ export const fake = {
   failWrite: null as null | ((op: string, path: string) => unknown),
   /** Return an error to make a one-time read (getDocs) fail, e.g. (path) => path.endsWith("/events") ? err : null */
   failRead: null as null | ((path: string) => unknown),
-  emails: [] as { serviceId: string; templateId: string; params: Record<string, unknown> }[],
   fetches: [] as { url: string; body: unknown }[],
   /** Calls to the circle's mail helper (Apps Script), and the emails it would send. */
   helperCalls: [] as { action: string; body: Record<string, unknown> }[],
-  helperEmails: [] as { to: string; kind: string; bookId: string }[],
+  helperEmails: [] as { to: string; kind: string; bookId?: string; replyTo?: string; subject?: string; text?: string }[],
+  /** Make the mail helper answer differently, e.g. (action) => action === "contact" ? { ok: false, error: "limit" } : null */
+  helperAnswer: null as null | ((action: string, body: Record<string, unknown>) => Record<string, unknown> | null),
   /** Admin page tests: the Google account signed in there. */
   adminUser: null as null | { uid: string; email: string; getIdToken: () => Promise<string> }
 };
@@ -42,10 +44,10 @@ export function resetFake(seed: Record<string, Record<string, unknown>> = {}) {
   fake.deletes = [];
   fake.failWrite = null;
   fake.failRead = null;
-  fake.emails = [];
   fake.fetches = [];
   fake.helperCalls = [];
   fake.helperEmails = [];
+  fake.helperAnswer = null;
   notifyAll();
 }
 
@@ -259,22 +261,29 @@ export const authModule = {
 
 export const appModule = { initializeApp: () => ({ name: "[DEFAULT]" }) };
 
-export const emailjsModule = {
-  default: {
-    init: vi.fn(),
-    send: vi.fn(async (serviceId: string, templateId: string, params: Record<string, unknown>) => {
-      fake.emails.push({ serviceId, templateId, params });
-      return { status: 200, text: "OK" };
-    })
-  }
-};
-
 // The circle's mail helper, as mail-helper/Code.js behaves: it reads the
 // database itself (rules don't apply to it) and sends to addresses the page
 // never sees.
 function mailHelper(body: Record<string, unknown>) {
   fake.helperCalls.push({ action: String(body.action), body });
+  const answer = fake.helperAnswer?.(String(body.action), body);
+  if (answer) return answer;
   const me = sessionMemberId();
+  if (body.action === "welcome") {
+    // Only to the address whose hash is in the new directory entry.
+    const dir = fake.store.get(`${DATA}/member_directory/${body.memberId}`);
+    const hash = createHash("sha256").update(String(body.email).trim().toLowerCase()).digest("hex");
+    if (!dir || dir.emailHash !== hash) return { ok: false, error: "not_found" };
+    fake.helperEmails.push({ to: String(body.email), kind: "welcome", subject: `Welcome to Book & Chai — Your Member Invite ID: ${body.memberId}` });
+    return { ok: true, sent: 1 };
+  }
+  if (body.action === "contact") {
+    fake.helperEmails.push({ to: "bookandchai.circle@gmail.com", kind: "contact", replyTo: String(body.email), text: String(body.message) });
+    // A copy only for a logged-in member, to the address from their login.
+    const session = fake.store.get(`${DATA}/member_sessions/anon-test`) || fake.store.get(`${DATA}/member_sessions/token-test`);
+    if (me && session?.email) fake.helperEmails.push({ to: String(session.email), kind: "contact_copy", subject: String((body.copy as Record<string, unknown>)?.subject) });
+    return { ok: true, sent: 1, copy: Boolean(me) };
+  }
   const all = [...fake.store.entries()].filter(([p]) => collectionOf(p) === "requests" && p.startsWith(`${DATA}/requests/`));
   if (body.action === "request") {
     const r = fake.store.get(`${DATA}/requests/${body.requestId}`);

@@ -933,7 +933,6 @@ describe("Waitlist: the book is available again", () => {
     seedBorrowedWithWaitlist();
     await logIn(PRIYA);
     tab("books");
-    fake.emails = [];
     click(document.querySelector('[data-my-action="returned"]'));
     await settle();
 
@@ -941,8 +940,6 @@ describe("Waitlist: the book is available again", () => {
     // The page never sees the waitlisters' addresses: the helper sends.
     expect(fake.helperCalls.map((c) => c.body)).toEqual([{ action: "available", idToken: "token-for-anon-test", bookId: "lend-1" }]);
     expect(fake.helperEmails.map((e) => e.to).sort()).toEqual([AIKO.email, "kenji@example.com"]);
-    // The page itself sends nothing (no circle-inbox note any more).
-    expect(fake.emails).toHaveLength(0); // no circle-inbox note any more
     expect(text("toast-container")).toContain("We emailed 2 member(s) on the waitlist.");
   });
 
@@ -1260,7 +1257,6 @@ describe("My requests", () => {
     act("req-cancel");
     expect(panel()).toContain("Cancel your request for “The Psychology of Money”?");
     fake.writes = [];
-    fake.emails = [];
     act("req-cancel-yes");
     await settle();
 
@@ -1279,7 +1275,6 @@ describe("My requests", () => {
     expect(writesTo("owner_requests")[0]).toMatchObject({ op: "update", path: pathOf("owner_requests", "r1") });
     // No email to the owner (it shows on their My page); the mail helper
     // tells the waitlist it's available again (nobody is waiting here).
-    expect(fake.emails).toHaveLength(0);
     expect(fake.helperCalls.map((c) => c.action)).toEqual(["cancelled"]);
     expect(fake.helperCalls[0].body).toMatchObject({ bookId: "lend-1" });
     expect(fake.helperEmails).toEqual([]);

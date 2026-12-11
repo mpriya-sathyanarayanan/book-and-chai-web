@@ -1,6 +1,6 @@
 # Book & Chai
 
-English reading circle across Japan. Static site (Vite + TypeScript + Tailwind) using Firebase and EmailJS, plus the circle's mail helper (Google Apps Script).
+English reading circle across Japan. Static site (Vite + TypeScript + Tailwind) using Firebase, plus the circle's mail helper (Google Apps Script), which sends every email from the circle Gmail.
 
 ## Run locally
 
@@ -27,7 +27,7 @@ npm run test:watch     # re-run on every change
 
 Unit tests in `tests/` cover every form on the member site: Join the Circle, Add Book,
 Request / Waitlist, Confirm Status and Contact. They load the real `index.html` and
-`src/main.ts` in a simulated browser (jsdom), with Firebase, EmailJS and network calls
+`src/main.ts` in a simulated browser (jsdom), with Firebase, the mail helper and network calls
 replaced by in-memory fakes (`tests/fakes.ts`). Nothing touches the real database or
 sends real emails. Each test checks which collections a form writes to, what it saves,
 which emails it sends and what the visitor sees; for example, Add Book must only ever
@@ -81,7 +81,7 @@ Member site modules in `src/`:
 
 | Module | What it holds |
 |---|---|
-| `config.ts` | settings from `.env` / GitHub variables, EmailJS setup |
+| `config.ts` | settings from `.env` / GitHub variables |
 | `state.ts` | `appState`: the few values more than one module changes (books, My page tab...) |
 | `firebase.ts` | Firebase connection, sign-in, live book list |
 | `i18n.ts` | all English and Japanese text, `t()` and `setLanguage()` |
@@ -90,7 +90,7 @@ Member site modules in `src/`:
 | `shelf.ts`, `covers.ts`, `favorites.ts`, `share.ts`, `video.ts` | the bookshelf and what's on its cards; the intro video |
 | `requests.ts`, `join.ts`, `addbook.ts`, `status.ts`, `contact.ts` | the forms: request, join, add book, report status, contact |
 | `mypage.ts`, `myrequests.ts`, `notifications.ts`, `history.ts` | My page and its tabs; book history and progress |
-| `mail.ts` | the mail helper call and EmailJS template values |
+| `mail.ts` | the mail helper call (every email) |
 | `progress.ts`, `emailKey.ts` | book timeline steps; hashing an email for lookups |
 
 `index.html` calls handlers by name (`onclick="openModal(...)"`); `main.ts` puts those on `window`.

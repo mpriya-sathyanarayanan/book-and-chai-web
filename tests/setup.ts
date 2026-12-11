@@ -1,10 +1,9 @@
 import { vi } from "vitest";
-import { appModule, authModule, firestoreModule, emailjsModule, fakeFetch } from "./fakes";
+import { appModule, authModule, firestoreModule, fakeFetch } from "./fakes";
 
 vi.mock("firebase/app", () => appModule);
 vi.mock("firebase/auth", () => authModule);
 vi.mock("firebase/firestore", () => firestoreModule);
-vi.mock("@emailjs/browser", () => emailjsModule);
 
 globalThis.fetch = fakeFetch as typeof fetch;
 // jsdom has no scrollIntoView; the shared-link highlight calls it.

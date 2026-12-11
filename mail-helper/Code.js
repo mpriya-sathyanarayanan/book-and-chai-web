@@ -1,7 +1,8 @@
 // Book & Chai mail helper (Google Apps Script web app).
 //
-// Runs as the circle Gmail. The site asks it to send the emails that need
-// another member's address, which members' browsers can no longer read:
+// Runs as the circle Gmail and sends every email the site sends (since Dec
+// 2026; EmailJS is no longer used). Most need another member's address,
+// which members' browsers can't read:
 //   - "request":   a member requested (or joined the waitlist for) a book;
 //                  emails the book's owner.
 //   - "available": an owner marked a book Available again; emails everyone
@@ -10,6 +11,13 @@
 //                  Available again; emails its waitlist (not the owner).
 //   - "available_admin": the organizer fixed a book's status to Available on
 //                  the admin page; emails its waitlist.
+//   - "welcome":   someone just joined; emails them their Member ID (copy to
+//                  the circle inbox). Only to the address whose hash is in
+//                  the new member_directory entry, once, within minutes.
+//   - "contact":   the Contact us form; emails the circle inbox, and a copy to
+//                  the sender when they're a logged-in member (their own
+//                  address from their login). Visitors who aren't members can
+//                  use it too, so it has daily limits (CONFIG.CONTACT_*).
 // It checks the caller's member login, and reads the database itself to see
 // that the thing really just happened, so it can't be used to email anyone
 // else or to send the same email twice.
@@ -37,6 +45,14 @@ var CONFIG = {
   },
   // How long after a request / a book coming back the email may be sent.
   FRESH_MINUTES: 15,
+  // The circle inbox: gets the contact form and a copy of every welcome email.
+  CIRCLE_EMAIL: "bookandchai.circle@gmail.com",
+  // Contact form limits, per day (Japan time): per browser sign-in, and in
+  // total for each site. Stops anyone using the form to fill the circle inbox
+  // or use up the daily Gmail allowance (about 100 emails).
+  CONTACT_PER_SENDER: 3,
+  CONTACT_PER_DAY: 20,
+  CONTACT_MAX_MESSAGE: 3000,
   // Member logins last this long (same as the site and the Firestore rules).
   SESSION_DAYS: 30,
   // Daily jobs.
@@ -98,6 +114,9 @@ function handle(body) {
     if (!isAdminToken(body.idToken)) return { ok: false, error: "not_admin" };
     return sendAvailableAgainAdmin(String(body.bookId || ""));
   }
+  // Joining and the Contact form: the caller may not be a logged-in member.
+  if (body.action === "welcome") return sendWelcome(body.idToken, String(body.memberId || ""), String(body.email || ""));
+  if (body.action === "contact") return sendContact(body);
   var member = callerMember(body.idToken);
   if (!member) return { ok: false, error: "not_logged_in" };
   if (body.action === "request") return sendRequestAlert(member, String(body.requestId || ""));
@@ -191,7 +210,115 @@ function sendOnce(keys, mail) {
   }
 }
 
-// ---------- the two emails ----------
+// ---------- welcome and contact ----------
+// A real sign-in token of this project (an anonymous visitor's is enough):
+// Firestore accepts it for a read every signed-in visitor may do. Returns
+// the token's user ID, or "".
+function signedInUid(idToken) {
+  var uid = tokenUid(idToken);
+  if (!uid || !/^[A-Za-z0-9_-]{1,128}$/.test(uid)) return "";
+  var res = UrlFetchApp.fetch(FS + "/" + DATA + "/meta/email_switches", {
+    headers: { Authorization: "Bearer " + idToken },
+    muteHttpExceptions: true
+  });
+  // 404: the switches haven't been saved yet, but the token was accepted.
+  return res.getResponseCode() === 200 || res.getResponseCode() === 404 ? uid : "";
+}
+
+// The welcome email, right after joining. member_directory/{memberId} was
+// just created by the joining visitor and holds the SHA-256 of their email,
+// so the email can only go to that address, once, within FRESH_MINUTES.
+function sendWelcome(idToken, memberId, email) {
+  email = email.trim().toLowerCase();
+  if (!/^[A-Za-z0-9-]{3,40}$/.test(memberId) || !isEmail(email)) return { ok: false, error: "bad_request" };
+  if (!signedInUid(idToken)) return { ok: false, error: "not_logged_in" };
+  var dir = getDoc("member_directory/" + memberId);
+  if (!dir || dir.emailHash !== sha256(email)) return { ok: false, error: "not_found" };
+  if (!isFresh(dir.createdAt)) return { ok: false, error: "too_late" };
+  var name = String(dir.name || "reader");
+  var sent = sendOnce(["welcome_" + memberId], {
+    to: email,
+    bcc: CONFIG.CIRCLE_EMAIL,
+    subject: "Welcome to Book & Chai \u2014 Your Member Invite ID: " + memberId,
+    name: "Book & Chai",
+    htmlBody: welcomeHtml(name, memberId, email)
+  });
+  return sent ? { ok: true, sent: 1 } : { ok: true, sent: 0, duplicate: true };
+}
+
+// The Contact us form. The circle inbox gets the message (Reply goes to the
+// sender). A logged-in member also gets a copy at their own address (from
+// their login, never one typed in the form); visitors don't, so nobody can
+// use the form to send emails to strangers.
+function sendContact(body) {
+  var uid = signedInUid(body.idToken);
+  if (!uid) return { ok: false, error: "not_logged_in" };
+  var member = callerMember(body.idToken);
+  var name = String(body.name || "").trim().slice(0, 100);
+  var topic = String(body.topic || "").trim().slice(0, 80) || "General Question";
+  var message = String(body.message || "").trim();
+  var email = member && isEmail(member.email) ? member.email : String(body.email || "").trim();
+  if (!name || !message || message.length > CONFIG.CONTACT_MAX_MESSAGE || !isEmail(email)) return { ok: false, error: "bad_request" };
+  if (!contactAllowed(uid)) return { ok: false, error: "limit" };
+  var rows = [["Name", name], ["Email", email]];
+  if (member) rows.push(["Member ID", member.id]);
+  rows.push(["Topic", topic], ["Message", message]);
+  var subject = "Contact: " + topic + " \u2014 from " + name;
+  if (MailApp.getRemainingDailyQuota() < 1) return { ok: false, error: "server" };
+  sendMail({
+    to: CONFIG.CIRCLE_EMAIL,
+    replyTo: email,
+    subject: "Book & Chai: " + subject,
+    name: "Book & Chai",
+    htmlBody: emailHtml(subject, "", rows, "Reply to this email to answer them.")
+  });
+  var copy = false;
+  if (member && email.toLowerCase() !== CONFIG.CIRCLE_EMAIL) {
+    // The copy's words come from the site, in the member's language.
+    var c = body.copy || {};
+    var text = function (v, fallback) { return String(v || fallback).slice(0, 300); };
+    try {
+      sendMail({
+        to: email,
+        subject: "Book & Chai: " + text(c.subject, "Copy of your message"),
+        name: "Book & Chai",
+        htmlBody: emailHtml(
+          text(c.subject, "Copy of your message"),
+          text(c.intro, "Thank you for contacting Book & Chai. Here is a copy of your message."),
+          [[text(c.topicLabel, "Topic"), text(c.topic, topic)], [text(c.messageLabel, "Message"), message]],
+          text(c.footer, "Reply to this email if you'd like to add anything.")
+        )
+      });
+      copy = true;
+    } catch (err) {
+      console.error("Contact copy not sent: " + err);
+    }
+  }
+  return { ok: true, sent: 1, copy: copy };
+}
+
+// Counts contact messages per day (Japan time) in the script's properties:
+// one record per site, reset each day. False when a limit is reached.
+function contactAllowed(uid) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var key = "contact_counts_" + PROJECT_ID;
+    var c = {};
+    try { c = JSON.parse(props.getProperty(key) || "{}"); } catch (err) { c = {}; }
+    if (c.day !== dayKey()) c = { day: dayKey(), total: 0, by: {} };
+    if (c.total >= CONFIG.CONTACT_PER_DAY || (c.by[uid] || 0) >= CONFIG.CONTACT_PER_SENDER) return false;
+    c.total++;
+    c.by[uid] = (c.by[uid] || 0) + 1;
+    props.setProperty(key, JSON.stringify(c));
+    return true;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ---------- request and waitlist emails ----------
 function sendRequestAlert(member, requestId) {
   if (!/^[A-Za-z0-9_-]{1,80}$/.test(requestId)) return { ok: false, error: "bad_request" };
   var r = getDoc("requests/" + requestId);
@@ -524,23 +651,70 @@ function sha256(s) {
 }
 
 // ---------- email body ----------
-// Same design as the site's EmailJS emails (docs/email-templates): the logo,
-// a heading, the intro, a saffron box of label / value pairs, a divider and a
-// small footer note. Colours are the site's Midnight & Saffron.
+// Every Book & Chai email: the logo, a heading, the intro, a saffron box of
+// label / value pairs, a divider and a small footer note. Colours are the
+// site's Midnight & Saffron (indigo #1e2a4a, saffron #e0a526, ink #161b26,
+// text #3b4252, muted #5f6577, line #e4e6ee, soft #f6f7fa, tint #fbf3df).
+var FONT = "font-family:Inter,'Helvetica Neue',Arial,'Hiragino Sans','Noto Sans JP',sans-serif;";
+
 function emailHtml(title, intro, rows, footer) {
-  var font = "font-family:Inter,'Helvetica Neue',Arial,'Hiragino Sans','Noto Sans JP',sans-serif;";
   var box = rows
     .filter(function (r) { return r[1]; })
     .map(function (r) {
-      return '<div style="' + font + 'margin:0 0 14px 0;">' +
+      return '<div style="' + FONT + 'margin:0 0 14px 0;">' +
         '<div style="font-size:12px;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;color:#8a5a00;margin:0 0 3px 0;">' + esc(r[0]) + "</div>" +
         '<div style="font-size:15px;line-height:1.6;color:#161b26;white-space:pre-wrap;">' + esc(String(r[1])) + "</div></div>";
     })
     .join("");
-  // The site's address in the footer is a link.
+  return emailShell(
+    title,
+    (intro ? introHtml(intro) : "") +
+      (box
+        ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px 0;"><tr>' +
+          '<td style="background-color:#fbf3df;border-radius:12px;padding:18px 20px 4px 20px;">' + box + "</td></tr></table>"
+        : ""),
+    footer
+  );
+}
+
+// The welcome email: the Member ID box, a button to the bookshelf and the
+// link written out (docs/email-templates/welcome-email.html before Dec 2026).
+function welcomeHtml(name, memberId, email) {
   var site = esc(SITE_URL);
-  var link = '<a href="' + site + '" target="_blank" style="color:#1e2a4a;text-decoration:underline;text-decoration-color:#e0a526;">' + site + "</a>";
-  var note = esc(footer).split(site).join(link);
+  return emailShell(
+    "Welcome to Book & Chai, " + name,
+    introHtml("You're now part of a friendly circle of readers sharing good English books across Japan, by station handoff or Japan Post.") +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px 0;"><tr>' +
+      '<td style="background-color:#fbf3df;border-radius:12px;padding:16px 20px;">' +
+      '<div style="font-size:12px;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;color:#8a5a00;margin-bottom:6px;">Your Member ID</div>' +
+      "<div style=\"font-family:'SFMono-Regular',Menlo,Consolas,monospace;font-size:20px;font-weight:700;color:#161b26;\">" + esc(memberId) + "</div>" +
+      '<div style="font-size:13px;line-height:1.5;color:#5f6577;margin-top:6px;">Keep this email. You log in with this ID and ' + esc(email) + ".</div>" +
+      "</td></tr></table>" +
+      '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 28px 0;"><tr>' +
+      '<td align="center" style="background-color:#1e2a4a;border-radius:12px;">' +
+      '<a href="' + site + '" target="_blank" style="display:inline-block;padding:15px 30px;' + FONT + 'font-size:16px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:12px;">Open the bookshelf</a>' +
+      "</td></tr></table>" +
+      '<p style="margin:0 0 6px 0;font-size:14px;line-height:1.6;color:#5f6577;">Button not working? Paste this link into your browser:</p>' +
+      '<p style="margin:0 0 24px 0;font-size:14px;line-height:1.6;word-break:break-all;">' + siteLink() + "</p>",
+    "If you didn't join Book & Chai, you can safely ignore this email."
+  );
+}
+
+function introHtml(intro) {
+  return '<p style="margin:0 0 24px 0;font-size:16px;line-height:1.6;color:#3b4252;">' + esc(intro) + "</p>";
+}
+
+function siteLink() {
+  var site = esc(SITE_URL);
+  return '<a href="' + site + '" target="_blank" style="color:#1e2a4a;text-decoration:underline;text-decoration-color:#e0a526;">' + site + "</a>";
+}
+
+// The frame every email shares: logo, white card with the heading, the body
+// (already HTML), a divider and the footer note (the site's address in it is
+// a link).
+function emailShell(title, bodyHtml, footer) {
+  var site = esc(SITE_URL);
+  var note = esc(footer).split(site).join(siteLink());
   return (
     '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>' +
     '<body style="margin:0;padding:0;background-color:#f6f7fa;">' +
@@ -549,13 +723,9 @@ function emailHtml(title, intro, rows, footer) {
     '<tr><td align="center" style="padding:0 0 24px 0;"><a href="' + site + '" target="_blank" style="text-decoration:none;">' +
     '<img src="' + site + 'email-logo.png" width="196" height="43" alt="Book &amp; Chai" style="display:block;border:0;outline:none;width:196px;height:43px;' +
     "font-family:Georgia,'Times New Roman',serif;font-size:22px;line-height:43px;font-weight:600;color:#161b26;white-space:nowrap;\"></a></td></tr>" +
-    '<tr><td style="background-color:#ffffff;border:1px solid #e4e6ee;border-radius:16px;padding:36px 36px 28px 36px;' + font + '">' +
-    '<h1 style="margin:0 0 18px 0;' + font + 'font-size:26px;line-height:1.25;font-weight:700;letter-spacing:-0.5px;color:#1e2a4a;">' + esc(title) + "</h1>" +
-    '<p style="margin:0 0 24px 0;font-size:16px;line-height:1.6;color:#3b4252;">' + esc(intro) + "</p>" +
-    (box
-      ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px 0;"><tr>' +
-        '<td style="background-color:#fbf3df;border-radius:12px;padding:18px 20px 4px 20px;">' + box + "</td></tr></table>"
-      : "") +
+    '<tr><td style="background-color:#ffffff;border:1px solid #e4e6ee;border-radius:16px;padding:36px 36px 28px 36px;' + FONT + '">' +
+    '<h1 style="margin:0 0 18px 0;' + FONT + 'font-size:26px;line-height:1.25;font-weight:700;letter-spacing:-0.5px;color:#1e2a4a;">' + esc(title) + "</h1>" +
+    bodyHtml +
     '<hr style="border:0;border-top:1px solid #e4e6ee;margin:0 0 20px 0;">' +
     '<p style="margin:0;font-size:13px;line-height:1.6;color:#5f6577;">' + note + "</p>" +
     "</td></tr></table></td></tr></table></body></html>"
@@ -571,7 +741,7 @@ function isEmail(v) {
 }
 
 function isFresh(ts) {
-  var ms = ts ? Date.parse(ts) : NaN;
+  var ms = typeof ts === "number" ? ts : ts ? Date.parse(ts) : NaN;
   return !isNaN(ms) && Date.now() - ms < CONFIG.FRESH_MINUTES * 60000 && ms - Date.now() < 60000;
 }
 

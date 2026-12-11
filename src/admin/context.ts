@@ -69,10 +69,10 @@ export function emailStatusBadge(sentFlag, errText) {
   if (sentFlag === false && errText === EMAIL_OFF_NOTE) {
     emailBadge = `<span title="${esc(errText)}" class="badge-off inline-block px-2 py-0.5 rounded-full text-[10px] font-medium">Email off</span>`;
   } else if (sentFlag === true) {
-    emailBadge = `<span class="badge-sent inline-block px-2 py-0.5 rounded-full text-[10px] font-medium">EmailJS Sent ✓</span>`;
+    emailBadge = `<span class="badge-sent inline-block px-2 py-0.5 rounded-full text-[10px] font-medium">Email sent ✓</span>`;
   } else if (sentFlag === false) {
     const titleAttr = errText ? ` title="${esc(errText)}"` : "";
-    emailBadge = `<span${titleAttr} class="badge-failed inline-block px-2 py-0.5 rounded-full text-[10px] font-medium">EmailJS Failed</span>`;
+    emailBadge = `<span${titleAttr} class="badge-failed inline-block px-2 py-0.5 rounded-full text-[10px] font-medium">Email failed</span>`;
     if (errText) {
       emailBadge += `<div class="text-[10px] text-[#b4532f] mt-0.5 max-w-[180px] truncate" title="${esc(errText)}">${esc(errText)}</div>`;
     }

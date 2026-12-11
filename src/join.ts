@@ -1,15 +1,10 @@
 // @ts-nocheck  -- migrated from the single-file site; remove this line and add types gradually
 // Joining the circle: issuing a Member ID, the join form and the join pop-up.
 
-import emailjs from "@emailjs/browser";
 import { emailKey } from "./emailKey";
 import { doc, getDoc, runTransaction, serverTimestamp, setDoc } from "firebase/firestore";
-import {
-  EMAILJS_PUBLIC_KEY,
-  EMAILJS_SERVICE_ID,
-  EMAILJS_TEMPLATE_ID,
-  appId
-} from "./config";
+import { MAIL_HELPER_URL, appId } from "./config";
+import { callMailHelper } from "./mail";
 import { appendContactLink } from "./contact";
 import { currentUser, db, ensureSignedIn } from "./firebase";
 import { currentLang, t } from "./i18n";
@@ -243,28 +238,15 @@ export async function submitInviteRequest(event) {
     return;
   }
 
-  // 2) Send the welcome email with the now-active ID (its template BCCs the
-  //    circle inbox). The member record below saves whether it went out.
+  // 2) The mail helper emails the now-active ID (with a copy to the circle
+  //    inbox). It sends only to the address whose hash is in the directory
+  //    entry just saved. The member record below saves whether it went out.
   const sendWelcome = async () => {
     if (!(await emailOn("join_welcome"))) return { sent: false, err: EMAIL_OFF_NOTE };
-    if (!(emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && EMAILJS_TEMPLATE_ID)) return { sent: false, err: "" };
-    try {
-      await emailjs.send(
-        EMAILJS_SERVICE_ID,
-        EMAILJS_TEMPLATE_ID,
-        {
-          to_name: name,
-          to_email: email,
-          member_id: memberId,
-          city
-        },
-        { publicKey: EMAILJS_PUBLIC_KEY }
-      );
-      return { sent: true, err: "" };
-    } catch (err) {
-      console.error("EmailJS send error:", err);
-      return { sent: false, err: err?.text || err?.message || "EmailJS delivery failed" };
-    }
+    if (!MAIL_HELPER_URL) return { sent: false, err: "" };
+    const result = await callMailHelper("welcome", { memberId, email });
+    if (result?.ok) return { sent: true, err: "" };
+    return { sent: false, err: result?.error ? `Mail helper: ${result.error}` : "Mail helper didn't answer" };
   };
   const welcome = await sendWelcome();
   const autoEmailSent = welcome.sent;
