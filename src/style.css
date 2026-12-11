@@ -1280,3 +1280,7 @@ html[lang="ja"] .my-page-greeting { font-family: "Newsreader", "Noto Serif JP", 
 .pledge-more { margin-top: 1.5rem; }
 .pledge-more-link { display: inline-flex; align-items: center; gap: .3rem; padding: .45rem 1.1rem; border: 1px solid var(--bc-green); border-radius: 999px; background: #fff; color: var(--bc-green); font-size: .88rem; font-weight: 600; transition: background-color .15s, color .15s; }
 .pledge-more-link:hover, .pledge-more-link:focus-visible { background: var(--bc-green); color: #fff; }
+
+/* "Contact us" inside the Guidelines / Privacy / Terms text: opens the contact form */
+.legal-contact { display: inline; padding: 0; border: 0; background: none; color: var(--bc-green); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.legal-contact:hover { color: var(--bc-green-dark); }

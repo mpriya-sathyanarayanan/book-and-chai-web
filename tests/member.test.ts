@@ -1634,6 +1634,10 @@ describe("Community Guidelines, Privacy and Terms of use pages", () => {
     expect(isHidden("page-terms")).toBe(true);
     expect(isHidden("home-page")).toBe(true);
     expect(document.querySelector("#page-privacy .legal-card")?.textContent).toContain("We never sell your information");
+    // Only "Contact us" (it opens the contact form); the circle's email isn't on the page.
+    expect(document.body.innerHTML).not.toContain("bookandchai.circle@gmail.com");
+    (document.querySelector("#page-privacy .legal-contact") as HTMLElement).click();
+    expect(isHidden("contact-modal")).toBe(false);
 
     history.pushState(null, "", "/terms");
     window.dispatchEvent(new PopStateEvent("popstate"));
