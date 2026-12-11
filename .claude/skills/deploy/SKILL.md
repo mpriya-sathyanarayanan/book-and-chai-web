@@ -1,6 +1,6 @@
 ---
 name: deploy
-description: Ship Book & Chai changes end to end without stopping to ask. Runs the tests, publishes Firestore rules to both projects when they changed, deploys and checks the test site (book-and-chai-test.web.app), commits to a branch, opens a pull request, waits for GitHub's tests, merges, watches the automatic production deploy (book-and-chai.web.app), checks it live, then deletes the branch locally and on GitHub. Use when the user says deploy, ship, release, publish, put it live, push to production or /deploy. Also handles "redeploy production" (re-runs the production deploy from main) and "deploy test only".
+description: Ship Book & Chai changes end to end without stopping to ask. Runs the tests, publishes Firestore rules to both projects when they changed, deploys and checks the test site (book-and-chai-test.web.app), commits to a branch, opens a pull request, waits for GitHub's tests, merges, watches the automatic production deploy (book-and-chai.web.app), checks it live, deletes the branch locally and on GitHub, then updates the Notion product docs for what shipped. Use when the user says deploy, ship, release, publish, put it live, push to production or /deploy. Also handles "redeploy production" (re-runs the production deploy from main) and "deploy test only".
 ---
 
 # Deploy Book & Chai
@@ -15,7 +15,7 @@ Two sites, two Firebase projects, one codebase:
 
 The old address `mpriya-sathyanarayanan.github.io/book-and-chai-web/` only redirects (`redirect/`), published by the same workflow.
 
-**The user has asked for this to run by itself.** Invoking this skill is their go-ahead to commit, push, open the PR, merge it once GitHub's tests pass, and deploy. Don't stop to ask between steps. Stop only at the hard stops below, and then say exactly what failed.
+**The user has asked for this to run by itself.** Invoking this skill is their go-ahead to commit, push, open the PR, merge it once GitHub's tests pass, deploy, and update the Notion docs for the change. Don't stop to ask between steps. Stop only at the hard stops below, and then say exactly what failed.
 
 Tools: `gh` and `firebase` are in `~/.local/bin` (Firebase CLI logged in as the circle's admin account, `gh` as the repo owner). Use `npm run …` scripts, never ad-hoc `firebase deploy -P prod` for hosting.
 
@@ -125,18 +125,28 @@ git fetch -q --prune
 
 Never delete `main`. If `git branch -d` refuses (the branch has commits that aren't on `main`), don't force it: leave the branch and say so in the report.
 
-## 10. Report
+## 10. Update the Notion docs
+
+After step 8 passed (the change is live on `main`), run the **update-notion-docs** skill for what this deploy shipped, as its "Called from /deploy" section describes:
+
+- Only the pages the change touches (its registry says which code backs which page), a Release Notes entry for this PR, a Decision Log entry only for a real choice, Roadmap moves, and **Last checked** on each page re-checked.
+- Skip it when the change is docs, skills or tests only (nothing members or the organizer see changed), and say so in the report.
+- Routine edits go straight in. A structural change (a new feature page, a removed section, a new database) is done only if the change clearly needs it; otherwise list it in the report as a suggestion.
+- **Not a hard stop.** If Notion isn't connected or an edit fails, the deploy still counts as done: say in the report which pages weren't updated, so the user can run the skill later.
+
+## 11. Report
 
 A short summary for the user:
 - PR number and link, merged or not
 - the branch deleted (local and GitHub), or kept and why
 - what went live: test site, production, rules (each: yes / skipped and why)
 - the live checks that passed
+- the Notion pages updated (with links), or why the docs step was skipped or failed
 - anything left for the user to do by hand (Firebase console settings, mail helper redeploy in Apps Script when `mail-helper/Code.js` changed), only if this change needs it
 
 ## Variants
 
 - **"Deploy test only"**: steps 1–4, no commit, no PR. Say the change is only on the test site and not committed.
-- **"Redeploy production"** (nothing changed, site needs a refresh): `gh workflow run deploy.yml --ref main`, then steps 7–8 (no branch to delete).
-- **Rules-only change**: steps 1–3, then 5–10 as usual (CI redeploys the same site, which is harmless).
+- **"Redeploy production"** (nothing changed, site needs a refresh): `gh workflow run deploy.yml --ref main`, then steps 7–8 (no branch to delete, no docs update).
+- **Rules-only change**: steps 1–3, then 5–11 as usual (CI redeploys the same site, which is harmless).
 - **Emergency rollback**: don't redeploy from a laptop. Revert the bad merge with `git revert -m 1 <merge-sha>` on a branch, PR, merge (steps 5–8). If rules were part of it, publish the previous rules with `npm run deploy:rules` from the reverted tree first.

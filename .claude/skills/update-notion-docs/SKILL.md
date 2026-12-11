@@ -19,12 +19,11 @@ say "Moved to Notion" at the top. Never update them again unless the user asks.
 ```bash
 git fetch origin main
 git log -1 --format='%h %cs %s' origin/main
-cat docs/notion/SYNC.md                         # last synced commit
-git log --oneline <last>..origin/main
+git log --oneline <last>..origin/main            # <last> = "Last synced with main" on the top page
 gh pr list --state merged --base main --limit 50 --json number,title,mergedAt,body
 ```
 
-Keep the PRs merged after the last sync. Read the code on main, not the working tree:
+The last synced commit is the **"Last synced with main: `<sha>`"** line at the top of the Notion top page (see the registry). Keep the PRs merged after it. Read the code on main, not the working tree:
 `git show origin/main:<path>`, `git grep -n "<text>" origin/main -- src mail-helper`.
 
 Skip docs-only PRs (they change nothing members see).
@@ -83,9 +82,21 @@ once the user asked for a sync.
 
 ## 7. Record
 
-- Update `docs/notion/SYNC.md`: full sha of origin/main, date, pages updated, PRs used.
-- Offer to commit `docs/notion/SYNC.md` on a branch with a PR (the repo's usual
-  branch → PR flow; never commit to main directly).
+Update the **"Last synced with main: `<short sha>` (<date>)"** line at the top of the
+Notion top page. The sync record lives in Notion, so a sync needs no commit or PR.
+
+## Called from /deploy
+
+The deploy skill runs this after production is live. Then:
+
+- Scope it to the PR just shipped (its diff and description), not a full audit. Still
+  read the code on `origin/main` for every claim.
+- Don't stop to ask: routine edits go straight in. Structural changes (new feature
+  page, removed section, new database) only when the PR clearly needs them; otherwise
+  hand them back to the deploy report as suggestions.
+- Skip docs-, skill- or test-only PRs.
+- Return a short list of the pages changed (with links) for the deploy report. If
+  Notion isn't reachable, return that instead; the deploy still counts as done.
 
 ## New feature page template
 

@@ -4,6 +4,8 @@ Workspace: **Book & Chai Circle's Space** (Notion account bookandchai.circle@gma
 Top page: **Book & Chai — Product Docs** `4330a8b24ca381a79cc7d3d3baec3ca1`.
 Built 2026-12-11 from main `8f5fd53`.
 
+**Sync marker:** the line "Last synced with main: `<sha>` (<date>)" near the top of the top page. Read it to find what changed; update it after every sync.
+
 ## Databases
 
 | Database | Database ID | Data source (for new rows) |
