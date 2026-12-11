@@ -34,8 +34,8 @@ jobs:
       VITE_ADMIN_EMAIL: ${{ vars.VITE_ADMIN_EMAIL }}
       VITE_MAIL_HELPER_URL: ${{ vars.VITE_MAIL_HELPER_URL }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 20
       - name: Install
@@ -44,7 +44,7 @@ jobs:
       - name: Unit tests (forms)
         run: npm test
       - run: npm run build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: site
           path: dist
@@ -61,9 +61,9 @@ jobs:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BOOK_AND_CHAI }}
         run: echo "ok=${{ env.SA != '' }}" >> "$GITHUB_OUTPUT"
       - if: steps.check.outputs.ok == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - if: steps.check.outputs.ok == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: site
           path: dist

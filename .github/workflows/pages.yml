@@ -26,8 +26,8 @@ jobs:
   upload:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: redirect
 
@@ -39,11 +39,11 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
         continue-on-error: true
       # GitHub sometimes can't find a just-uploaded artifact yet: wait and try once more.
       - if: steps.deployment.outcome == 'failure'
         run: sleep 30
       - id: retry
         if: steps.deployment.outcome == 'failure'
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
