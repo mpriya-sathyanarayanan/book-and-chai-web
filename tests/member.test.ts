@@ -1246,7 +1246,7 @@ describe("My requests", () => {
     expect(text("my-req-count")).toBe("2");
     const old = () => document.querySelector<HTMLDetailsElement>('details[data-request-id="old-request"]');
     expect(old()?.open).toBe(false);
-    expect(old()?.querySelector(".my-req-info")?.textContent).toContain("This request has ended");
+    expect(old()?.querySelector(".my-req-info")?.textContent).toContain("This request fell through");
     expect(old()?.querySelector("summary .my-request-history-status")?.textContent).toBe("Ended");
     expect(old()?.querySelector('[data-my-action="req-cancel"]')).toBeNull();
     expect(document.querySelector('details[data-request-id="r1"]')).not.toBeNull();
@@ -1362,7 +1362,7 @@ describe("My requests", () => {
     putDoc(pathOf("books", "lend-1"), { ...fake.store.get(pathOf("books", "lend-1")), status: "Available", lastEvent: "available", lastEventAt: Date.now() });
     await logIn(VARUN);
     tab("requests");
-    expect(card("lend-1")?.textContent).toContain("Your request has ended. The book is available again");
+    expect(card("lend-1")?.textContent).toContain("Your request fell through. The book is available again");
     expect(card("lend-1")?.querySelector('[data-my-action="request-now"]')?.textContent).toBe("Request again");
     expect(card("lend-1")?.querySelector(".progress-steps")).not.toBeNull();
     expect(card("lend-1")?.querySelector("summary .my-request-history-status")?.textContent).toBe("Ended");
@@ -1374,7 +1374,7 @@ describe("My requests", () => {
     await logIn(VARUN);
     tab("requests");
     // The book is Requested by someone else: join the waitlist instead.
-    expect(card("lend-1")?.textContent).toContain("Your request has ended. The book isn't available right now");
+    expect(card("lend-1")?.textContent).toContain("Your request fell through. The book isn't available right now");
     expect(card("lend-1")?.querySelector('[data-my-action="request-now"]')?.textContent).toBe("Join waitlist");
     expect(card("lend-1")?.querySelector(".my-request-history-status")?.textContent).toBe("Ended");
     expect(card("lend-1")?.querySelector('[data-my-action="req-cancel"]')).toBeNull();
@@ -1547,5 +1547,54 @@ describe("Request cards and notifications wait for the book's history", () => {
     await settle();
     expect(cardText()).toContain("Completed");
     errors.mockRestore();
+  });
+});
+
+describe("The line under an incoming request that didn't reach a handover", () => {
+  beforeEach(loadSite);
+
+  // Varun asked Priya for her Lend book at t=2000.
+  function varunAsked(over: Record<string, unknown> = {}) {
+    putRequest("from-varun", {
+      bookId: "lend-1", bookTitle: "The Psychology of Money", requesterMemberId: VARUN.id, requesterName: "Varun",
+      requesterContact: VARUN.email, type: "Request", createdAt: 2000, requestedAt: 2000, ...over
+    });
+    putDoc(`${pathOf("books", "lend-1")}/events/e1`, { type: "requested", at: 2000 });
+  }
+  const stateLine = () => document.querySelector('#my-panel [data-request-id="from-varun"] .my-req-state')?.textContent?.trim();
+  const tag = () => document.querySelector('#my-panel [data-request-id="from-varun"] .my-request-history-status')?.textContent;
+  async function openAsPriya() {
+    await logIn(PRIYA);
+    (window as any).openMyPage("requests");
+    await settle();
+  }
+
+  it("says Fell through when the book was put back (the tag still says Ended)", async () => {
+    varunAsked();
+    putDoc(`${pathOf("books", "lend-1")}/events/e2`, { type: "available", at: 2500 });
+    await openAsPriya();
+    expect(stateLine()).toBe("Fell through");
+    expect(tag()).toBe("Ended");
+  });
+
+  it("says Cancelled when the requester cancelled it", async () => {
+    varunAsked({ cancelledAt: 2500 });
+    putDoc(`${pathOf("books", "lend-1")}/events/e2`, { type: "cancelled", at: 2500 });
+    await openAsPriya();
+    expect(stateLine()).toBe("Cancelled");
+  });
+
+  it("says Cancelled from the book's history when the request has no cancel mark", async () => {
+    varunAsked();
+    putDoc(`${pathOf("books", "lend-1")}/events/e2`, { type: "cancelled", at: 2500 });
+    await openAsPriya();
+    expect(stateLine()).toBe("Cancelled");
+  });
+
+  it("says Removed when the book is no longer on the shelf", async () => {
+    varunAsked();
+    fake.store.delete(pathOf("books", "lend-1"));
+    await openAsPriya();
+    expect(stateLine()).toBe("Removed");
   });
 });

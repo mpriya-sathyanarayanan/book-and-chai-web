@@ -309,12 +309,13 @@ export function renderMyRequestsPanel() {
           // Where this request stands now, not only that it was made.
           const stateKey = r.cancelledAt ? (r.type === "Waitlist" ? "my_req_state_left_waitlist" : "my_req_state_cancelled")
             : r.type === "Waitlist" ? "chat_state_waitlist"
-            : !book ? "my_req_state_gone"
+            : !book ? "my_req_state_removed"
             : active ? (handedNow ? (passedOn ? "step_passed_along" : "step_handed_over") : "step_requested")
             : round?.outcome === "returned" ? "step_returned"
             : round?.outcome === "passed" ? "step_passed_along"
             : round?.outcome === "loading" ? "my_req_state_loading"
-            : "my_req_ended_tag";
+            : round?.endedBy === "cancelled" ? "my_req_state_cancelled"
+            : "my_req_state_fell_through";
           const requestDetails = `<span class="block text-[11px] text-ink">${escapeHtml(fillTemplate(t("my_req_incoming"), { name }))}${requestedAt ? ` · <span title="${escapeHtml(exactTime(requestedAt))}">${escapeHtml(timeAgo(requestedAt))}</span>` : ""}</span>
             ${requestedAt || r.cancelledAt ? `<span class="my-req-state block text-xs text-ink mt-1">${escapeHtml(t(stateKey))}</span>` : ""}`;
           const finished = passedOn || round?.outcome === "returned" || round?.outcome === "passed";

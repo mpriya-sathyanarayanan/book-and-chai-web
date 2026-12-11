@@ -44,7 +44,7 @@ describe("What became of my request", () => {
     expect(all).not.toContain("was marked as handed over");
     expect(all).toContain("“The Psychology of Money” is available again");
     tab("requests");
-    expect(cardText("r1")).toContain("Your request has ended");
+    expect(cardText("r1")).toContain("Your request fell through");
     expect(cardText("r1")).not.toContain("Handed over to you");
   });
 
