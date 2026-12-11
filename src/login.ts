@@ -128,9 +128,15 @@ export async function submitLogin(event) {
     return;
   }
   const btn = document.querySelector("#login-form button[type='submit']");
-  if (btn) btn.disabled = true;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = t("login_checking");
+  }
   const check = await verifyExistingMember(memberId, email);
-  if (btn) btn.disabled = false;
+  if (btn) {
+    btn.disabled = false;
+    btn.textContent = t("login_btn");
+  }
   if (!check.valid) {
     if (check.reason === "email_mismatch") {
       showInlineError("login-error", "login-error-text", t("err_member_email_mismatch"), false);

@@ -5,7 +5,7 @@
 import { emailKey } from "./emailKey";
 import { collection, doc, getDoc, onSnapshot, query, serverTimestamp, setDoc, where, writeBatch } from "firebase/firestore";
 import { appId } from "./config";
-import { currentUser, dataCol, db } from "./firebase";
+import { currentUser, dataCol, db, signedIn } from "./firebase";
 import { endLiveEvents, ensureEvents, eventCache, setLiveEvents } from "./history";
 import { renderMemberNav } from "./login";
 import { latestRequestFor, myBooks, myBorrowing, renderMyPage } from "./mypage";
@@ -48,13 +48,24 @@ export async function verifyExistingMember(memberIdInput, emailInput = "") {
     return { valid: false, reason: "not_member" };
   }
 
+  // Tapped while the page is still connecting: wait for it rather than
+  // saying there's a connection problem.
+  if (db && !currentUser) await withTimeout(signedIn, 15000).catch(() => false);
   if (!db || !currentUser) {
     return { valid: false, reason: "offline" };
   }
 
   try {
     const dirRef = doc(db, "artifacts", appId, "public", "data", "member_directory", normalizedId);
-    const dirSnap = await getDoc(dirRef);
+    // Look up the member and save the login at the same time (one wait
+    // instead of two on a slow phone connection). The Firestore rules accept
+    // the login only for a real member whose email matches, so a wrong ID or
+    // email is refused there too.
+    const [dirSnap, givenHash, saved] = await Promise.all([
+      getDoc(dirRef),
+      normalizedEmail ? emailKey(normalizedEmail) : Promise.resolve(""),
+      normalizedEmail ? recordMemberSession(normalizedId, normalizedEmail).then(() => null, (err) => err) : Promise.resolve(new Error("no email"))
+    ]);
     if (!dirSnap.exists()) {
       return { valid: false, reason: "not_member" };
     }
@@ -63,10 +74,10 @@ export async function verifyExistingMember(memberIdInput, emailInput = "") {
     // The email is always required and must match; the Firestore rules repeat
     // this check for requests and status updates, so it can't be skipped.
     const storedHash = memberData.emailHash || "";
-    if (!normalizedEmail || !storedHash || storedHash !== (await emailKey(normalizedEmail))) {
+    if (!normalizedEmail || !storedHash || storedHash !== givenHash) {
       return { valid: false, reason: "email_mismatch" };
     }
-    await recordMemberSession(normalizedId, normalizedEmail);
+    if (saved) throw saved;
     // A matching ID + email also logs the member in on this device.
     setCurrentMember({ id: normalizedId, email: normalizedEmail, name: memberData.name || "" });
     return { valid: true, member: memberData };
