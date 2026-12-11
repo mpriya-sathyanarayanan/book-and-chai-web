@@ -24,6 +24,8 @@ describe("Contact form (submitContactForm)", () => {
       params: { to_email: "circle@example.com", reply_to: "aiko@example.com", subject: expect.stringContaining("Contact: General Question") }
     });
     expect(fake.emails[0].params.details_html).toContain("How do I join?");
+    // No intro line for the circle inbox (the heading says it), and no empty gap.
+    expect(fake.emails[0].params.intro_html).toBe("");
     expect(fake.emails[1]).toMatchObject({
       templateId: "tpl-request",
       params: {
@@ -34,6 +36,7 @@ describe("Contact form (submitContactForm)", () => {
       }
     });
     expect(fake.emails[1].params.details_html).toContain("How do I join?");
+    expect(fake.emails[1].params.intro_html).toContain("Thank you for contacting Book &amp; Chai");
   });
 
   it("confirms with a message and clears the form", async () => {
