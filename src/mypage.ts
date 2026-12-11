@@ -564,6 +564,38 @@ export function onNotifSearch(value) {
   renderMyPage();
 }
 
+// Requests tab count: new requests for my books only, those that came in
+// since I last opened the Requests tab (kept in this browser, per member).
+// My own requests and waitlist places don't count; nor cancelled ones.
+const REQ_SEEN_KEY = "bc_requests_seen";
+function reqSeenMap() {
+  try {
+    return JSON.parse(localStorage.getItem(REQ_SEEN_KEY) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+function getReqSeen() {
+  return currentMember ? Number(reqSeenMap()[currentMember.id] || 0) : 0;
+}
+function setReqSeen(ms) {
+  if (!currentMember) return;
+  const map = reqSeenMap();
+  map[currentMember.id] = ms;
+  try {
+    localStorage.setItem(REQ_SEEN_KEY, JSON.stringify(map));
+  } catch {
+    // Private mode or storage full: the count just stays until next time.
+  }
+}
+export function newRequestCount() {
+  const seen = getReqSeen();
+  const mine = new Set(memberData.myRequests.map((r) => String(r.id)));
+  return memberData.ownerRequests.filter(
+    (r) => r.type !== "Waitlist" && !r.cancelledAt && !mine.has(String(r.id)) && heldForRequest(r) && reqTime(r) > seen
+  ).length;
+}
+
 // The three numbers above the tabs: what the member has done, all time.
 //   Requests: requests I sent + requests other members sent me (waitlist
 //     places don't count; cancelled requests still do: they were made).
@@ -668,6 +700,8 @@ export function renderMyPage() {
     badge.textContent = String(count);
     badge.classList.toggle("hidden", count === 0);
   }
+  // New notifications: the bell on the Notifications tab lights up (saffron).
+  document.querySelector('[data-my-tab="notifications"]')?.classList.toggle("has-new", count > 0);
   // How many books on each of the other tabs (once the lists have loaded).
   const unread = unreadChatCount();
   const msgBadge = document.getElementById("my-msg-count");
@@ -676,7 +710,12 @@ export function renderMyPage() {
     msgBadge.classList.toggle("hidden", unread === 0);
   }
   renderMyStats();
-  const tabCounts = { "my-books-count": myBooks().length, "my-req-count": myRequestCardsSorted().length };
+  // My books: how many. Requests: new requests for my books only (none
+  // while I'm looking at the tab).
+  const tabCounts = {
+    "my-books-count": myBooks().length,
+    "my-req-count": appState.myTab === "requests" && memberData.loaded ? 0 : newRequestCount()
+  };
   for (const [id, n] of Object.entries(tabCounts)) {
     const el = document.getElementById(id);
     if (!el) continue;
@@ -705,6 +744,7 @@ export function renderMyPage() {
     box?.focus();
     if (searchPos != null) box?.setSelectionRange?.(searchPos, searchPos);
   }
+  if (appState.myTab === "requests") setReqSeen(Date.now());
   if (appState.myTab === "notifications") {
     // Seen: clear the header badge (the "New" labels stay while the page is open).
     setNotifSeen(Date.now());

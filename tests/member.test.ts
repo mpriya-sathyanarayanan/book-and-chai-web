@@ -1228,7 +1228,8 @@ describe("My requests", () => {
     seedRequest();
     await logIn(VARUN);
     tab("requests");
-    expect(text("my-req-count")).toBe("1");
+    // My own request isn't a new request for me: no count on the tab.
+    expect(isHidden("my-req-count")).toBe(true);
     expect(card("lend-1")?.querySelector("summary .stamp-lend")).not.toBeNull();
     expect(card("lend-1")?.querySelector("summary")?.textContent).toContain("The Psychology of Money");
     expect(card("lend-1")?.querySelector(".my-req-info")?.textContent).toContain("You requested it from Priya");
@@ -1241,7 +1242,7 @@ describe("My requests", () => {
     putRequest("old-request", { ...fake.store.get(pathOf("requests", "r1")), createdAt: Date.now() - 3600000 });
     await logIn(VARUN);
     tab("requests");
-    expect(text("my-req-count")).toBe("2");
+    expect(document.querySelectorAll("#my-panel details[data-request-id]")).toHaveLength(2);
     const old = () => document.querySelector<HTMLDetailsElement>('details[data-request-id="old-request"]');
     expect(old()?.open).toBe(false);
     expect(old()?.querySelector(".my-req-info")?.textContent).toContain("This request fell through");

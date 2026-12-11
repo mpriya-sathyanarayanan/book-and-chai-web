@@ -1231,3 +1231,15 @@ html[lang="ja"] .my-page-greeting { font-family: "Newsreader", "Noto Serif JP", 
 .notif-box .my-notif-actions :is(.notif-icon-btn, .conversation-btn)::after { content: attr(aria-label); position: absolute; bottom: calc(100% + .4rem); left: 50%; transform: translateX(-50%); padding: .25rem .55rem; border-radius: 6px; background: var(--bc-green-dark); color: #fff; font-size: .7rem; font-weight: 600; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s; z-index: 5; }
 .notif-box .my-notif-actions :is(.notif-icon-btn, .conversation-btn):is(:hover, :focus-visible)::after { opacity: 1; }
 .notif-box .my-notifs-scroll { overflow: visible; }
+
+/* Notifications tab: when something new came in, the bell turns saffron,
+   filled, and rings once. */
+.my-tabs [data-my-tab="notifications"].has-new .my-tab-icon { color: var(--bc-gold); fill: var(--bc-gold); stroke: var(--bc-gold-ink); transform-origin: 50% 10%; animation: bc-bell-ring 1.2s ease-in-out 1; }
+@keyframes bc-bell-ring {
+  0%, 100% { transform: rotate(0); }
+  15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); }
+  45% { transform: rotate(8deg); } 60% { transform: rotate(-5deg); } 75% { transform: rotate(2deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .my-tabs [data-my-tab="notifications"].has-new .my-tab-icon { animation: none; }
+}
