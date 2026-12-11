@@ -208,9 +208,10 @@ function myRequestLine(x) {
   const again = requestAgainKind(x);
   const stateText =
     state === "cancelled" && r.type === "Waitlist" ? t("my_req_state_left_waitlist")
-    : round?.outcome === "returned" ? fillTemplate(t("my_req_state_returned"), { when: timeAgo(round.at) })
-    : round?.outcome === "passed" ? fillTemplate(t("my_req_state_passed_to_you"), { when: timeAgo(round.at) })
+    : round?.outcome === "returned" ? t("my_req_state_returned")
+    : round?.outcome === "passed" ? t("my_req_state_passed_to_you")
     : round?.outcome === "loading" ? t("my_req_state_loading")
+    : round?.endedBy === "cancelled" ? t("my_req_state_cancelled")
     : again ? t(`my_req_state_ended_${again}`)
     : state === "waiting" && book?.status === "Available" ? t("my_req_state_waiting_available") : t(`my_req_state_${state}`);
   return `<span class="block text-[11px] text-sepia mt-1">${asked} · ${when}</span>

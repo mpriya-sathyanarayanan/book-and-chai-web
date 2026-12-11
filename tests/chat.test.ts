@@ -244,6 +244,8 @@ describe("Returning a borrowed Lend book", () => {
     await settle();
     const card = document.querySelector('#my-panel [data-my-req="lend-1"]');
     expect(card?.textContent).toContain("You returned it");
+    // No time on the status line (the request line above has it).
+    expect(card?.querySelector(".my-req-state")?.textContent?.trim()).toBe("You returned it. Thanks for reading!");
     expect(card?.textContent).not.toContain("Return reported");
 
     // The chat stays, marked Returned, with the steps between the messages.

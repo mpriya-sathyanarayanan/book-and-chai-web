@@ -1529,6 +1529,7 @@ describe("Request cards and notifications wait for the book's history", () => {
     await settle();
     expect(cardText()).toContain("Completed");
     expect(cardText()).toContain("Passed along to you");
+    expect(document.querySelector('#my-panel [data-request-id="priya-req"] .my-req-state')?.textContent?.trim()).toBe("Passed along to you.");
     expect(cardText()).not.toContain("Ended");
     errors.mockRestore();
   });
@@ -1596,5 +1597,22 @@ describe("The line under an incoming request that didn't reach a handover", () =
     fake.store.delete(pathOf("books", "lend-1"));
     await openAsPriya();
     expect(stateLine()).toBe("Removed");
+  });
+});
+
+describe("My own request whose history shows a cancel", () => {
+  beforeEach(loadSite);
+
+  it("says Cancelled, like the owner's card, even without a cancel mark", async () => {
+    putRequest("mine", {
+      bookId: "lend-1", bookTitle: "The Psychology of Money", requesterMemberId: VARUN.id, requesterName: "Varun",
+      requesterContact: VARUN.email, type: "Request", createdAt: 2000, requestedAt: 2000
+    });
+    putDoc(`${pathOf("books", "lend-1")}/events/e1`, { type: "requested", at: 2000 });
+    putDoc(`${pathOf("books", "lend-1")}/events/e2`, { type: "cancelled", at: 2500 });
+    await logIn(VARUN);
+    (window as any).openMyPage("requests");
+    await settle();
+    expect(document.querySelector('#my-panel [data-request-id="mine"] .my-req-state')?.textContent?.trim()).toBe("Cancelled");
   });
 });
