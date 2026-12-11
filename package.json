@@ -17,7 +17,6 @@
     "deploy:rules": "firebase deploy --only firestore:rules -P test && firebase deploy --only firestore:rules -P prod"
   },
   "dependencies": {
-    "@emailjs/browser": "^4.4.1",
     "firebase": "^11.6.1"
   },
   "devDependencies": {

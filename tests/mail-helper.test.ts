@@ -61,6 +61,11 @@ const UrlFetchApp = {
     if (!admin && payload.admin && /confirmations\?pageSize=1$/.test(rest)) return response(200, { documents: [] });
     if (!admin) {
       // A member's own token may only read their own session (like the rules).
+      // Any signed-in visitor may read the email switches (404 until saved).
+      if (/meta\/email_switches$/.test(rest) && auth.startsWith("Bearer x.")) {
+        const d = db.get(rest);
+        return d ? response(200, toDoc(rest, d)) : response(404, {});
+      }
       const m = rest.match(/member_sessions\/([^/?]+)$/);
       const uid = auth.startsWith("Bearer x.") ? JSON.parse(Buffer.from(auth.split(".")[1], "base64url").toString()).user_id : "";
       if (!m || m[1] !== uid) return response(403, { error: "denied" });
@@ -127,6 +132,7 @@ function context() {
     UrlFetchApp,
     DriveApp,
     PropertiesService,
+    LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
     MailApp: {
       sendEmail: (mail: Record<string, string>) => {
         if (mail.to === failNextMailTo) {
@@ -464,5 +470,70 @@ describe("Daily: backup of the production database to Drive", () => {
     expect(foldersMade).toBe(1); // same folder
     expect(driveFiles.map((f) => f.trashed)).toEqual([true, false]);
     expect(JSON.parse(props.get("BACKUP_FILES")!)).toHaveLength(1);
+  });
+});
+
+describe("Welcome email (joining)", () => {
+  const KENJI = { id: "BC-KENJ-004", email: "kenji@example.com" };
+  const hash = (e: string) => createHash("sha256").update(e).digest("hex");
+  beforeEach(() => put(`member_directory/${KENJI.id}`, { memberId: KENJI.id, name: "Kenji", emailHash: hash(KENJI.email), createdAt: Date.now() }));
+
+  it("emails the new member their ID, with a copy to the circle inbox, once", () => {
+    const body = { action: "welcome", idToken: token("u-new"), memberId: KENJI.id, email: "Kenji@Example.com" };
+    expect(run(body)).toEqual({ ok: true, sent: 1 });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ to: KENJI.email, bcc: "bookandchai.circle@gmail.com", subject: "Welcome to Book & Chai \u2014 Your Member Invite ID: BC-KENJ-004" });
+    expect(sent[0].htmlBody).toContain("Welcome to Book &amp; Chai, Kenji");
+    expect(sent[0].htmlBody).toContain(">BC-KENJ-004<");
+    expect(sent[0].htmlBody).toContain("Open the bookshelf");
+    expect(sent[0].htmlBody).toContain("If you didn't join");
+    expect(run(body)).toEqual({ ok: true, sent: 0, duplicate: true });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("only to the address in the new directory entry, and only right after joining", () => {
+    expect(run({ action: "welcome", idToken: token("u-new"), memberId: KENJI.id, email: "someone@else.com" })).toEqual({ ok: false, error: "not_found" });
+    put(`member_directory/${KENJI.id}`, { memberId: KENJI.id, name: "Kenji", emailHash: hash(KENJI.email), createdAt: Date.now() - 16 * 60000 });
+    expect(run({ action: "welcome", idToken: token("u-new"), memberId: KENJI.id, email: KENJI.email })).toEqual({ ok: false, error: "too_late" });
+    expect(run({ action: "welcome", idToken: token("u-new", "other-project"), memberId: KENJI.id, email: KENJI.email })).toEqual({ ok: false, error: "not_logged_in" });
+    expect(sent).toHaveLength(0);
+  });
+});
+
+describe("Contact form", () => {
+  const visitor = (uid: string, over: Doc = {}) => ({ action: "contact", idToken: token(uid), name: "Aiko", email: "aiko@example.com", topic: "General Question", message: "How do I join?", ...over });
+
+  it("a visitor: the circle inbox gets it with Reply going to them; no copy to the typed address", () => {
+    expect(run(visitor("u-visitor"))).toEqual({ ok: true, sent: 1, copy: false });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ to: "bookandchai.circle@gmail.com", replyTo: "aiko@example.com", subject: "Book & Chai: Contact: General Question \u2014 from Aiko" });
+    expect(sent[0].htmlBody).toContain("How do I join?");
+    expect(sent[0].htmlBody).not.toContain("Member ID");
+  });
+
+  it("a logged-in member: their Member ID for the circle, and a copy to their own address (not the one typed)", () => {
+    const res = run(visitor("u-varun", { name: "Varun", email: "typed@else.com", copy: { subject: "\u304A\u554F\u3044\u5408\u308F\u305B\u306E\u63A7\u3048", messageLabel: "\u5185\u5BB9" } }));
+    expect(res).toEqual({ ok: true, sent: 1, copy: true });
+    expect(sent.map((m) => m.to)).toEqual(["bookandchai.circle@gmail.com", VARUN.email]);
+    expect(sent[0].replyTo).toBe(VARUN.email);
+    expect(sent[0].htmlBody).toContain(VARUN.id);
+    expect(sent[1].subject).toBe("Book & Chai: \u304A\u554F\u3044\u5408\u308F\u305B\u306E\u63A7\u3048");
+    expect(sent[1].htmlBody).toContain("\u5185\u5BB9");
+  });
+
+  it("daily limits: 3 per sender, 20 per site", () => {
+    for (let i = 0; i < 3; i++) expect(run(visitor("u-a")).ok).toBe(true);
+    expect(run(visitor("u-a"))).toEqual({ ok: false, error: "limit" });
+    for (let i = 0; i < 17; i++) expect(run(visitor(`u-${i}`)).ok).toBe(true);
+    expect(run(visitor("u-new"))).toEqual({ ok: false, error: "limit" });
+    expect(sent).toHaveLength(20);
+  });
+
+  it("refuses an empty or very long message, a bad email, or no sign-in", () => {
+    expect(run(visitor("u-v", { message: "" }))).toEqual({ ok: false, error: "bad_request" });
+    expect(run(visitor("u-v", { message: "x".repeat(3001) }))).toEqual({ ok: false, error: "bad_request" });
+    expect(run(visitor("u-v", { email: "not-an-email" }))).toEqual({ ok: false, error: "bad_request" });
+    expect(run({ ...visitor("u-v"), idToken: "junk" })).toEqual({ ok: false, error: "not_logged_in" });
+    expect(sent).toHaveLength(0);
   });
 });

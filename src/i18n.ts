@@ -541,7 +541,11 @@ export const I18N = {
     contact_copy_footer: "Reply to this email if you’d like to add anything.",
     contact_sent_title: "Message Sent",
     contact_sent_with_copy: "We sent a copy to your email address.",
-    contact_sent_without_copy: "Book & Chai received your message, but we couldn’t email you a copy."
+    contact_sent_without_copy: "Book & Chai received your message, but we couldn’t email you a copy.",
+    contact_sent_visitor: "We’ll reply to the email address you gave.",
+    contact_not_sent_title: "Not sent",
+    contact_not_sent: "The contact form couldn’t send your message right now. Please email {email} instead.",
+    contact_limit: "You’ve sent several messages today. Please try again tomorrow, or email {email}."
   },
   ja: {
     nav_login: "ログイン",
@@ -1072,7 +1076,11 @@ export const I18N = {
     contact_copy_footer: "追加でお伝えしたいことがあれば、このメールにご返信ください。",
     contact_sent_title: "メッセージを送信しました",
     contact_sent_with_copy: "ご入力のメールアドレスに控えをお送りしました。",
-    contact_sent_without_copy: "Book & Chai にメッセージは届きましたが、控えをメールで送信できませんでした。"
+    contact_sent_without_copy: "Book & Chai にメッセージは届きましたが、控えをメールで送信できませんでした。",
+    contact_sent_visitor: "ご入力のメールアドレスにご返信します。",
+    contact_not_sent_title: "送信できませんでした",
+    contact_not_sent: "現在お問い合わせフォームから送信できません。{email} まで直接メールでご連絡ください。",
+    contact_limit: "本日はすでに何件か送信されています。明日もう一度お試しいただくか、{email} までメールでご連絡ください。"
   }
 };
 

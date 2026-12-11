@@ -47,6 +47,6 @@ describe("Admin page: Email switches panel", () => {
   it("shows a skipped welcome email as Email off, not Failed", () => {
     const table = document.getElementById("table-body")?.textContent || "";
     expect(table).toContain("Email off");
-    expect(table).not.toContain("EmailJS Failed");
+    expect(table).not.toContain("Email failed");
   });
 });

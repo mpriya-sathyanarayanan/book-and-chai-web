@@ -39,15 +39,18 @@ describe("Join the Circle form (submitInviteRequest)", () => {
     expect(dir.data).not.toHaveProperty("email");
   });
 
-  it("sends the welcome email only after the ID is active", async () => {
+  it("has the mail helper send the welcome email once the ID is active", async () => {
     fill(newPerson);
     await submit("submitInviteRequest", FORM);
 
-    expect(fake.emails).toHaveLength(1);
-    expect(fake.emails[0]).toMatchObject({
-      templateId: "tpl-welcome",
-      params: { to_email: "kenji@example.com", member_id: "BC-KENJ-003" }
-    });
+    expect(fake.helperCalls.map((c) => c.body)).toEqual([
+      { action: "welcome", idToken: "token-for-anon-test", memberId: "BC-KENJ-003", email: "kenji@example.com" }
+    ]);
+    expect(fake.helperEmails).toEqual([
+      { to: "kenji@example.com", kind: "welcome", subject: "Welcome to Book & Chai — Your Member Invite ID: BC-KENJ-003" }
+    ]);
+    expect(writesTo("members")[0].data).toMatchObject({ welcomeEmailSent: true, welcomeEmailError: "" });
+    expect(text("inv-auto-email-status")).toContain("Email sent to kenji@example.com");
     const order = fake.writes.map((w) => w.path.split("/")[4]);
     expect(order.indexOf("member_directory")).toBeLessThan(order.indexOf("members"));
   });
@@ -57,7 +60,7 @@ describe("Join the Circle form (submitInviteRequest)", () => {
     await submit("submitInviteRequest", FORM);
 
     expect(fake.writes).toHaveLength(0);
-    expect(fake.emails).toHaveLength(0);
+    expect(fake.helperCalls).toHaveLength(0);
     expect(text("inv-error")).toMatch(/couldn't create a new Member ID/);
     expect(text("inv-error")).not.toContain(PRIYA.id);
     expect(isHidden("inv-issued-box")).toBe(true);
@@ -84,9 +87,19 @@ describe("Join the Circle form (submitInviteRequest)", () => {
     await submit("submitInviteRequest", FORM);
 
     expect(writesTo("members")).toHaveLength(0);
-    expect(fake.emails).toHaveLength(0);
+    expect(fake.helperCalls).toHaveLength(0);
     expect(isHidden("inv-issued-box")).toBe(true);
     expect(isHidden("inv-error")).toBe(false);
+  });
+
+  it("still issues the ID when the welcome email fails, and saves why", async () => {
+    fake.helperAnswer = (action) => (action === "welcome" ? { ok: false, error: "server" } : null);
+    fill(newPerson);
+    await submit("submitInviteRequest", FORM);
+
+    expect(text("inv-issued-id")).toBe("BC-KENJ-003");
+    expect(writesTo("members")[0].data).toMatchObject({ welcomeEmailSent: false, welcomeEmailError: "Mail helper: server" });
+    expect(text("inv-issued-note")).toContain("Copy your Member ID now");
   });
 
   it("tells the visitor they're offline and saves nothing", async () => {

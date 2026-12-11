@@ -26,8 +26,6 @@ describe("Add Book form (submitNewBook)", () => {
     expect(writesTo("member_directory")).toHaveLength(0);
     expect(writesTo("member_emails")).toHaveLength(0);
     expect(writesTo("meta")).toHaveLength(0);
-    // No email at all (the circle-inbox note was removed).
-    expect(fake.emails).toHaveLength(0);
   });
 
   it("stores the book as Available with the owner's display name only", async () => {

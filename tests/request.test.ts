@@ -108,7 +108,6 @@ describe("Request / Waitlist form (submitBookRequest)", () => {
     const saved = JSON.stringify(savedWrites());
     expect(saved).not.toContain(PRIYA.email);
     expect(saved).not.toContain(PRIYA.id);
-    expect(JSON.stringify(fake.emails)).not.toContain(PRIYA.email);
   });
 
   it("the owner's view has the name and handoff, never the requester's email or Member ID", async () => {
@@ -127,7 +126,6 @@ describe("Request / Waitlist form (submitBookRequest)", () => {
     const id = writesTo("requests")[0].path.split("/").pop();
     expect(fake.helperCalls).toEqual([{ action: "request", body: { action: "request", idToken: "token-for-anon-test", requestId: id } }]);
     expect(fake.helperEmails).toEqual([{ to: PRIYA.email, kind: "Request", bookId: "lend-1" }]);
-    expect(fake.emails).toHaveLength(0);
   });
 
   it("still saves the request when the mail helper can't be reached", async () => {
@@ -198,7 +196,6 @@ describe("Request / Waitlist form (submitBookRequest)", () => {
     await submit("submitBookRequest", FORM);
 
     expect(text("req-id-error-text")).toContain("Another member requested this book just now");
-    expect(fake.emails).toHaveLength(0);
     expect(fake.helperCalls).toHaveLength(0);
     expect(writesTo("requests")).toHaveLength(0);
   });
@@ -208,7 +205,6 @@ describe("Request / Waitlist form (submitBookRequest)", () => {
     await submit("submitBookRequest", FORM);
 
     expect(savedWrites()).toHaveLength(0);
-    expect(fake.emails).toHaveLength(0);
     expect(text("req-id-error-text")).toMatch(/Member not found/);
   });
 
@@ -225,7 +221,6 @@ describe("Request / Waitlist form (submitBookRequest)", () => {
     fake.failWrite = () => Object.assign(new Error("x"), { code: "permission-denied" });
     await submit("submitBookRequest", FORM);
 
-    expect(fake.emails).toHaveLength(0);
     expect(writesTo("requests")).toHaveLength(0);
   });
 

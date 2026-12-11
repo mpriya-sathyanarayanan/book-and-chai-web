@@ -1,5 +1,5 @@
-// Every email the site sends (EmailJS from the browser, or the circle's mail
-// helper) has a switch here. The admin page (Email switches panel) turns each one on or off,
+// Every email the site sends (all through the circle's mail helper since
+// Dec 2026) has a switch here. The admin page (Email switches panel) turns each one on or off,
 // separately for production and the test site. The switches are stored in
 // each project's own database (meta/email_switches), so the test site's
 // switches never affect production and the other way round.
@@ -11,18 +11,18 @@
 export type EmailSwitch = {
   key: string;
   label: string;
-  service: "EmailJS" | "Mail helper";
+  service: "Mail helper";
   /** Not usable on the test site (no switch shown there). None today: since
    *  Dec 2026 the mail helper serves the test project too. */
   productionOnly?: boolean;
 };
 
 export const EMAIL_SWITCHES: EmailSwitch[] = [
-  { key: "join_welcome", label: "Join the Circle: welcome email to the new member", service: "EmailJS" },
+  { key: "join_welcome", label: "Join the Circle: welcome email to the new member", service: "Mail helper" },
   { key: "helper_request", label: "Request / Waitlist: alert to the book's owner", service: "Mail helper" },
   { key: "helper_available", label: "Book available again: email the waitlist", service: "Mail helper" },
   { key: "helper_chat_digest", label: "Conversations: daily email about unread messages (19:00)", service: "Mail helper" },
-  { key: "contact", label: "Contact form: message to the circle inbox", service: "EmailJS" }
+  { key: "contact", label: "Contact form: message to the circle inbox (and a copy to members)", service: "Mail helper" }
 ];
 
 // Used until a switch has been saved from the admin page (or when it can't be

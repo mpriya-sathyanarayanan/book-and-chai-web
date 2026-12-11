@@ -132,7 +132,7 @@ A short summary for the user:
 - the branch deleted (local and GitHub), or kept and why
 - what went live: test site, production, rules (each: yes / skipped and why)
 - the live checks that passed
-- anything left for the user to do by hand (Firebase console settings, mail helper `SITE_URL` in Apps Script, EmailJS template settings), only if this change needs it
+- anything left for the user to do by hand (Firebase console settings, mail helper redeploy in Apps Script when `mail-helper/Code.js` changed), only if this change needs it
 
 ## Variants
 

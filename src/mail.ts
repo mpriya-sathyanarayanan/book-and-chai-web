@@ -1,27 +1,25 @@
 // @ts-nocheck  -- migrated from the single-file site; remove this line and add types gradually
-// Emails that need another member's address go through the circle's mail
-// helper (mail-helper/); emails to the circle inbox and the shared EmailJS
-// template values are here too.
+// Every email goes through the circle's mail helper (mail-helper/), which
+// sends from the circle Gmail.
 
-import emailjs from "@emailjs/browser";
-import {
-  CIRCLE_EMAIL,
-  EMAILJS_PUBLIC_KEY,
-  EMAILJS_REQUEST_TEMPLATE_ID,
-  EMAILJS_SERVICE_ID,
-  EMAILJS_TEMPLATE_ID,
-  MAIL_HELPER_URL
-} from "./config";
+import { MAIL_HELPER_URL } from "./config";
 import { auth } from "./firebase";
-import { escapeHtml, withTimeout } from "./util";
+import { withTimeout } from "./util";
 import { emailOn } from "./emailSwitches";
 
-// Ask the circle's mail helper to send an email that needs another member's
-// address. It checks this member's login and the database itself, so it only
-// sends what the database shows really happened. Best effort: returns the
+// Ask the circle's mail helper to send an email. It checks the caller's
+// sign-in (and member login, where one is needed) and the database itself, so
+// it only sends what the database shows really happened. Best effort: returns the
 // helper's answer ({ ok, sent }) or null.
 // "cancelled": a requester put the book back; its waitlist hears "available again".
-const HELPER_SWITCH = { request: "helper_request", available: "helper_available", cancelled: "helper_available" };
+// "welcome" (joining) and "contact" (Contact form) work without a member login.
+const HELPER_SWITCH = {
+  request: "helper_request",
+  available: "helper_available",
+  cancelled: "helper_available",
+  welcome: "join_welcome",
+  contact: "contact"
+};
 export async function callMailHelper(action, data) {
   if (!MAIL_HELPER_URL || !auth?.currentUser?.getIdToken) return null;
   // Each kind of helper email has a switch on the admin page (Email switches).
@@ -59,65 +57,6 @@ export async function callMailHelper(action, data) {
 // handover, the new holder's private record in one batch; then logs the
 // organizer's status confirmation.
 // Returns { ok: true, isCheckInFlag } or { ok: false, error, err }.
-// Extra values for the generic EmailJS template (subject, a details box and a
-// footer line), so each email can say its own thing. Values are escaped: the
-// template shows {{{details_html}}} as HTML.
-export function mailExtras({ subject, rows, footer }) {
-  // Label / value pairs for the template's details box (styled like the
-  // welcome email's Member ID box): a small saffron label, the value below.
-  const font = "font-family:Inter,'Helvetica Neue',Arial,'Hiragino Sans','Noto Sans JP',sans-serif;";
-  const box = rows
-    .filter(([, v]) => v)
-    .map(([k, v]) =>
-      `<div style="${font}margin:0 0 14px 0;">` +
-      `<div style="font-size:12px;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;color:#8a5a00;margin:0 0 3px 0;">${escapeHtml(k)}</div>` +
-      `<div style="font-size:15px;line-height:1.6;color:#161b26;white-space:pre-wrap;">${escapeHtml(String(v))}</div>` +
-      `</div>`)
-    .join("");
-  return {
-    subject: `Book & Chai: ${subject}`,
-    // The email's heading (the template already shows the logo).
-    email_title: subject,
-    details_html: box,
-    footer_note: footer
-  };
-}
-
-// An email to the circle inbox (Contact form, new book, status update) through
-// the generic EmailJS template: To = the circle email, Reply-To = whoever the
-// circle should answer. Check the matching email switch before calling.
-// Returns true when EmailJS accepted it.
-export function sendCircleEmail(message) {
-  return sendTemplateEmail({ ...message, toEmail: CIRCLE_EMAIL, toName: "Book & Chai" });
-}
-
-export async function sendTemplateEmail({ toEmail, toName, subject, intro, rows, footer = "", replyTo = CIRCLE_EMAIL }) {
-  const templateId = EMAILJS_REQUEST_TEMPLATE_ID || EMAILJS_TEMPLATE_ID;
-  if (!(emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && templateId && toEmail)) return false;
-  try {
-    await emailjs.send(
-      EMAILJS_SERVICE_ID,
-      templateId,
-      {
-        to_name: toName,
-        to_email: toEmail,
-        email_intro: intro,
-        // The intro as a ready-made paragraph, or nothing (no empty gap).
-        intro_html: intro
-          ? `<p style="margin:0 0 24px 0;font-size:16px;line-height:1.6;color:#3b4252;">${escapeHtml(intro)}</p>`
-          : "",
-        ...mailExtras({ subject, rows, footer }),
-        reply_to: replyTo || CIRCLE_EMAIL
-      },
-      { publicKey: EMAILJS_PUBLIC_KEY }
-    );
-    return true;
-  } catch (err) {
-    console.error("EmailJS send error:", err);
-    return false;
-  }
-}
-
 function siteUrl() {
   return `${location.origin}${location.pathname}`.replace(/index\.html$/, "");
 }

@@ -2,7 +2,9 @@
 // The Contact us form, and links into it from error messages.
 
 import { CIRCLE_EMAIL } from "./config";
-import { sendCircleEmail, sendTemplateEmail } from "./mail";
+import { callMailHelper } from "./mail";
+import { ensureSignedIn } from "./firebase";
+import { fillTemplate } from "./util";
 import { t } from "./i18n";
 import { ALL_MODAL_IDS, closeModal, openModal, showToast } from "./ui";
 import { emailOn } from "./emailSwitches";
@@ -48,36 +50,36 @@ export async function submitContactForm(event) {
 
   if (submitButton) submitButton.disabled = true;
   try {
-    const sent =
+    // The mail helper sends it from the circle Gmail: the message to the circle
+    // inbox (Reply goes to the sender) and, for a logged-in member, a copy to
+    // their own address. Visitors get no copy (nobody can use the form to send
+    // emails to someone else's address). It has daily limits.
+    const result =
       (await emailOn("contact")) &&
-      (await sendCircleEmail({
-        subject: `Contact: ${topic} — from ${name}`,
-        // No intro line: the heading already says what it is.
-        intro: "",
-        rows: [["Name", name], ["Email", email], ...(member ? [["Member ID", member.id]] : []), ["Topic", topic], ["Message", message]],
-        footer: "Reply to this email to answer them.",
-        replyTo: email
+      (await ensureSignedIn()) &&
+      (await callMailHelper("contact", {
+        name,
+        email,
+        topic,
+        message,
+        copy: {
+          subject: t("contact_copy_subject"),
+          intro: t("contact_copy_intro"),
+          topicLabel: t("contact_topic_label"),
+          topic: copyTopic,
+          messageLabel: t("contact_copy_message"),
+          footer: t("contact_copy_footer")
+        }
       }));
-    if (!sent) {
-      showToast("Not sent", `The contact form couldn't send your message right now. Please email ${CIRCLE_EMAIL || "the circle"} instead.`);
+    if (!result?.ok) {
+      showToast(
+        t("contact_not_sent_title"),
+        fillTemplate(t(result?.error === "limit" ? "contact_limit" : "contact_not_sent"), { email: CIRCLE_EMAIL || "bookandchai.circle@gmail.com" })
+      );
       return;
     }
-
-    let copySent = true;
-    if (email.toLowerCase() !== CIRCLE_EMAIL.toLowerCase()) {
-      // EmailJS permits one send per second. Confirm the circle got its
-      // message before using a second send for the visitor's copy.
-      await new Promise((resolve) => setTimeout(resolve, 1100));
-      copySent = await sendTemplateEmail({
-        toEmail: email,
-        toName: name,
-        subject: t("contact_copy_subject"),
-        intro: t("contact_copy_intro"),
-        rows: [[t("contact_topic_label"), copyTopic], [t("contact_copy_message"), message]],
-        footer: t("contact_copy_footer")
-      });
-    }
-    showToast(t("contact_sent_title"), t(copySent ? "contact_sent_with_copy" : "contact_sent_without_copy"), { showWordmark: true });
+    const note = !member ? "contact_sent_visitor" : result.copy ? "contact_sent_with_copy" : "contact_sent_without_copy";
+    showToast(t("contact_sent_title"), t(note), { showWordmark: true });
     form.reset();
     closeModal("contact-modal");
   } finally {

@@ -1,18 +1,30 @@
 # Book & Chai mail helper
 
-Members' browsers can no longer read other members' email addresses, so they
-can't send these emails themselves:
+This small Google Apps Script sends every Book & Chai email, from the circle
+Gmail (since Dec 2026; EmailJS is no longer used):
 
+- the welcome email with the new member's ID (copy to the circle inbox)
+- the Contact form: the message to the circle inbox, and a copy to the sender
+  when they're a logged-in member
 - the owner's alert when someone requests their book or joins its waitlist
 - "available again" emails to everyone on a book's waitlist
+- the daily email about unread Conversations messages (19:00)
 
-This small Google Apps Script sends them instead, from the circle Gmail. It is
-free (Gmail allows about 100 of these emails a day). It checks the member's
-login and the database before sending, so it can only send these two emails,
-only once, and only right after the request or return really happened.
+Members' browsers can't read other members' email addresses, so they can't
+send most of these themselves. It is free (Gmail allows about 100 emails a
+day). It checks the caller's sign-in and the database before sending, so it
+only sends each email once, and only right after the thing really happened:
 
-Its emails use the same design as the site's EmailJS emails (logo, heading, saffron
-details box): `emailHtml()` in `Code.js`. The logo is the site's `email-logo.png`.
+- **Welcome**: only to the address whose SHA-256 is in the member_directory
+  entry created in the last 15 minutes, once per Member ID.
+- **Contact**: visitors who aren't members can use it, so there are daily
+  limits (Japan time): 3 per browser sign-in and 20 per site
+  (`CONFIG.CONTACT_PER_SENDER`, `CONFIG.CONTACT_PER_DAY`). Visitors get no
+  copy, so nobody can use the form to email someone else's address.
+
+All emails share one design (logo, heading, saffron details box, divider,
+footer note): `emailShell()`, `emailHtml()` and `welcomeHtml()` in `Code.js`.
+The logo is the site's `email-logo.png`.
 
 ## One-time setup (about 10 minutes)
 
