@@ -649,6 +649,16 @@ function myStats() {
   };
 }
 
+// "1 sent · 2 received": each half in its own piece, so on a phone they sit on
+// two lines (the "·" is hidden there) instead of breaking in the middle.
+function splitStatLine(el, value) {
+  el.replaceChildren();
+  value.split(" · ").forEach((part, i) => {
+    if (i) el.append(Object.assign(document.createElement("span"), { className: "my-stat-split-dot", textContent: " · " }));
+    el.append(Object.assign(document.createElement("span"), { className: "my-stat-split-part", textContent: part }));
+  });
+}
+
 function renderMyStats() {
   const s = myStats();
   const text = {
@@ -660,7 +670,10 @@ function renderMyStats() {
   };
   for (const [id, value] of Object.entries(text)) {
     const el = document.getElementById(id);
-    if (el) el.textContent = memberData.loaded ? value : id.endsWith("-split") ? "" : "–";
+    if (!el) continue;
+    if (!memberData.loaded) el.textContent = id.endsWith("-split") ? "" : "–";
+    else if (id.endsWith("-split")) splitStatLine(el, value);
+    else el.textContent = value;
   }
 }
 
