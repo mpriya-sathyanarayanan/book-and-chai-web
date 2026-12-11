@@ -216,6 +216,7 @@ function sendRequestAlert(member, requestId) {
     subject: isRequest ? 'Book & Chai: New request for "' + title + '"' : "Book & Chai: Waitlist: " + name + ' is waiting for "' + title + '"',
     name: "Book & Chai",
     htmlBody: emailHtml(
+      isRequest ? "New request for \u201C" + title + "\u201D" : "Waitlist for \u201C" + title + "\u201D",
       isRequest ? name + ' just requested your book "' + title + '" on Book & Chai!' : name + ' joined the waitlist for your book "' + title + '" on Book & Chai.',
       rows,
       isRequest
@@ -298,6 +299,7 @@ function emailWaitlist(bookId, book, skip, delivery) {
       subject: 'Book & Chai: "' + title + '" is available again',
       name: "Book & Chai",
       htmlBody: emailHtml(
+        "\u201C" + title + "\u201D is available again",
         'Good news: "' + title + '" is available again on Book & Chai. You were on its waitlist.',
         [["Book", title], ["Shared by", book.owner], ["Your handoff choice", [r.handoff, r.station].filter(Boolean).join(" · ")]],
         'First come, first served: Log in at ' + SITE_URL + ' and tap "Request now" on My page.'
@@ -390,8 +392,10 @@ function chatDigestForProject() {
       subject: "Book & Chai: you have new messages",
       name: "Book & Chai",
       htmlBody: emailHtml(
+        "You have new messages",
         "You have unread messages in Conversations on Book & Chai:",
-        items.map(function (it) { return ["\u201C" + it.title + "\u201D", "from " + it.from]; }),
+        // Label "from {name}" (shown in small capitals), the book's title below.
+        items.map(function (it) { return ["from " + it.from, "\u201C" + it.title + "\u201D"]; }),
         "Open Conversations on your My page to read and reply: " + SITE_URL
       )
     })) return; // one digest a day per recipient
@@ -520,17 +524,41 @@ function sha256(s) {
 }
 
 // ---------- email body ----------
-function emailHtml(intro, rows, footer) {
+// Same design as the site's EmailJS emails (docs/email-templates): the logo,
+// a heading, the intro, a saffron box of label / value pairs, a divider and a
+// small footer note. Colours are the site's Midnight & Saffron.
+function emailHtml(title, intro, rows, footer) {
+  var font = "font-family:Inter,'Helvetica Neue',Arial,'Hiragino Sans','Noto Sans JP',sans-serif;";
   var box = rows
     .filter(function (r) { return r[1]; })
-    .map(function (r) { return "<div><strong>" + esc(r[0]) + ":</strong> " + esc(String(r[1])) + "</div>"; })
+    .map(function (r) {
+      return '<div style="' + font + 'margin:0 0 14px 0;">' +
+        '<div style="font-size:12px;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;color:#8a5a00;margin:0 0 3px 0;">' + esc(r[0]) + "</div>" +
+        '<div style="font-size:15px;line-height:1.6;color:#161b26;white-space:pre-wrap;">' + esc(String(r[1])) + "</div></div>";
+    })
     .join("");
+  // The site's address in the footer is a link.
+  var site = esc(SITE_URL);
+  var link = '<a href="' + site + '" target="_blank" style="color:#1e2a4a;text-decoration:underline;text-decoration-color:#e0a526;">' + site + "</a>";
+  var note = esc(footer).split(site).join(link);
   return (
-    '<div style="font-family:Georgia,serif;color:#1e2a4a;font-size:15px;line-height:1.5">' +
-    "<p>" + esc(intro) + "</p>" +
-    (box ? '<div style="border:1px solid #e5ddd0;background:#faf7f1;padding:12px 14px;margin:14px 0">' + box + "</div>" : "") +
-    '<p style="color:#5f6577;font-size:13px">' + esc(footer) + "</p>" +
-    '<p style="color:#5f6577;font-size:12px">Book &amp; Chai · ' + esc(SITE_URL) + "</p></div>"
+    '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>' +
+    '<body style="margin:0;padding:0;background-color:#f6f7fa;">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f6f7fa;"><tr><td align="center" style="padding:32px 16px;">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">' +
+    '<tr><td align="center" style="padding:0 0 24px 0;"><a href="' + site + '" target="_blank" style="text-decoration:none;">' +
+    '<img src="' + site + 'email-logo.png" width="196" height="43" alt="Book &amp; Chai" style="display:block;border:0;outline:none;width:196px;height:43px;' +
+    "font-family:Georgia,'Times New Roman',serif;font-size:22px;line-height:43px;font-weight:600;color:#161b26;white-space:nowrap;\"></a></td></tr>" +
+    '<tr><td style="background-color:#ffffff;border:1px solid #e4e6ee;border-radius:16px;padding:36px 36px 28px 36px;' + font + '">' +
+    '<h1 style="margin:0 0 18px 0;' + font + 'font-size:26px;line-height:1.25;font-weight:700;letter-spacing:-0.5px;color:#1e2a4a;">' + esc(title) + "</h1>" +
+    '<p style="margin:0 0 24px 0;font-size:16px;line-height:1.6;color:#3b4252;">' + esc(intro) + "</p>" +
+    (box
+      ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px 0;"><tr>' +
+        '<td style="background-color:#fbf3df;border-radius:12px;padding:18px 20px 4px 20px;">' + box + "</td></tr></table>"
+      : "") +
+    '<hr style="border:0;border-top:1px solid #e4e6ee;margin:0 0 20px 0;">' +
+    '<p style="margin:0;font-size:13px;line-height:1.6;color:#5f6577;">' + note + "</p>" +
+    "</td></tr></table></td></tr></table></body></html>"
   );
 }
 

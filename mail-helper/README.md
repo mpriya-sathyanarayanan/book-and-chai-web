@@ -11,7 +11,8 @@ free (Gmail allows about 100 of these emails a day). It checks the member's
 login and the database before sending, so it can only send these two emails,
 only once, and only right after the request or return really happened.
 
-The requester's own copy of their request still goes through EmailJS, as before.
+Its emails use the same design as the site's EmailJS emails (logo, heading, saffron
+details box): `emailHtml()` in `Code.js`. The logo is the site's `email-logo.png`.
 
 ## One-time setup (about 10 minutes)
 

@@ -52,7 +52,8 @@ export async function submitContactForm(event) {
       (await emailOn("contact")) &&
       (await sendCircleEmail({
         subject: `Contact: ${topic} — from ${name}`,
-        intro: "New message from the Contact form.",
+        // No intro line: the heading already says what it is.
+        intro: "",
         rows: [["Name", name], ["Email", email], ...(member ? [["Member ID", member.id]] : []), ["Topic", topic], ["Message", message]],
         footer: "Reply to this email to answer them.",
         replyTo: email

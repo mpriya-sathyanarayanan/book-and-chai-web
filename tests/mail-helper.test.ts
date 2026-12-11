@@ -191,6 +191,9 @@ describe("mail helper: request alerts", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ to: PRIYA.email, replyTo: VARUN.email, subject: 'Book & Chai: New request for "The Psychology of Money"', name: "Book & Chai" });
     expect(sent[0].htmlBody).toContain("Varun just requested your book");
+    // The site's email design: logo and heading.
+    expect(sent[0].htmlBody).toContain('src="https://book-and-chai.web.app/email-logo.png"');
+    expect(sent[0].htmlBody).toContain("New request for \u201C");
     expect(sent[0].htmlBody).not.toContain(VARUN.id);
     // Reply by email, or talk in Conversations on My page.
     expect(sent[0].htmlBody).toContain("Reply to this email to arrange the handoff with Varun");
@@ -349,6 +352,7 @@ describe("test site (book-and-chai-test)", () => {
     testStore.set(`${DATA}/requests/r1`, { ...testStore.get(`${DATA}/requests/r1`), type: "Waitlist" });
     run({ action: "request", idToken: token("u-varun", "book-and-chai-test"), requestId: "r1" });
     expect(sent[0].htmlBody).toContain("https://book-and-chai-test.web.app/");
+    expect(sent[0].htmlBody).toContain("https://book-and-chai-test.web.app/email-logo.png");
     expect(sent[0].htmlBody).not.toContain("https://book-and-chai.web.app/");
   });
 

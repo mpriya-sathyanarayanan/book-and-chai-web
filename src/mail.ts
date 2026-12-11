@@ -102,6 +102,10 @@ export async function sendTemplateEmail({ toEmail, toName, subject, intro, rows,
         to_name: toName,
         to_email: toEmail,
         email_intro: intro,
+        // The intro as a ready-made paragraph, or nothing (no empty gap).
+        intro_html: intro
+          ? `<p style="margin:0 0 24px 0;font-size:16px;line-height:1.6;color:#3b4252;">${escapeHtml(intro)}</p>`
+          : "",
         ...mailExtras({ subject, rows, footer }),
         reply_to: replyTo || CIRCLE_EMAIL
       },
