@@ -1,5 +1,7 @@
 # Book & Chai — Technical Guide (Latest)
 
+> **⚠️ Moved to Notion on 11 Dec 2026. This doc is no longer updated.** The current docs are **Book & Chai — Product Docs** in the Book & Chai Notion workspace: https://app.notion.com/p/4330a8b24ca381a79cc7d3d3baec3ca1 (ask the organizer for access). This copy describes the site as of `9b58c63` and is kept for history.
+
 > **Last synced with main:** `9b58c63` (2026-12-11, after PRs #124–#132: My request cards wait for the book's history and get an **In progress** tag, conversations show the round's steps and a **Mark as returned** button, ended requests say **Fell through / Cancelled / Removed**, CI on Node 24, a new email design with the site logo, **every email now sent by the mail helper** (EmailJS removed), and an **Emails sent** count per day on the admin page)
 > This guide is kept up to date from the code on `main`. It replaces the older
 > *Project Documentation & Architecture Guide* and the tech tab of the *Home Wiki*,

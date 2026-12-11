@@ -1,5 +1,7 @@
 # ☕ Book & Chai — Circle Home Wiki (Latest)
 
+> **⚠️ Moved to Notion on 11 Dec 2026. This doc is no longer updated.** The current docs are **Book & Chai — Product Docs** in the Book & Chai Notion workspace: https://app.notion.com/p/4330a8b24ca381a79cc7d3d3baec3ca1 (ask the organizer for access). This copy describes the site as of `9b58c63` and is kept for history.
+
 > **Last synced with main:** `9b58c63` (2026-12-11, after PRs #124–#132: request cards wait for the book's history and show **In progress**; ended requests say **Fell through**, **Cancelled** or **Removed**; conversations show the round's steps and a **Mark as returned** button; new email design with the site logo; **every email is now sent by the mail helper** and EmailJS is gone; the admin page counts the emails sent each day)
 > This is the current wiki. The older *Home Wiki (Notion/Confluence Template)* is kept
 > for history. For full technical detail, see **Book & Chai — Technical Guide (Latest)**
