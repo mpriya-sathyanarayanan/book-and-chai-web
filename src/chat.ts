@@ -97,6 +97,9 @@ const visibleMessages = (chat) => {
   return since ? (chat?.messages || []).filter((m) => m.at > since) : chat?.messages || [];
 };
 
+/** I deleted this chat and nothing new has been said since. */
+export const deletedByMe = (chat) => Boolean(chat) && hiddenAt(chat) > 0 && !visibleMessages(chat).length;
+
 /** New messages from the other member that I haven't opened yet. */
 export function isUnread(chat) {
   const role = chatRole(chat);
@@ -156,7 +159,7 @@ export function openChatAbout(bookId) {
   openConversation(myChatIdFor(bookId));
 }
 
-export function conversationButtonHtml(source, id, chat, requestId = "") {
+export function conversationButtonHtml(source, id, chat, requestId = "", labelKey = "chat_start") {
   // A finished request with nothing said has nothing to open: no button.
   const chatId = source === "owner" ? String(id) : source === "request" ? String(requestId || myChatIdFor(id)) : myChatIdFor(id);
   if (chatId && !visibleMessages(chat).length) {
@@ -164,7 +167,7 @@ export function conversationButtonHtml(source, id, chat, requestId = "") {
     if (chatClosed(ctx.chat || { id: chatId, bookId: ctx.bookId, memberName: ctx.memberName })) return "";
   }
   const unread = isUnread(chat);
-  const label = t("chat_start");
+  const label = t(labelKey);
   const action = {
     shelf: 'data-book-action="chat"',
     request: 'data-my-action="chat"',
