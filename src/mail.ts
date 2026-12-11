@@ -63,15 +63,22 @@ export async function callMailHelper(action, data) {
 // footer line), so each email can say its own thing. Values are escaped: the
 // template shows {{{details_html}}} as HTML.
 export function mailExtras({ subject, rows, footer }) {
+  // Label / value pairs for the template's details box (styled like the
+  // welcome email's Member ID box): a small saffron label, the value below.
+  const font = "font-family:Inter,'Helvetica Neue',Arial,'Hiragino Sans','Noto Sans JP',sans-serif;";
   const box = rows
     .filter(([, v]) => v)
-    .map(([k, v]) => `<div><strong>${escapeHtml(k)}:</strong> ${escapeHtml(String(v))}</div>`)
+    .map(([k, v]) =>
+      `<div style="${font}margin:0 0 14px 0;">` +
+      `<div style="font-size:12px;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;color:#8a5a00;margin:0 0 3px 0;">${escapeHtml(k)}</div>` +
+      `<div style="font-size:15px;line-height:1.6;color:#161b26;white-space:pre-wrap;">${escapeHtml(String(v))}</div>` +
+      `</div>`)
     .join("");
   return {
     subject: `Book & Chai: ${subject}`,
-    details_html: box
-      ? `<div style="background-color:#FFFFFF;border:1px solid #E3DDD2;padding:14px 18px;margin-bottom:16px;font-family:system-ui,sans-serif;font-size:13px;line-height:1.7;">${box}</div>`
-      : "",
+    // The email's heading (the template already shows the logo).
+    email_title: subject,
+    details_html: box,
     footer_note: footer
   };
 }
