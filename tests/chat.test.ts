@@ -210,16 +210,33 @@ describe("Returning a borrowed Lend book", () => {
     (window as any).openMyPage("requests");
     expect(document.querySelector('#my-panel [data-my-req="lend-1"]')?.textContent).toContain("Return reported");
 
-    // The owner sees it in Messages and marks the book returned on My books.
+    // In the conversation: where the request stands at the top, and the
+    // message says it's waiting for the owner.
+    (window as any).openMyPage("messages");
+    await settle();
+    click(chatRow());
+    await settle();
+    expect(document.querySelector(".chat-progress .is-current")?.textContent).toContain("Handed over");
+    expect(document.querySelector(".chat-msg .chat-msg-note")?.textContent).toContain("Waiting for Priya to mark it as returned");
+
+    // The owner sees it in Messages and marks the book returned from the message itself.
     await logIn(PRIYA);
     (window as any).openMyPage("messages");
     await settle();
     expect(chatRow()?.textContent).toContain("I've returned the book");
-    (window as any).openMyPage("books");
+    click(chatRow());
     await settle();
-    click(document.querySelector('#my-panel [data-my-action="returned"][data-book-id="lend-1"]'));
+    click(document.querySelector('#my-panel .chat-msg [data-my-action="returned"][data-book-id="lend-1"]'));
     await settle();
     expect(fake.store.get(pathOf("books", "lend-1"))?.status).toBe("Available");
+    // The server's clock ran a few seconds behind the borrower's phone: the
+    // step still comes after the message that asked for it.
+    const retStep = writesTo("events").find((w) => (w.data as { type?: string }).type === "returned")!;
+    const retAt = Number((fake.store.get(retStep.path) as { at: number }).at);
+    const chatPath = [...fake.store.keys()].find((k) => k.includes("/chats/"))!;
+    const stored = fake.store.get(chatPath) as { messages: { at: number }[] };
+    putDoc(chatPath, { ...stored, messages: stored.messages.map((m, i) => (i === 0 ? { ...m, at: retAt + 5000 } : m)) });
+    await settle();
 
     // The borrower's card shows THEIR round, complete.
     await logIn(VARUN);
@@ -240,6 +257,15 @@ describe("Returning a borrowed Lend book", () => {
     expect(steps[0]).toContain("Varun requested this book");
     expect(steps.some((x) => x.includes("Handed over to Varun"))).toBe(true);
     expect(steps.some((x) => x.includes("Varun returned the book"))).toBe(true);
+    const order = [...document.querySelectorAll("#chat-messages > *")].map((e) => e.textContent || "");
+    const msgAt = order.findIndex((x) => x.includes("I've returned the book"));
+    const stepAt = order.findIndex((x) => x.includes("Varun returned the book"));
+    expect(msgAt).toBeGreaterThanOrEqual(0);
+    expect(stepAt).toBeGreaterThan(msgAt);
+    // The message shows it was dealt with, and the steps at the top are all done.
+    expect(document.querySelector(".chat-msg .chat-msg-note.is-done")?.textContent).toContain("Marked as returned");
+    expect(document.querySelector(".chat-msg [data-my-action]")).toBeNull();
+    expect(document.querySelector(".chat-progress .is-current")?.textContent).toContain("Returned");
   });
 
   it("Lend handover records the request but the book stays in the owner's My books", async () => {

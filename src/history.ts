@@ -38,10 +38,14 @@ export function cachedEvents(bookId) {
   return eventCache.get(String(bookId))?.events || [];
 }
 
-/** The book's history has been read at least once (it may be empty for older books). */
+/**
+ * The book's history has been read at least once (it may be empty for older
+ * books). A read that failed doesn't count: an empty list then means "not
+ * known yet", not "nothing happened".
+ */
 export function historyLoaded(bookId) {
   const cached = eventCache.get(String(bookId));
-  return Boolean(cached && (!cached.loading || cached.events.length));
+  return Boolean(cached && (cached.events.length || (!cached.loading && !cached.failed)));
 }
 
 // A history watched live (My page: my books and the books I'm asking for)
@@ -51,14 +55,23 @@ export function setLiveEvents(bookId, events) {
   liveIds.add(String(bookId));
   eventCache.set(String(bookId), { stamp: "live", events, loading: false });
 }
-/** The listener stopped: keep what it had (current for the book as it is now), or forget it. */
-export function endLiveEvents(bookId, book) {
+/**
+ * The listener stopped: keep what it had on show (keep), or forget it. What it
+ * had may miss the last steps (the update that stopped it can arrive before
+ * them), so the history is read again the next time it's needed.
+ */
+export function endLiveEvents(bookId, keep) {
   const id = String(bookId);
   liveIds.delete(id);
   const cached = eventCache.get(id);
-  if (cached && book) eventCache.set(id, { stamp: eventStamp(book), events: cached.events, loading: false });
+  if (cached && keep) eventCache.set(id, { stamp: "stale", events: cached.events, loading: false });
   else eventCache.delete(id);
 }
+
+// A history read that failed is tried again on the next render; these
+// timers make sure there is one (a few times, further apart each time).
+const failedReads = new Map(); // bookId -> failures in a row
+const MAX_HISTORY_RETRIES = 3;
 
 // Load history for these books (again when the book changed), then call onLoaded.
 export function ensureEvents(bookList, onLoaded) {
@@ -76,6 +89,7 @@ export function ensureEvents(bookList, onLoaded) {
           const e = d.data();
           events.push({ type: e.type, at: toMillis(e.at) });
         });
+        failedReads.delete(id);
         if (liveIds.has(id)) return; // a live listener took over meanwhile
         eventCache.set(id, { stamp, events, loading: false });
         onLoaded?.();
@@ -83,7 +97,11 @@ export function ensureEvents(bookList, onLoaded) {
       .catch((err) => {
         console.error("Book history load error:", err?.code, err?.message, err);
         if (liveIds.has(id)) return;
-        eventCache.set(id, { stamp, events: cached?.events || [], loading: false });
+        // Not current for any version of the book: read again next time.
+        eventCache.set(id, { stamp: "failed", events: cached?.events || [], loading: false, failed: true });
+        const failures = (failedReads.get(id) || 0) + 1;
+        failedReads.set(id, failures);
+        if (failures <= MAX_HISTORY_RETRIES) setTimeout(() => onLoaded?.(), 2000 * failures);
       });
   }
 }
@@ -121,8 +139,9 @@ export function progressStepsHtml(book) {
 // The progress of MY round with a book (My page → Requests, once my request
 // has ended): from my request to its handover and return / pass-along, not
 // what the book does after that. outcome: "returned" (Lend, I gave it
-// back), "passed" (Pass Along, it was passed to me), or "ended" (it fell
-// through, was cancelled, or someone else got it).
+// back), "passed" (Pass Along, it was passed to me), "ended" (it fell
+// through, was cancelled, or someone else got it), or "loading" (the book's
+// history isn't here yet).
 /**
  * One member's round with a book, from the book's history: when they asked
  * (lined up with the book's own "requested" step), when it was handed over
@@ -186,7 +205,8 @@ export function myRoundProgress(book, reqAt) {
       return `<li class="${cls}"><span class="step-dot" aria-hidden="true"></span><span class="step-label">${escapeHtml(t(`step_${key}`))}</span>${when}</li>`;
     })
     .join("");
-  const outcome = passAlong ? (handed ? "passed" : "ended") : finished ? "returned" : "ended";
+  // Without the history, a round can't be told from one that fell through.
+  const outcome = !historyLoaded(book.id) ? "loading" : passAlong ? (handed ? "passed" : "ended") : finished ? "returned" : "ended";
   return {
     outcome,
     at: passAlong ? handed : finished,

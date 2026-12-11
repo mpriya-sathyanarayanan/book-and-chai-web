@@ -245,9 +245,8 @@ export function syncHistoryListeners() {
     if (want.has(bookId)) continue;
     unsub();
     historyUnsubs.delete(bookId);
-    // No longer live, but still current for the book as it is now: kept
-    // until the book changes.
-    endLiveEvents(bookId, bookById(bookId));
+    // No longer live: kept on show, and read again the next time it's needed.
+    endLiveEvents(bookId, true);
   }
   for (const bookId of want) {
     if (historyUnsubs.has(bookId)) continue;
@@ -274,7 +273,7 @@ export function syncHistoryListeners() {
         if (!active) return;
         active = false;
         historyUnsubs.delete(bookId);
-        endLiveEvents(bookId, null);
+        endLiveEvents(bookId, false);
       }
     );
     if (historyUnsubs.has(bookId)) historyUnsubs.set(bookId, () => {
@@ -452,7 +451,7 @@ export function requesterEmail(req) {
 function stopMemberListeners() {
   memberUnsubs.forEach((fn) => fn());
   historyUnsubs.forEach((fn) => fn());
-  for (const bookId of historyUnsubs.keys()) endLiveEvents(bookId, null);
+  for (const bookId of historyUnsubs.keys()) endLiveEvents(bookId, false);
   historyUnsubs.clear();
   memberUnsubs = [];
   ownerRequestUnsubs.forEach((fn) => fn());

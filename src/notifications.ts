@@ -94,10 +94,9 @@ export function myNotifications() {
       // A Lend book back with its owner (a Pass Along one I passed on myself is my own news).
       if (s.finishedAt && !s.passAlong) items.push({ kind: "my_returned", at: s.finishedAt, ...base });
       if (s.endedAt) items.push({ kind: "my_available", at: s.endedAt, ...base });
-    } else if (book && changedAt && changedAt > at && book.lastEvent === "available") {
-      // History not here yet: the book is back on the shelf, whoever had it.
-      items.push({ kind: "my_available", at: changedAt, bookId, requestId: r.id, title: book.title, book });
     }
+    // History not here yet: nothing about this request until it is (a guess
+    // from the book's latest change would come and go once it loads).
   }
   return items.sort((a, b) => b.at - a.at);
 }

@@ -16,7 +16,7 @@ import { contactedAtFor, latestRequestFor, myBorrowing, renderMyPage, statusLabe
 import { currentMember, memberData } from "./member";
 import { myRequestOn } from "./myrequests";
 import { bookById, isMyBook } from "./shelf";
-import { addBookEvent, cachedEvents, ensureEvents, eventCache, roundSteps } from "./history";
+import { addBookEvent, cachedEvents, ensureEvents, eventCache, myRoundProgress, roundSteps } from "./history";
 import { appState } from "./state";
 import { MY_PAGE_PATH } from "./siteRoutes";
 import { showToast } from "./ui";
@@ -230,9 +230,9 @@ function otherName(chat, book) {
  * passed to them), returned / passed on, or ended without a handover. Shown
  * as notices between the messages; nothing is saved for them.
  */
-export function chatEvents(chat) {
+/** The request this chat is about, and when it was made (0: not known). */
+function chatRound(chat) {
   const book = bookById(chat.bookId);
-  const who = chat.memberName || t("member_fallback");
   const request = myRequest(chat.id) || ownerRequest(chat.id);
   let at = request ? reqAt(request) : 0;
   // The owner after a Pass Along moved on (no request list for it any more):
@@ -242,6 +242,12 @@ export function chatEvents(chat) {
     const asked = cachedEvents(book.id).filter((e) => e.type === "requested" && e.at <= began).sort((a, b) => b.at - a.at)[0];
     at = asked?.at || 0;
   }
+  return { book, request, at };
+}
+
+export function chatEvents(chat) {
+  const who = chat.memberName || t("member_fallback");
+  const { book, request, at } = chatRound(chat);
   if (!at) return [];
   if (request?.type === "Waitlist") {
     const joined = { at, key: "waitlist", text: fillTemplate(t("chat_ev_waitlist"), { name: who }) };
@@ -284,13 +290,40 @@ function chatListHtml() {
     .join("")}</ul>`;
 }
 
-function bubbleHtml(m, role) {
+// Where this request stands, at the top of the conversation: the same steps
+// as its card in My request (listed, requested, handed over, returned /
+// passed along). Not for a waitlist, which has no round yet.
+function chatProgressHtml(chat) {
+  const { book, request, at } = chatRound(chat);
+  if (!book || !at || request?.type === "Waitlist") return "";
+  return `<div class="chat-progress">${myRoundProgress(book, at).html}</div>`;
+}
+
+// "I've returned it": what became of it. Marked as returned (by the owner),
+// or still waiting for that, with the owner's button right here.
+function returnedNoteHtml(m, role, round) {
+  const { book, at } = round;
+  if (!book || !at) return "";
+  const s = roundSteps(book, at);
+  if (s.finishedAt) {
+    return `<span class="chat-msg-note is-done">${escapeHtml(fillTemplate(t("chat_returned_done"), { when: timeAgo(s.finishedAt) }))}</span>`;
+  }
+  // Still out with this member (handed over on this request, not back yet).
+  if (!s.handedAt || book.status !== "Borrowed" || book.tier === "pass-along") return "";
+  if (role === "owner") {
+    return `<button type="button" data-my-action="returned" data-book-id="${escapeHtml(String(book.id))}" class="book-btn-primary chat-msg-action cursor-pointer">${escapeHtml(t("my_btn_returned"))}</button>`;
+  }
+  return `<span class="chat-msg-note">${escapeHtml(fillTemplate(t("chat_returned_waiting"), { name: book.owner || t("member_fallback") }))}</span>`;
+}
+
+function bubbleHtml(m, role, round) {
   const mine = m.from === role;
   const tag = m.kind === "status" ? t("chat_tag_status") : m.kind === "returned" ? t("chat_tag_returned") : "";
   return `<div class="chat-msg ${mine ? "is-mine" : "is-theirs"}">
       ${tag ? `<span class="chat-tag">${escapeHtml(tag)}</span>` : ""}
       <p class="chat-text">${escapeHtml(m.text)}</p>
       <span class="chat-time" title="${escapeHtml(exactTime(m.at))}">${escapeHtml(timeAgo(m.at))}</span>
+      ${m.kind === "returned" ? returnedNoteHtml(m, role, round) : ""}
     </div>`;
 }
 
@@ -306,6 +339,7 @@ function threadHtml(id) {
         <h4 class="book-title">${escapeHtml(book?.title || chat?.bookTitle || "")}</h4>
         <p class="text-xs text-sepia mt-0.5">${escapeHtml(fillTemplate(t(role === "member" ? "chat_with_owner" : "chat_with_member"), { name: who }))} · <button type="button" data-my-action="my-req" data-request-id="${escapeHtml(id)}" data-book-id="${escapeHtml(bookId)}" class="book-btn-link cursor-pointer">${escapeHtml(t("chat_open_request"))} →</button></p>
       </div>
+      ${chatProgressHtml(chat || { id, bookId, memberName })}
       <div class="chat-messages" id="chat-messages">
         ${timelineHtml(chat || { id, bookId, memberName }, messages, role)}
       </div>
@@ -319,13 +353,24 @@ function threadHtml(id) {
 }
 
 // Messages and what happened with the book, in time order.
+const SKEW_MS = 10 * 60 * 1000;
 function timelineHtml(chat, messages, role) {
   const events = chatEvents(chat);
   const hintKey = role === "member" ? "chat_start_hint" : "chat_start_hint_owner";
   if (!messages.length && !events.length) return `<p class="text-xs text-sepia">${escapeHtml(t(hintKey))}</p>`;
+  const round = chatRound(chat);
+  // Messages carry the sender's device time, the steps the server's: a few
+  // seconds apart can put "returned the book" above the "I've returned it"
+  // that asked for it. A step never goes above the message that led to it.
+  const returnMsgs = messages.filter((m) => m.kind === "returned").map((m) => m.at);
+  const sortAt = (e) => {
+    if (e.key !== "returned") return e.at;
+    const before = returnMsgs.filter((at) => at > e.at && at - e.at < SKEW_MS);
+    return before.length ? Math.max(...before) + 1 : e.at;
+  };
   const items = [
-    ...messages.map((m) => ({ at: m.at, html: bubbleHtml(m, role) })),
-    ...events.map((e) => ({ at: e.at, html: `<p class="chat-event chat-event-${e.key}"><span>${escapeHtml(e.text)}</span> · <span title="${escapeHtml(exactTime(e.at))}">${escapeHtml(timeAgo(e.at))}</span></p>` }))
+    ...messages.map((m) => ({ at: m.at, html: bubbleHtml(m, role, round) })),
+    ...events.map((e) => ({ at: sortAt(e), html: `<p class="chat-event chat-event-${e.key}"><span>${escapeHtml(e.text)}</span> · <span title="${escapeHtml(exactTime(e.at))}">${escapeHtml(timeAgo(e.at))}</span></p>` }))
   ].sort((a, b) => a.at - b.at);
   const hint = !messages.length ? `<p class="text-xs text-sepia">${escapeHtml(t(hintKey))}</p>` : "";
   return items.map((x) => x.html).join("") + hint;

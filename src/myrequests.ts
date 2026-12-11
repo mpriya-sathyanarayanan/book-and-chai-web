@@ -210,6 +210,7 @@ function myRequestLine(x) {
     state === "cancelled" && r.type === "Waitlist" ? t("my_req_state_left_waitlist")
     : round?.outcome === "returned" ? fillTemplate(t("my_req_state_returned"), { when: timeAgo(round.at) })
     : round?.outcome === "passed" ? fillTemplate(t("my_req_state_passed_to_you"), { when: timeAgo(round.at) })
+    : round?.outcome === "loading" ? t("my_req_state_loading")
     : again ? t(`my_req_state_ended_${again}`)
     : state === "waiting" && book?.status === "Available" ? t("my_req_state_waiting_available") : t(`my_req_state_${state}`);
   return `<span class="block text-[11px] text-sepia mt-1">${asked} · ${when}</span>
@@ -254,9 +255,11 @@ function requestCardHtml({ r, book }, { requestDetails, showStatus, progress, en
   const expanded = appState.expandedRequestIds.has(requestId) || appState.confirmCancelId === requestId;
   const handoff = [handoffLabel(r.handoff), r.station].filter(Boolean).join(" · ");
   // ended: "done" (the round went to the end: returned, or passed along to
-  // the reader) or any other true value (it ended without that).
+  // the reader), "progress" (still going: waiting for the owner, or the book
+  // is with the reader), false (no tag) or any other true value (it ended
+  // without the book changing hands).
   const historyStatus = r.cancelledAt ? (r.type === "Waitlist" ? "my_req_state_left_waitlist" : "my_req_state_cancelled")
-    : ended === "done" ? "my_req_done_tag" : ended ? "my_req_ended_tag" : "";
+    : ended === "done" ? "my_req_done_tag" : ended === "progress" ? "my_req_progress_tag" : ended ? "my_req_ended_tag" : "";
   return `
     <details class="my-card my-request-card" data-my-req="${escapeHtml(String(r.bookId))}" data-request-id="${escapeHtml(requestId)}"${expanded ? " open" : ""}>
       <summary class="my-request-summary">
@@ -310,13 +313,18 @@ export function renderMyRequestsPanel() {
             : active ? (handedNow ? (passedOn ? "step_passed_along" : "step_handed_over") : "step_requested")
             : round?.outcome === "returned" ? "step_returned"
             : round?.outcome === "passed" ? "step_passed_along"
+            : round?.outcome === "loading" ? "my_req_state_loading"
             : "my_req_ended_tag";
           const requestDetails = `<span class="block text-[11px] text-ink">${escapeHtml(fillTemplate(t("my_req_incoming"), { name }))}${requestedAt ? ` · <span title="${escapeHtml(exactTime(requestedAt))}">${escapeHtml(timeAgo(requestedAt))}</span>` : ""}</span>
             ${requestedAt || r.cancelledAt ? `<span class="my-req-state block text-xs text-ink mt-1">${escapeHtml(t(stateKey))}</span>` : ""}`;
-          const finished = passedOn || (round && round.outcome !== "ended");
+          const finished = passedOn || round?.outcome === "returned" || round?.outcome === "passed";
+          // No Completed / Ended tag until the history says which.
+          const unknown = !passedOn && round?.outcome === "loading";
           return requestCardHtml(x, {
             requestDetails, showStatus: Boolean(active), progress,
-            ended: r.type === "Request" && (!active || passedOn) ? (finished ? "done" : true) : false,
+            ended: r.type !== "Request" ? false
+              : (!active || passedOn) ? (unknown ? false : finished ? "done" : true)
+              : "progress",
             // A conversation can only start while the request is mine.
             conversation: chat || (mine && !r.cancelledAt) ? conversationButtonHtml("owner", requestId, chat) : ""
           });
@@ -342,11 +350,16 @@ export function renderMyRequestsPanel() {
         const historical = state === "ended" || state === "cancelled";
         const showProgress = book && !waitingOnly && !(historical && r.type === "Waitlist");
         const chat = memberData.chats.get(requestId);
+        const round = state === "ended" && book && r.type !== "Waitlist" ? myRoundProgress(book, reqTime(r)) : null;
         return requestCardHtml(x, {
           requestDetails: myRequestLine(x),
           showStatus: Boolean(book && latest && !waitingOnly),
-          ended: (state === "with_me" && book?.tier === "pass-along") || (state === "ended" && book && r.type !== "Waitlist" && myRoundProgress(book, reqTime(r)).outcome !== "ended")
+          // No Completed / Ended tag while the history that tells which is loading.
+          ended: (state === "with_me" && book?.tier === "pass-along") || round?.outcome === "returned" || round?.outcome === "passed"
             ? "done"
+            : round?.outcome === "loading" ? false
+            // Still going: waiting for the owner, or a Lend book with me.
+            : r.type !== "Waitlist" && (state === "live" || state === "with_me") ? "progress"
             : state === "ended" || state === "gone",
           notice: other ? t("req_other_copy") : "",
           progress: showProgress ? (historical ? myRoundProgress(book, reqTime(r)).html : progressStepsHtml(book)) : "",

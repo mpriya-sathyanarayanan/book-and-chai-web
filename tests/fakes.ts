@@ -14,6 +14,8 @@ export const fake = {
   listeners: [] as Listener[],
   /** Return an error to make a write fail, e.g. (op, path) => path.includes("/books/") ? err : null */
   failWrite: null as null | ((op: string, path: string) => unknown),
+  /** Return an error to make a one-time read (getDocs) fail, e.g. (path) => path.endsWith("/events") ? err : null */
+  failRead: null as null | ((path: string) => unknown),
   emails: [] as { serviceId: string; templateId: string; params: Record<string, unknown> }[],
   fetches: [] as { url: string; body: unknown }[],
   /** Calls to the circle's mail helper (Apps Script), and the emails it would send. */
@@ -39,6 +41,7 @@ export function resetFake(seed: Record<string, Record<string, unknown>> = {}) {
   fake.writes = [];
   fake.deletes = [];
   fake.failWrite = null;
+  fake.failRead = null;
   fake.emails = [];
   fake.fetches = [];
   fake.helperCalls = [];
@@ -149,6 +152,8 @@ export const firestoreModule = {
     notifyAll();
   },
   getDocs: async (ref: Ref) => {
+    const injected = fake.failRead?.(ref.path);
+    if (injected) throw injected;
     const docs = childrenOf(ref.path, ref.filters);
     return { forEach: (fn: (d: unknown) => void) => docs.forEach((d) => fn({ id: d.id, data: () => d.data })) };
   },
