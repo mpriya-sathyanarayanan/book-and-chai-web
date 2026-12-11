@@ -17,5 +17,6 @@ export const appState = {
   confirmCancelId: "",
   expandedRequestIds: new Set(),
   collapsedBookIds: new Set(),
-  openChatId: "" // My page → Messages: the chat that is open ("" = the list)
+  openChatId: "", // My page → Messages: the chat that is open ("" = the list)
+  chatArchivedOpen: false // My page → Messages: the Archived group is open
 };

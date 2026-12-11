@@ -781,17 +781,41 @@ details.my-reports > summary > span:first-child { flex: 1; }
 .chat-row.is-unread .chat-row-last { font-weight: 600; color: var(--bc-ink); }
 .chat-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--bc-gold); vertical-align: middle; }
 .chat-head { margin: 8px 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--bc-line); }
-.chat-messages { display: flex; flex-direction: column; gap: 8px; max-height: 340px; overflow-y: auto; overscroll-behavior: contain; padding: 4px 2px 8px; }
-.chat-msg { max-width: 78%; padding: 8px 12px; border-radius: 14px; font-size: 13px; line-height: 1.45; }
-.chat-msg.is-mine { align-self: flex-end; background: var(--bc-green); color: #fff; border-bottom-right-radius: 4px; }
-.chat-msg.is-theirs { align-self: flex-start; background: var(--bc-soft); color: var(--bc-ink); border: 1px solid var(--bc-line); border-bottom-left-radius: 4px; }
+.chat-messages { display: flex; flex-direction: column; gap: 12px; max-height: 440px; overflow-y: auto; overscroll-behavior: contain; padding: 4px 2px 8px; }
+/* Mine on the right, theirs on the left, each under its writer's name. The logo's two
+   colours: saffron for the requester, indigo for the owner. */
+.chat-msg-row { display: flex; flex-direction: column; max-width: 80%; }
+.chat-msg-row.is-mine { align-self: flex-end; align-items: flex-end; }
+.chat-msg-row.is-theirs { align-self: flex-start; align-items: flex-start; }
+.chat-msg-who { margin: 0 4px 3px; font-size: 11px; font-weight: 700; color: var(--bc-ink); }
+.chat-msg { padding: 10px 14px; border-radius: 18px; font-size: 14px; line-height: 1.5; color: var(--bc-ink); }
+.chat-msg.is-requester { background: var(--bc-gold); color: var(--bc-ink); }
+.chat-msg.is-owner { background: var(--bc-green); color: #fff; }
 .chat-text { margin: 0; white-space: pre-wrap; word-break: break-word; }
-.chat-time { display: block; margin-top: 2px; font-size: 10px; opacity: .7; }
-.chat-msg.is-mine .chat-time { text-align: right; }
+.chat-time { display: block; margin-top: 6px; font-size: 11px; opacity: .75; }
+.chat-msg-row.is-cont { margin-top: -8px; }
+.chat-seen { margin: 3px 6px 0; font-size: 11px; color: var(--bc-muted); }
+.chat-link { color: inherit; text-decoration: underline; word-break: break-all; }
+/* A line for each day between the messages. */
+.chat-day { display: flex; align-items: center; gap: 10px; margin: 4px 0; font-size: 11px; font-weight: 600; color: var(--bc-muted); }
+.chat-day::before, .chat-day::after { content: ""; flex: 1; height: 1px; background: var(--bc-line); }
+.chat-handover { margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--bc-ink); }
+.chat-item-main { display: flex; align-items: stretch; gap: 6px; }
+.chat-item-main .chat-row { flex: 1; min-width: 0; }
+/* One box beside each chat: Delete on top, Archive below. */
+.chat-actions { flex: none; display: flex; flex-direction: column; width: 40px; border: 1px solid var(--bc-line); border-radius: 12px; background: #fff; overflow: hidden; }
+.chat-action { flex: 1; display: flex; align-items: center; justify-content: center; background: none; border: 0; color: var(--bc-muted); }
+.chat-action + .chat-action { border-top: 1px solid var(--bc-line); }
+.chat-action svg { width: 16px; height: 16px; }
+.chat-delete:hover { color: var(--bc-rust); background: var(--bc-rust-tint); }
+.chat-archive:hover { color: var(--bc-ink); background: var(--bc-soft); }
+.chat-archived { margin-top: 16px; }
+.chat-archived > summary { margin-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--bc-muted); }
+.chat-delete-confirm { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--bc-rust-tint); font-size: 13px; color: var(--bc-ink); }
+.chat-closed { margin: 0; padding: .9rem 1.1rem 1rem; border-top: 1px solid var(--bc-line); background: var(--bc-soft); font-size: 13px; color: var(--bc-muted); text-align: center; }
+.chat-count { font-size: 11px; color: var(--bc-muted); }
 .chat-tag { display: inline-block; margin-bottom: 3px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; opacity: .8; }
 .chat-compose { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--bc-line); }
-.chat-chip { display: inline-block; margin-bottom: 6px; padding: 3px 10px; border: 1px solid var(--bc-line); border-radius: 999px; background: #fff; font-size: 11px; color: var(--bc-text); }
-.chat-chip:hover { border-color: var(--bc-green); color: var(--bc-ink); }
 /* What happened with the book, between the chat messages. */
 .chat-event { align-self: center; margin: 2px 0; padding: 3px 12px; border-radius: 999px; background: var(--bc-soft); border: 1px solid var(--bc-line); font-size: 11px; color: var(--bc-muted); text-align: center; }
 .chat-event-returned, .chat-event-passed, .chat-event-passed_on { background: var(--bc-green-tint); color: var(--bc-green); }
@@ -805,12 +829,13 @@ details.my-reports > summary > span:first-child { flex: 1; }
 .chat-progress { padding: .8rem 1.1rem .7rem; background: #fff; border-bottom: 1px solid var(--bc-line); }
 .chat-msg-note { display: block; margin-top: 6px; padding-top: 6px; border-top: 1px solid currentColor; border-top-color: color-mix(in srgb, currentColor 20%, transparent); font-size: 11px; font-weight: 600; opacity: .9; }
 .chat-msg-note.is-done { color: var(--bc-green); }
-.chat-msg.is-mine .chat-msg-note.is-done { color: #fff; }
+.chat-msg.is-owner .chat-msg-note.is-done { color: #fff; }
 .chat-msg-action { display: inline-flex; margin-top: 8px; }
 .chat-back { display: inline-flex; align-items: center; gap: .3rem; margin-bottom: .75rem; padding: .35rem .85rem; border-radius: 999px; font-size: .8rem; font-weight: 600; color: #fff; background: var(--bc-ink); border: 1px solid var(--bc-ink); }
 .chat-back:hover { background: var(--bc-green-dark); }
 .chat-thread .chat-messages { padding: 1rem 1.1rem; }
 .chat-thread .chat-compose { margin: 0; padding: .9rem 1.1rem 1rem; background: #fff; }
+.chat-input { display: block; width: 100%; padding: 10px 12px; border: 1px solid var(--bc-line); border-radius: 12px; background: #fff; font-size: 14px; color: var(--bc-ink); resize: none; overflow-y: auto; }
 .chat-compose textarea:focus-visible { outline: none !important; border-color: var(--bc-green) !important; box-shadow: 0 0 0 1px var(--bc-green); }
 /* My page cards: action buttons keep their natural width, left-aligned,
    all the same height (filled and outlined alike). */
