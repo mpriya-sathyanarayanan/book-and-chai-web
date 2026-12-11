@@ -250,8 +250,9 @@ export const authModule = {
   },
   // The member site signs in anonymously and never waits for this. The admin
   // page does: tests set fake.adminUser to be signed in there with Google.
-  onAuthStateChanged: (_auth: unknown, cb: (u: unknown) => void) => {
-    if (fake.adminUser) setTimeout(() => cb(fake.adminUser), 0);
+  onAuthStateChanged: (auth: typeof authState, cb: (u: unknown) => void) => {
+    // Like Firebase: the signed-in user is also auth.currentUser.
+    if (fake.adminUser) setTimeout(() => { auth.currentUser = fake.adminUser; cb(fake.adminUser); }, 0);
     return () => {};
   },
   GoogleAuthProvider: class { setCustomParameters() {} },
@@ -268,6 +269,7 @@ function mailHelper(body: Record<string, unknown>) {
   fake.helperCalls.push({ action: String(body.action), body });
   const answer = fake.helperAnswer?.(String(body.action), body);
   if (answer) return answer;
+  if (body.action === "quota") return { ok: true, remaining: 97 };
   const me = sessionMemberId();
   if (body.action === "welcome") {
     // Only to the address whose hash is in the new directory entry.
