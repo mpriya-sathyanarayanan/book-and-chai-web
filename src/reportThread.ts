@@ -57,9 +57,3 @@ export function reportProgress(rep: Report) {
     status
   };
 }
-
-/** The newest message from someone other than `role`, if any. */
-export function lastMessageNotFrom(rep: Report, role: ReportRole): ReportMessage | null {
-  const others = (rep.messages || []).filter((m) => m.from !== role);
-  return others[others.length - 1] || null;
-}

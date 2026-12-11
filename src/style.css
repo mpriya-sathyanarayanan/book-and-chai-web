@@ -81,8 +81,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .btn-primary:hover { background: var(--bc-green-dark); transform: translateY(-1px); }
 .btn-outline { background: #fff; color: var(--bc-ink); border-color: var(--bc-line); }
 .btn-outline:hover { border-color: var(--bc-ink); }
-.btn-light { background: #fff; color: var(--bc-green-dark); }
-.btn-light:hover { background: var(--bc-green-tint); }
+
 .text-link { font-weight: 600; color: var(--bc-green); text-decoration: underline; text-underline-offset: 4px; }
 .text-link:hover { color: var(--bc-green-dark); }
 
@@ -109,15 +108,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .brand-dot { width: .7rem; height: .7rem; border-radius: 999px; background: var(--bc-gold); box-shadow: .38rem 0 0 var(--bc-green); margin-right: .38rem; }
 .confirmation-brand { font-size: 1.15rem; margin-bottom: .55rem; }
 #toast-container .confirmation-brand { background: #fff; border-radius: .5rem; padding: .2rem .55rem; }
-.nav-link { color: var(--bc-text); font-weight: 500; }
-.nav-link:hover { color: var(--bc-green); }
+
 .lang-toggle { display: inline-flex; padding: 3px; border: 1px solid var(--bc-line); border-radius: 999px; background: var(--bc-soft); }
 .lang-toggle button { padding: .35rem .7rem; border-radius: 999px; font-size: .75rem; font-weight: 600; color: var(--bc-muted); }
 .lang-toggle button:hover { color: var(--bc-ink); }
 #lang-btn-en.is-active, #lang-btn-ja.is-active { background: var(--bc-green); color: #fff; box-shadow: 0 2px 6px rgba(30, 42, 74, .25); }
-.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 2.4rem; height: 2.4rem; border-radius: 999px; border: 1px solid var(--bc-line); background: #fff; color: var(--bc-ink); }
-.drawer-link { display: block; width: 100%; text-align: left; padding: .7rem .9rem; border-radius: 10px; font-size: .875rem; color: var(--bc-text); }
-.drawer-link:hover { background: var(--bc-soft); color: var(--bc-ink); }
 
 /* ---------- Site backdrop ---------- */
 .site-background { isolation: isolate; background: #faf6ed; }
@@ -145,8 +140,7 @@ body.is-member .hero { display: grid; align-content: center; }
 @media (min-width: 640px) {
   .hero { min-height: calc(100svh - 72px); }
 }
-.pill { display: inline-flex; align-items: center; gap: .55rem; padding: .4rem .85rem; border-radius: 999px; background: var(--bc-green-tint); color: var(--bc-green); font-size: .78rem; font-weight: 600; }
-.pill-dot { width: .45rem; height: .45rem; border-radius: 999px; background: var(--bc-green); box-shadow: 0 0 0 4px rgba(30, 42, 74, .15); }
+
 .hero-title {
   margin-top: 0; color: var(--bc-green);
   font-size: clamp(1.875rem, calc(6.51vw - .729rem), 3.4375rem); line-height: 1.05; font-weight: 700; letter-spacing: -.035em;
@@ -298,23 +292,18 @@ html[lang="ja"] .section-title { letter-spacing: 0; }
 .book-note { margin-top: .6rem; font-size: .84rem; line-height: 1.55; color: var(--bc-text); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .status-dot { display: inline-block; width: .45rem; height: .45rem; border-radius: 999px; margin-right: .35rem; vertical-align: middle; }
 .book-actions { margin-top: auto; padding-top: 1rem; display: flex; align-items: center; justify-content: space-between; gap: .75rem; border-top: 1px solid var(--bc-line); }
-.book-actions-wrap { margin-top: 1rem; }
+
 .book-btn-primary { padding: .55rem 1rem; border-radius: 999px; font-size: .8rem; font-weight: 600; background: var(--bc-green); color: #fff; }
 .book-btn-primary:hover { background: var(--bc-green-dark); }
 .book-btn-secondary { padding: .55rem 1rem; border-radius: 999px; font-size: .8rem; font-weight: 600; background: var(--bc-soft); color: var(--bc-ink); border: 1px solid var(--bc-line); }
 .book-btn-secondary:hover { border-color: var(--bc-ink); }
-.book-btn-link { font-size: .78rem; font-weight: 500; color: var(--bc-muted); }
-.book-btn-link:hover { color: var(--bc-ink); }
+
 #empty-state { border: 1px dashed var(--bc-line); border-radius: var(--bc-radius); margin-top: 1.5rem; background: #fff; }
 
 /* Pledge */
 .pledge-card { padding: 1.5rem; border-radius: var(--bc-radius); border: 1px solid var(--bc-line); background: #fff; }
 .pledge-title { margin-top: 1rem; font-size: 1rem; font-weight: 700; }
 .pledge-desc { margin-top: .45rem; font-size: .88rem; line-height: 1.6; color: var(--bc-text); }
-
-/* Mail & handoff */
-.handoff-card { display: flex; flex-direction: column; gap: 1.25rem; padding: clamp(1.5rem, 4vw, 2.25rem); border-radius: var(--bc-radius); border: 1px solid var(--bc-line); background: #fff; box-shadow: var(--bc-shadow-sm); }
-@media (min-width: 768px) { .handoff-card { flex-direction: row; align-items: center; gap: 1.75rem; } }
 
 /* FAQ */
 .faq-list { display: flex; flex-direction: column; gap: .75rem; }
@@ -324,8 +313,6 @@ html[lang="ja"] .section-title { letter-spacing: 0; }
 .faq-item summary::after { content: "+"; flex-shrink: 0; font-size: 1.3rem; font-weight: 400; color: var(--bc-green); transition: transform .2s ease; }
 .faq-item[open] summary::after { transform: rotate(45deg); }
 .faq-item p { padding: 0 1.3rem 1.2rem; font-size: .92rem; line-height: 1.7; color: var(--bc-text); }
-
-/* CTA band */
 
 /* Footer */
 .site-footer { padding: 1.75rem 0 1.25rem; background: var(--bc-green-dark); color: #fff; }
@@ -338,7 +325,6 @@ html[lang="ja"] .section-title { letter-spacing: 0; }
 @media (max-width: 767px) {
   .footer-list :is(a, button) { min-height: 2rem; }
 }
-
 
 /* Header menu button */
 .menu-btn { display: inline-flex; align-items: center; gap: .45rem; height: 2.4rem; padding: 0 .85rem; border-radius: 999px; border: 1px solid var(--bc-line); background: #fff; color: var(--bc-ink); font-size: .8rem; font-weight: 600; }
@@ -526,12 +512,10 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
 .book-btn-chat .chat-dot { position: absolute; top: -1px; right: -1px; }
 .book-btn-chat + .book-btn-share { margin-left: 0; }
 .book-btn-share:hover { border-color: var(--bc-green); color: var(--bc-green); background: var(--bc-green-tint); }
-.book-actions .book-btn-link { margin-left: .4rem; }
 
 /* Standalone links: no underline until hover (links inside sentences keep theirs) */
-.link-quiet, .book-btn-link { text-decoration: none !important; }
-.link-quiet:hover, .book-btn-link:hover { text-decoration: underline !important; text-decoration-color: var(--bc-gold) !important; text-decoration-thickness: 2px !important; text-underline-offset: 4px; }
-.book-btn-link:hover { color: var(--bc-green); }
+.link-quiet { text-decoration: none !important; }
+.link-quiet:hover { text-decoration: underline !important; text-decoration-color: var(--bc-gold) !important; text-decoration-thickness: 2px !important; text-underline-offset: 4px; }
 
 /* ---------- Member login, My page and book progress ---------- */
 .member-btn { display: inline-flex; align-items: center; gap: .45rem; height: 2.4rem; padding: 0 .85rem; border-radius: 999px; border: 1px solid var(--bc-line); background: #fff; color: var(--bc-ink); font-size: .8rem; font-weight: 600; }
@@ -603,8 +587,7 @@ html[lang="ja"] .hero-title, html[lang="ja"] .section-title, html[lang="ja"] .jo
 
 /* Logged in (body.is-member): hide Join / Log in, show My page. */
 body.is-member .guest-only, body:not(.is-member) .member-only { display: none !important; }
-.drawer-strong { font-weight: 600; color: var(--bc-ink); }
-.drawer-quiet { font-size: .8rem; color: var(--bc-muted); }
+
 @keyframes hint-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(224, 165, 38, .55); } 50% { box-shadow: 0 0 0 6px rgba(224, 165, 38, 0); } }
 .hint-pulse { border-color: var(--bc-gold) !important; animation: hint-pulse 1.2s ease-in-out 4; }
 
@@ -651,7 +634,7 @@ body.is-member .guest-only, body:not(.is-member) .member-only { display: none !i
 #my-panel .conversation-btn { min-height: 1.75rem; padding: .2rem .55rem; font-size: .75rem; }
 #my-panel .conversation-btn svg { width: .8rem; height: .8rem; }
 .my-request-card .conversation-btn { margin-inline-start: auto; }
-.my-ask { background: var(--bc-gold-tint); border: 1px solid rgba(224, 165, 38, .4); border-radius: 12px; padding: .65rem .75rem; }
+
 .progress-steps .step-contacted { color: var(--bc-gold-ink); font-weight: 600; }
 
 /* Join pop-up (replaces the old closing banner): lower right, logged-out
@@ -720,9 +703,6 @@ body.is-member .guest-only, body:not(.is-member) .member-only { display: none !i
 .book-btn-secondary.is-waiting { cursor: default; color: var(--bc-ink); background: var(--bc-paper-deep, #eef0f5); border-style: dashed; opacity: .85; }
 .book-btn-secondary.is-waiting:hover { border-color: var(--bc-line); }
 
-/* My page → Requests: my status messages about a book */
-.my-reports { border-top: 1px dashed var(--bc-line); padding-top: .6rem; }
-
 /* My page uses document scrolling and a two-column list on wider screens. */
 #my-page { min-height: 65vh; padding-block: clamp(2rem, 4vw, 3.5rem); }
 .on-my-page #join-popup { display: none; }
@@ -736,54 +716,11 @@ body.is-member .guest-only, body:not(.is-member) .member-only { display: none !i
   .my-page-box #my-panel > .my-card { margin-bottom: 0; }
 }
 
-/* Status message conversation (My page): progress, messages, reply box */
-.rep-card { margin-top: .6rem; border: 1px solid var(--bc-line); border-radius: 10px; padding: .7rem .8rem; background: #fff; }
-.rep-card.rep-resolved { background: var(--bc-soft); }
-.rep-status { font-size: .75rem; font-weight: 600; color: var(--bc-ink); margin: .2rem 0 .45rem; }
-.rep-resolved .rep-status { color: var(--bc-green); }
-.rep-msgs { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .4rem; }
-.rep-msg { max-width: 88%; padding: .4rem .6rem; border-radius: 10px; background: var(--bc-soft); }
-.rep-msg.is-mine { align-self: flex-end; background: var(--bc-gold-tint, #fbf3df); }
-.rep-msg.from-admin:not(.is-mine) { background: #eef1f8; }
-.rep-meta { font-size: .65rem; color: var(--bc-muted); }
-.rep-text { font-size: .78rem; color: var(--bc-ink); white-space: pre-wrap; overflow-wrap: anywhere; }
-.rep-form { margin-top: .5rem; }
-.rep-form textarea { width: 100%; padding: .4rem .6rem; border: 1px solid var(--bc-line); border-radius: 8px; font-size: .78rem; background: #fff; }
-.rep-form .book-actions { margin-top: .4rem; justify-content: flex-start; gap: .75rem; }
-
-/* Report status while my previous message about the book is still open */
-.book-btn-link.is-done { cursor: default; color: var(--bc-muted); text-decoration: none; }
-
 /* ---------- My page polish ---------- */
 .my-id-line { letter-spacing: .01em; }
 .my-page-box .my-tabs { margin-top: 1.1rem !important; }
 .my-card { padding: 1.1rem 1.25rem; box-shadow: 0 1px 2px rgba(30, 42, 74, .04); }
 .my-card .book-title { line-height: 1.25; }
-/* Status messages: one fold-out line, then the conversations */
-details.my-reports { border-top: 1px dashed var(--bc-line); margin-top: .9rem; padding-top: .7rem; }
-details.my-reports > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: .75rem; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--bc-muted); }
-details.my-reports > summary::-webkit-details-marker { display: none; }
-details.my-reports > summary::before { content: "▸"; margin-right: .4rem; transition: transform .15s; display: inline-block; }
-details.my-reports[open] > summary::before { transform: rotate(90deg); }
-details.my-reports > summary > span:first-child { flex: 1; }
-.rep-chip { text-transform: none; letter-spacing: 0; font-size: .7rem; font-weight: 600; padding: .15rem .55rem; border-radius: 999px; background: var(--bc-soft); color: var(--bc-ink); }
-.rep-chip-resolved { background: var(--bc-green-tint); color: var(--bc-green); }
-.rep-chip-replied { background: #fbf3df; color: #8a5a00; }
-.rep-chip-waiting { background: #eef1f8; color: #1e2a4a; }
-.rep-card { border-radius: 12px; padding: .8rem .9rem; }
-.rep-card.rep-resolved { background: #fafbfc; }
-.rep-msg { font-size: .78rem; }
-
-/* A message's progress: Sent → Replied → Closed */
-.rep-steps { display: flex; list-style: none; padding: 0; margin: 0 0 .55rem; }
-.rep-step { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; font-size: .68rem; color: var(--bc-muted); position: relative; }
-.rep-step::before { content: ""; position: absolute; top: .35rem; left: -50%; width: 100%; height: 2px; background: var(--bc-line); }
-.rep-step:first-child::before { display: none; }
-.rep-step.is-done::before { background: var(--bc-gold); }
-.rep-dot { width: .75rem; height: .75rem; border-radius: 50%; border: 2px solid var(--bc-line); background: #fff; position: relative; z-index: 1; margin-bottom: .2rem; }
-.rep-step.is-done { color: var(--bc-ink); font-weight: 600; }
-.rep-step.is-done .rep-dot { background: var(--bc-gold); border-color: var(--bc-gold); }
-.rep-time { font-weight: 400; color: var(--bc-muted); font-size: .62rem; }
 
 /* ---------- My page → Messages (chats about a book) ---------- */
 .chat-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -792,7 +729,7 @@ details.my-reports > summary > span:first-child { flex: 1; }
 .chat-row.is-unread { background: var(--bc-gold-tint); border-color: rgba(224, 165, 38, .45); }
 .chat-row-title { font-weight: 600; color: var(--bc-ink); font-size: 14px; }
 .chat-row-time { grid-row: 1; grid-column: 2; font-size: 11px; color: var(--bc-muted); white-space: nowrap; }
-.chat-row-who { grid-column: 1 / -1; font-size: 12px; color: var(--bc-muted); }
+
 .chat-row-last { grid-column: 1 / -1; font-size: 12px; color: var(--bc-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-row.is-unread .chat-row-last { font-weight: 600; color: var(--bc-ink); }
 .chat-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--bc-gold); vertical-align: middle; }
@@ -827,8 +764,7 @@ details.my-reports > summary > span:first-child { flex: 1; }
 .chat-action { transition: background-color .15s, color .15s; }
 .chat-delete:hover, .chat-archive:hover, .chat-action:focus-visible { color: #fff; background: var(--bc-green); }
 .chat-action:focus-visible { outline: none; }
-.chat-archived { margin-top: 16px; }
-.chat-archived > summary { margin-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--bc-muted); }
+
 .chat-delete-confirm { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--bc-rust-tint); font-size: 13px; color: var(--bc-ink); }
 .chat-closed { margin: 0; padding: .9rem 1.1rem 1rem; border-top: 1px solid var(--bc-line); background: var(--bc-soft); font-size: 13px; color: var(--bc-muted); text-align: center; }
 .chat-count { font-size: 11px; color: var(--bc-muted); }
@@ -868,8 +804,7 @@ details.my-reports > summary > span:first-child { flex: 1; }
 /* Notifications: the first line is the header (bold, larger); Progress is a
    visible button, not grey link text. */
 .my-notif-title { font-size: .9rem; font-weight: 700; color: var(--bc-ink); line-height: 1.35; }
-.my-progress-btn { display: inline-flex; align-items: center; gap: .3rem; min-height: 2.2rem; padding: .35rem .95rem; border: 1px solid var(--bc-green) !important; color: var(--bc-green); background: var(--bc-green-tint); }
-.my-progress-btn:hover { background: var(--bc-green); color: #fff; }
+
 /* A Pass Along book passed to a reader: shown dimmed and soft until it's
    passed on again (no Waitlist, share or Message owner). */
 .book-card.is-passed { opacity: .55; filter: grayscale(.6) blur(.4px); }
@@ -904,8 +839,7 @@ details.my-reports > summary > span:first-child { flex: 1; }
 .my-notif .my-notif-title { font-size: .92rem; font-weight: 600; line-height: 1.4; }
 .my-notif-time { margin-top: .2rem; font-size: .75rem; color: var(--bc-muted); }
 .my-notif-actions { justify-self: end; }
-.my-notif .my-progress-btn { min-height: 2rem; padding: .3rem .85rem; font-size: .8rem; border-color: var(--bc-line) !important; background: #fff; color: var(--bc-ink); border-radius: 999px; }
-.my-notif .my-progress-btn:hover { border-color: var(--bc-green) !important; background: var(--bc-green); color: #fff; }
+
 @media (max-width: 640px) {
   .my-notifs > li.my-notif { grid-template-columns: auto minmax(0, 1fr); column-gap: .75rem; }
   .my-notif-icon { width: 2rem; height: 2rem; border-radius: 10px; }
@@ -1009,7 +943,6 @@ html[lang="ja"] .my-page-greeting { font-family: "Newsreader", "Noto Serif JP", 
 .chat-action { flex: none; width: 2rem; height: 2rem; border-radius: 999px; }
 .chat-action + .chat-action { border-top: 0; }
 .chat-item .chat-delete-confirm { margin: 0 1rem .85rem; background: var(--bc-green-tint); }
-.chat-archived > summary { margin: 0 0 .6rem; }
 
 .chat-back { background: #fff; color: var(--bc-ink); border-color: var(--bc-line); }
 .chat-back:hover { background: var(--bc-green); color: #fff; border-color: var(--bc-green); }
@@ -1096,10 +1029,9 @@ html[lang="ja"] .my-page-greeting { font-family: "Newsreader", "Noto Serif JP", 
    Computer: one card, the list on the left, the open conversation on the
    right. Phone: the list, or the open conversation full width with ←. */
 .chat-layout { border: 1px solid var(--bc-line); border-radius: 16px; background: #fff; box-shadow: var(--bc-shadow-sm); overflow: hidden; }
-.chat-pane-title { padding: .85rem 1.1rem; border-bottom: 1px solid var(--bc-line); font-size: .95rem; font-weight: 700; color: var(--bc-ink); }
+
 .chat-layout .chat-list { border: 0; border-radius: 0; box-shadow: none; }
-.chat-layout .chat-archived { margin: 0; padding: .6rem 1.1rem; border-top: 1px solid var(--bc-line); }
-.chat-layout .chat-archived .chat-list { margin: 0 -1.1rem; }
+
 .chat-layout .chat-thread { border: 0; border-radius: 0; box-shadow: none; }
 .chat-row.is-active { box-shadow: inset 3px 0 0 var(--bc-gold); }
 .chat-item-main:has(.chat-row.is-active) { background: var(--bc-green-tint); }
@@ -1108,7 +1040,7 @@ html[lang="ja"] .my-page-greeting { font-family: "Newsreader", "Noto Serif JP", 
 @media (max-width: 899px) {
   .chat-layout.has-open .chat-pane-list { display: none; }
   .chat-layout:not(.has-open) .chat-pane-thread { display: none; }
-  .chat-layout.has-open .chat-pane-title { display: none; }
+
 }
 @media (min-width: 900px) {
   .chat-layout { display: grid; grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr); height: min(78vh, 44rem); }
@@ -1162,7 +1094,7 @@ html[lang="ja"] .my-page-greeting { font-family: "Newsreader", "Noto Serif JP", 
 .chat-search svg { flex: none; width: 1rem; height: 1rem; }
 .chat-search input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: .88rem; color: var(--bc-ink); outline: none; }
 .chat-layout > .chat-filters { grid-column: 1 / -1; }
-.chat-pane-title { display: none; }
+
 @media (max-width: 899px) {
   .chat-layout.has-open .chat-toolbar, .chat-layout.has-open > .chat-filters { display: none; }
   .chat-search { max-width: none; }
@@ -1298,9 +1230,6 @@ html[lang="ja"] .my-page-greeting { font-family: "Newsreader", "Noto Serif JP", 
 .footer-legal { display: flex; flex-wrap: wrap; gap: .25rem 1rem; order: 2; }
 .footer-legal a { color: rgba(255,255,255,.6); }
 .footer-legal a:hover { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
-
-/* Homepage Pledge section = Community Guidelines: the member rules under the cards */
-.pledge-guidelines { margin-top: 2rem; max-width: 52rem; }
 
 /* Homepage Pledge: a link to the full Community Guidelines page */
 .pledge-more { margin-top: 1.5rem; }

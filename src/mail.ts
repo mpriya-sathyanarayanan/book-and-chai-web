@@ -51,12 +51,3 @@ export async function callMailHelper(action, data) {
     return null;
   }
 }
-
-// Change a book's status as a verified member (the My page buttons), or
-// log a check-in (Report status). Saves the book, its history step and, on a Pass Along
-// handover, the new holder's private record in one batch; then logs the
-// organizer's status confirmation.
-// Returns { ok: true, isCheckInFlag } or { ok: false, error, err }.
-function siteUrl() {
-  return `${location.origin}${location.pathname}`.replace(/index\.html$/, "");
-}
