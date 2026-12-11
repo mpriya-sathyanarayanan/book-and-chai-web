@@ -6,6 +6,9 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "jsdom",
+    // Each test loads the whole site in jsdom; some take 2–3 s, and a busy
+    // machine (GitHub's runners) can push them past the default 5 s.
+    testTimeout: 20000,
     include: ["tests/**/*.test.ts"],
     setupFiles: ["tests/setup.ts"],
     env: {
