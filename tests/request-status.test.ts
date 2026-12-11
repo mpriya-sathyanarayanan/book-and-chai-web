@@ -138,6 +138,8 @@ describe("The requester sees the owner's steps live", () => {
     tab("requests");
     await settle();
     expect(reqCard("r1")?.querySelector(".step-contacted")).toBeNull();
+    // Waiting for the owner: still going.
+    expect(reqCard("r1")?.querySelector(".my-request-history-status")?.textContent).toBe("In progress");
 
     step("lend-1", "e2", "contacted", t0 + 2000); // the owner's first message
     await settle();
@@ -168,7 +170,7 @@ describe("A waitlist after another member requested first", () => {
 describe("The owner's side of My request", () => {
   beforeEach(loadSite);
 
-  it("says where each incoming request stands, and tags a returned one Completed", async () => {
+  it("says where each incoming request stands, tags it In progress while the book is out, and Completed once returned", async () => {
     const t0 = Date.now() - 100000;
     varunAsks("r1", t0);
     step("lend-1", "e1", "requested", t0);
@@ -178,6 +180,7 @@ describe("The owner's side of My request", () => {
     tab("requests");
     await settle();
     expect(reqCard("r1")?.querySelector(".my-req-state")?.textContent).toBe("Handed over");
+    expect(reqCard("r1")?.querySelector(".my-request-history-status")?.textContent).toBe("In progress");
 
     step("lend-1", "e3", "returned", t0 + 20000);
     setBook("lend-1", { status: "Available", lastEvent: "available", lastEventAt: t0 + 20000 });

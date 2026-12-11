@@ -802,6 +802,11 @@ details.my-reports > summary > span:first-child { flex: 1; }
    the book and who it's with), the messages, then the reply box. */
 .chat-thread { border: 1px solid var(--bc-line); border-radius: 16px; background: #fff; box-shadow: var(--bc-shadow-sm); overflow: hidden; }
 .chat-thread .chat-head { margin: 0; padding: .9rem 1.1rem; background: var(--bc-soft); border-bottom: 1px solid var(--bc-line); }
+.chat-progress { padding: .8rem 1.1rem .7rem; background: #fff; border-bottom: 1px solid var(--bc-line); }
+.chat-msg-note { display: block; margin-top: 6px; padding-top: 6px; border-top: 1px solid currentColor; border-top-color: color-mix(in srgb, currentColor 20%, transparent); font-size: 11px; font-weight: 600; opacity: .9; }
+.chat-msg-note.is-done { color: var(--bc-green); }
+.chat-msg.is-mine .chat-msg-note.is-done { color: #fff; }
+.chat-msg-action { display: inline-flex; margin-top: 8px; }
 .chat-back { display: inline-flex; align-items: center; gap: .3rem; margin-bottom: .75rem; padding: .35rem .85rem; border-radius: 999px; font-size: .8rem; font-weight: 600; color: #fff; background: var(--bc-ink); border: 1px solid var(--bc-ink); }
 .chat-back:hover { background: var(--bc-green-dark); }
 .chat-thread .chat-messages { padding: 1rem 1.1rem; }

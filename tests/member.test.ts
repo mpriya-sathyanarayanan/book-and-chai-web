@@ -1486,3 +1486,66 @@ describe("Pass Along: requests the previous holder was sent", () => {
     expect(fake.store.get(pathOf("owner_requests", "to-varun"))).not.toHaveProperty("ownerKey");
   });
 });
+
+describe("Request cards and notifications wait for the book's history", () => {
+  beforeEach(loadSite);
+
+  // Priya asked Varun for his Pass Along book (t=2000), he passed it to her
+  // (2500, 2600), and she has since passed it on to Aiko (3000): her round
+  // went to the end.
+  function finishedRound() {
+    putRequest("priya-req", {
+      bookId: "pass-1", bookTitle: "Ikigai", requesterMemberId: PRIYA.id, requesterName: "Priya",
+      requesterContact: PRIYA.email, type: "Request", createdAt: 2000, requestedAt: 2000
+    });
+    const events = pathOf("books", "pass-1") + "/events";
+    putDoc(`${events}/e1`, { type: "requested", at: 2000 });
+    putDoc(`${events}/e2`, { type: "handed_over", at: 2500 });
+    putDoc(`${events}/e3`, { type: "passed_along", at: 2600 });
+    putDoc(`${events}/e4`, { type: "requested", at: 2900 });
+    putDoc(`${events}/e5`, { type: "handed_over", at: 2950 });
+    putDoc(`${events}/e6`, { type: "passed_along", at: 3000 });
+    putDoc(pathOf("book_contacts", "pass-1"), { ownerMemberId: "BC-AIKO-003", ownerEmail: "aiko@example.com", holderSince: 3000, updatedAt: 3000 });
+    putDoc(pathOf("books", "pass-1"), { ...fake.store.get(pathOf("books", "pass-1")), status: "Available", lastEvent: "available", lastEventAt: 3100, owner: "Aiko" });
+  }
+  const cardText = () => document.querySelector('#my-panel [data-request-id="priya-req"]')?.textContent?.replace(/\s+/g, " ") || "";
+
+  it("a round whose history can't be read yet says so, then shows Completed once it loads", async () => {
+    finishedRound();
+    fake.failRead = (path) => (path.endsWith("/events") ? Object.assign(new Error("offline"), { code: "unavailable" }) : null);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    await logIn(PRIYA);
+    (window as any).openMyPage("requests");
+    await settle();
+    expect(cardText()).toContain("Checking the latest status");
+    expect(cardText()).not.toContain("Ended");
+    expect(cardText()).not.toContain("Completed");
+    // Not a guess from the book's latest change either: no "available again" news.
+    expect(text("hero-activity-notification-count")).toBe("0");
+
+    // The read works again: the next render reads it (a failure isn't kept as the answer).
+    fake.failRead = null;
+    (window as any).openMyPage("requests");
+    await settle();
+    expect(cardText()).toContain("Completed");
+    expect(cardText()).toContain("Passed along to you");
+    expect(cardText()).not.toContain("Ended");
+    errors.mockRestore();
+  });
+
+  it("a failed read is retried by itself", async () => {
+    finishedRound();
+    fake.failRead = (path) => (path.endsWith("/events") ? new Error("offline") : null);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    await logIn(PRIYA);
+    (window as any).openMyPage("requests");
+    await settle();
+    expect(cardText()).toContain("Checking the latest status");
+    // Back online, and nothing else happens on the page: the retry timer reads it.
+    fake.failRead = null;
+    await new Promise((r) => setTimeout(r, 2100));
+    await settle();
+    expect(cardText()).toContain("Completed");
+    errors.mockRestore();
+  });
+});
