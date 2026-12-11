@@ -29,7 +29,8 @@ describe("Contact form (submitContactForm)", () => {
       params: {
         to_email: "aiko@example.com",
         reply_to: "circle@example.com",
-        subject: "Book & Chai: Copy of your message"
+        subject: "Book & Chai: Copy of your message",
+        email_title: "Copy of your message"
       }
     });
     expect(fake.emails[1].params.details_html).toContain("How do I join?");
