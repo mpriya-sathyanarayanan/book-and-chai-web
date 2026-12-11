@@ -41,7 +41,8 @@ Built 2026-12-11 from main `8f5fd53`.
 | Page | ID | Backed by |
 |---|---|---|
 | Product Overview | `4330a8b24ca38187870ed9b807bd1b25` | mostly not code (vision, goals); glossary follows the features |
-| How it works | `4330a8b24ca38116b958f066c8721796` | parent of the five pages below |
+| How it works | `4330a8b24ca38116b958f066c8721796` | parent of the six pages below |
+| ↳ A book request, step by step | `4330a8b24ca381dd91ffc706bcb6ac60` | requester vs owner at every step: `my_req_*`, `my_notif_*`, `chat_ev_*` strings, `src/myrequests.ts`, `src/status.ts`, `src/requests.ts` |
 | ↳ Email guide | `4330a8b24ca3817aa97ccabb81b41a9e` | every `subject:` in `mail-helper/Code.js`, `HELPER_SWITCH` in `src/mail.ts`, `src/emailSwitchList.ts`; Gmail labels are the circle Gmail's filters (not code) |
 | ↳ Statuses | `4330a8b24ca381e1a05bd03d4c6cf809` | `validMove` and `lastEvent` values in `firestore.rules`, `src/progress.ts`, `src/history.ts`, `my_req_*` and chat label strings |
 | ↳ Who can do what | `4330a8b24ca381af94bddbd8e76909e9` | `firestore.rules` |
